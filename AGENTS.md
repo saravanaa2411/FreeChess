@@ -23,7 +23,8 @@ Checked 2026-12-11 against the official Gradle, Android, Kotlin and Compose page
 - Android Gradle plugin (AGP) 9.4.1
 - Kotlin 2.5.0 (same version for the Compose compiler plugin)
 - Compose BOM 2026.12.00
-- compileSdk 37, targetSdk 37, minSdk 24
+- compileSdk 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`), targetSdk 37, minSdk 24
+- Compose 1.13.1 needs compileSdk 37.1 or higher. Platform `android-37.1` must be installed
 
 AGP 9 has built-in Kotlin. Do not apply `kotlin-android` and the AGP Kotlin support together.
 
