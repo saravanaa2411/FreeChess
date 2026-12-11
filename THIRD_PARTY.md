@@ -12,7 +12,9 @@ GPLv3-compatible license.
 | Android Gradle Plugin | 9.4.1 | Apache-2.0 | https://developer.android.com/build | Build tool. Not shipped in the APK |
 | Gradle | 9.6.1 | Apache-2.0 | https://gradle.org | Build tool. Not shipped in the APK |
 | Stockfish | 19 (tag `sf_19`, commit `edb0d9db`) | GPLv3 | https://github.com/official-stockfish/Stockfish/tree/sf_19 | Chess engine. Shipped in the APK as `libstockfish.so` for arm64-v8a, armeabi-v7a and x86_64. Built from source with the Android NDK |
-| kotlinx.coroutines | 1.9.0 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | Coroutines and Flow for the engine API |
+| kotlinx.coroutines | 1.11.0 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | Coroutines and Flow for the engine API |
+| chesslib | 1.3.7 | Apache-2.0 | https://github.com/bhlangonijr/chesslib | Chess rules, move generation, FEN and PGN in `core-chess`. Published on JitPack only |
+| Apache Commons Lang 3 | 3.18.0 | Apache-2.0 | https://commons.apache.org/proper/commons-lang/ | Helper library that chesslib needs (string utilities) |
 | kotlin-test | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Test helpers for `core-engine`. Test only, not shipped in the APK |
 | JUnit 4 | 4.13.2 | EPL-1.0 | https://github.com/junit-team/junit4 | Test runner for `core-engine`. Test only, not shipped in the APK |
 
@@ -30,6 +32,17 @@ GPLv3-compatible license.
 ## To add later
 
 Nothing yet.
+
+## chesslib details
+
+- Version 1.3.7, tag `1.3.7`, commit `2e9b4e1`, released 30 June 2026.
+- License: Apache-2.0 (`LICENSE` in the chesslib repository).
+- Maven coordinates: `com.github.bhlangonijr:chesslib:1.3.7`, from `https://jitpack.io`.
+- Use: `core-chess` owns the only wrapper. The rest of the app never imports chesslib.
+- Known risk: `Board.doMove` checks only that the result is a valid position, not
+  that the move is legal. One open issue reports an accepted illegal pawn capture.
+  Our wrapper plays only moves that are in `Board.legalMoves()` first, so an
+  illegal move is rejected before it reaches the library.
 
 ## License check
 

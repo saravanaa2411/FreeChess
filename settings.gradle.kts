@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // chesslib is published on JitPack only.
+        maven("https://jitpack.io")
     }
 }
 
