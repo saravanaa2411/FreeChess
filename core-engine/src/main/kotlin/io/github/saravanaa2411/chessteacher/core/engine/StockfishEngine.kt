@@ -1,5 +1,7 @@
 package io.github.saravanaa2411.chessteacher.core.engine
 
+import io.github.saravanaa2411.chessteacher.core.engine.uci.UciMessage
+import io.github.saravanaa2411.chessteacher.core.engine.uci.UciParser
 import java.io.File
 import java.io.PrintWriter
 import java.util.concurrent.LinkedBlockingQueue
@@ -9,8 +11,10 @@ import java.util.concurrent.TimeUnit
 data class EngineReply(
     /** Every raw line the engine printed, in order. */
     val lines: List<String>,
-    /** First word after "bestmove", for example "e2e4". Null if the engine failed. */
+    /** First word after "bestmove", for example "e2e4". Null if the engine failed or had no move. */
     val bestMove: String?,
+    /** Move after "ponder", when the engine sends one. */
+    val ponder: String? = null,
     /** Time from process start to bestmove, in milliseconds. */
     val elapsedMillis: Long,
     /** Full error text with the exception. Null when the test succeeded. */
@@ -80,34 +84,37 @@ class StockfishEngine(
                 input.flush()
             }
 
-            fun awaitLine(timeoutMillis: Long, matches: (String) -> Boolean): String? {
+            /** Waits for the first line that parses to a message the caller wants. */
+            fun awaitMessage(timeoutMillis: Long, matches: (UciMessage) -> Boolean): UciMessage? {
                 val deadline = System.currentTimeMillis() + timeoutMillis
                 while (true) {
                     val left = deadline - System.currentTimeMillis()
                     if (left <= 0) return null
                     val line = queue.poll(left, TimeUnit.MILLISECONDS) ?: return null
-                    if (matches(line)) return line
+                    val message = UciParser.parse(line)
+                    if (matches(message)) return message
                 }
             }
 
             send("uci")
-            if (awaitLine(startTimeoutMillis) { it.trim() == "uciok" } == null) {
+            if (awaitMessage(startTimeoutMillis) { it is UciMessage.UciOk } == null) {
                 return fail("No \"uciok\" from the engine within $startTimeoutMillis ms")
             }
 
             send("isready")
-            if (awaitLine(startTimeoutMillis) { it.trim() == "readyok" } == null) {
+            if (awaitMessage(startTimeoutMillis) { it is UciMessage.ReadyOk } == null) {
                 return fail("No \"readyok\" from the engine within $startTimeoutMillis ms")
             }
 
             send("position $position")
             send("go depth $depth")
-            val bestLine = awaitLine(searchTimeoutMillis) { it.startsWith("bestmove") }
+            val best = awaitMessage(searchTimeoutMillis) { it is UciMessage.BestMove } as? UciMessage.BestMove
                 ?: return fail("No \"bestmove\" from the engine within $searchTimeoutMillis ms")
 
             return EngineReply(
                 lines = synchronized(lines) { lines.toList() },
-                bestMove = bestLine.trim().split(" ").getOrNull(1),
+                bestMove = best.move,
+                ponder = best.ponder,
                 elapsedMillis = System.currentTimeMillis() - startedAt,
                 error = null,
             )
