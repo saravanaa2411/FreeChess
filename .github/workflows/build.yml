@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: r29
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -19,6 +21,41 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Read Stockfish pins from the build script
+        id: sf
+        run: |
+          tag=$(sed -n 's/^SF_TAG="\([^"]*\)".*/\1/p' tools/build-stockfish.sh)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Stockfish tag: $tag"
+
+      - name: Cache Android NDK
+        id: ndk
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-${{ env.NDK_VERSION }}
+          key: ndk-${{ env.NDK_VERSION }}-${{ runner.os }}
+
+      - name: Install Android NDK
+        if: steps.ndk.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/ndk.zip" \
+            "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+
+      - name: Cache Stockfish libraries
+        id: engine
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          key: stockfish-${{ steps.sf.outputs.tag }}-${{ hashFiles('tools/build-stockfish.sh') }}-ndk${{ env.NDK_VERSION }}-arm64-v8a
+
+      - name: Build Stockfish (arm64-v8a)
+        if: steps.engine.outputs.cache-hit != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ runner.temp }}/android-ndk-${{ env.NDK_VERSION }}
+          ABIS: arm64-v8a
+        run: bash tools/build-stockfish.sh
 
       - name: Make gradlew executable
         run: chmod +x gradlew

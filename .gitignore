@@ -1,3 +1,6 @@
+# Native libs are built locally or in CI, never committed
+app/src/main/jniLibs/
+
 # Gradle
 .gradle/
 build/

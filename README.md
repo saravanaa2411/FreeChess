@@ -12,8 +12,12 @@ Working name: **ChessTeacher**. The final name is chosen before the release.
 
 ## Status
 
-Milestone M0 (project setup) is in progress. The app opens one screen with the
-text "Chess Teacher". There is no board and no engine yet.
+Milestone M1 (engine) is in progress. The app opens a temporary debug screen
+with a "Run test" button. The button starts Stockfish, asks for depth 10, and
+shows the raw UCI replies. There is no board yet.
+
+The engine binaries are built from source. To rebuild them, run
+`tools/build-stockfish.sh` with `ANDROID_NDK_HOME` set.
 
 See [CHESS_APP_SPEC.md](CHESS_APP_SPEC.md) for the scope and the milestones.
 
@@ -32,6 +36,31 @@ Set the SDK path in `local.properties`. This file is not committed.
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Building Stockfish
+
+The engine is not committed. You must build it before the app can start it.
+
+You need an Android NDK (r29 is the tested version) in `ANDROID_NDK_HOME`.
+The build needs git, make, bash and curl.
+
+```bash
+ANDROID_NDK_HOME=/path/to/ndk bash tools/build-stockfish.sh
+```
+
+This builds Stockfish 19 (tag `sf_19`) for arm64-v8a, armeabi-v7a and x86_64,
+and writes each result to `app/src/main/jniLibs/<abi>/libstockfish.so`.
+Each file is about 95 MB, because the NNUE network is inside the binary.
+
+To build less, set a list: `ABIS="arm64-v8a" bash tools/build-stockfish.sh`.
+
+CI builds arm64-v8a only and caches the result. The APK then has one ABI.
+For a release build with all ABIs, run:
+
+```bash
+ABIS="arm64-v8a armeabi-v7a x86_64" bash tools/build-stockfish.sh
+./gradlew assembleRelease -PallAbis=true
+```
 
 ## Modules
 

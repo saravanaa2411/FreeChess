@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     implementation(project(":core-chess"))
+    implementation(project(":core-engine"))
     implementation(project(":ui-board"))
     implementation(project(":ui-theme"))
 }
