@@ -1,0 +1,153 @@
+# Free Chess Teacher (working name) — Requirements & Roadmap
+
+## 1. Vision
+A free, offline, open-source Android app that teaches chess from absolute beginner to master level. Fun for kids and elders alike. No accounts, no servers, no ads, no payments. Distributed via GitHub Releases (APK).
+
+## 2. Principles
+1. **Offline-first.** Everything works with no internet. No network permission at all.
+2. **Zero running cost.** The engine runs on the phone.
+3. **Fun first.** Short lessons, rewards, friendly characters, no punishment for mistakes.
+4. **All ages.** Large text, high contrast, color-blind safe, simple navigation.
+5. **Light.** Must run on low-end phones (2 GB RAM, Android 7+).
+6. **Modular.** Each feature is its own module with a clear interface.
+7. **Open source.** GPLv3 (required by Stockfish). Original content only.
+
+## 3. Tech Stack
+| Area | Choice |
+|---|---|
+| Language | Kotlin |
+| UI | Jetpack Compose, Material 3 |
+| Min SDK | 24 (Android 7.0), target latest |
+| Engine | Stockfish (UCI), built with NDK or prebuilt arm64-v8a / armeabi-v7a binaries |
+| Chess rules/PGN/FEN | chesslib (Apache 2.0) or equivalent library. Do NOT write own move generator |
+| Storage | Room (SQLite) |
+| Settings | DataStore |
+| DI | Manual or Koin (keep light) |
+| Build/CI | Gradle, GitHub Actions (build + sign + attach APK to Release) |
+| TTS (later) | Android built-in TextToSpeech |
+
+## 4. Architecture (modules)
+- `core-chess`: board state, moves, FEN/PGN, game result detection. Pure Kotlin, no Android deps.
+- `core-engine`: Stockfish process manager, UCI parser, coroutine API. Interface: `suspend fun bestMove(fen, limits)`, `Flow<EngineInfo> analyze(fen, depth)`, `setStrength(...)`.
+- `core-data`: Room DB, repositories, bundled puzzle/opening data.
+- `feature-play`: play vs bot, clocks, takebacks, hints.
+- `feature-bots`: bot definitions and personalities.
+- `feature-review`: game review and analysis.
+- `feature-puzzles`: puzzle trainer and rating.
+- `feature-openings`: opening trainer/explorer.
+- `feature-learn`: adventure map, lessons, mini-games.
+- `feature-commentary` (later): event stream to text/speech.
+- `ui-board`: the shared chessboard UI. Draws the board, takes tap and drag input, shows legal-move dots, last-move and check highlights, and the promotion picker. Depends on `core-chess` and `ui-theme` only.
+- `ui-theme`: Kids and Classic themes, accessibility settings. No chess logic.
+
+Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never depend on each other.
+
+## 5. Milestones and Requirements
+
+### M0 — Project setup
+- Placeholder app name `ChessTeacher`, applicationId `io.github.saravanaa2411.chessteacher`. Rename both before M8.
+- Multi-module Gradle project builds and runs on emulator.
+- GPLv3 LICENSE, README, CONTRIBUTING, `AGENTS.md` (see section 8).
+- GitHub Actions: build debug APK on every push.
+- **Done when:** empty app launches; CI is green.
+
+### M1 — Board + play vs Stockfish
+- Interactive board: tap-to-move and drag, legal-move dots, last-move highlight, check highlight, promotion picker, flip board.
+- All rules: castling, en passant, promotion, draws (stalemate, 50-move, repetition, insufficient material).
+- Stockfish runs via UCI in a background coroutine; no UI freezes.
+- Build Stockfish for three ABIs: `arm64-v8a` (main phones), `armeabi-v7a` (old phones), and `x86_64` (emulator and x86 tablets).
+- Strength control is called **Level**, 1-20. Show the approximate Elo as a label, not as a true rating. Use `UCI_LimitStrength`/`UCI_Elo` (min 1320); below that use Skill Level + move-time limit + randomized weaker move choice.
+- Undo/takeback, new game, resign, choose color.
+- Save and resume games automatically.
+- **Done when:** a full game can be played and finished at several levels; engine is killed cleanly on app exit.
+
+### M2 — Bots with personalities
+- 15-20 bots from ~400 to 3000 Elo, each with name, avatar, short bio, and playing style.
+- Style via engine settings: aggressive/defensive can be approximated with move choice among top MultiPV lines and opening preferences.
+- Beginner bots make deliberate "oops" mistakes and react with short messages (cheer, tease, encourage).
+- Bots defined in a data file (JSON), so adding bots needs no code.
+- **Done when:** user picks a bot, plays, and sees reaction messages.
+
+### M3 — Review and analysis
+- Analysis board: eval bar, top 3 engine lines, move list with variations, jump to any move.
+- Game review: run Stockfish on every move at fixed depth/time in background with progress bar.
+- Per-move classification: Best, Good, Inaccuracy, Mistake, Blunder (based on win-probability loss).
+- Accuracy % for each side, eval graph, "key moments" list.
+- Import/export PGN and FEN (paste or file).
+- **Done when:** a finished game produces a review with accuracy and a graph in under ~60 seconds on a mid-range phone.
+
+### M4 — Puzzles and openings
+- Bundle a trimmed Lichess puzzle set (CC0), e.g. 50k-100k puzzles, indexed by rating and theme. Keep APK size in check.
+- Puzzle trainer: rated (Elo-style), theme filter, hint, solution, streaks, daily puzzle (offline, date-seeded).
+- Opening names from the Lichess openings dataset (CC0), shown in play and review.
+- Opening trainer: learn lines move by move, spaced repetition.
+- **Done when:** a user can solve rated puzzles forever offline and see their rating change.
+
+### M5 — Adventure map lessons
+- Path-style map with levels, stars, and unlockable rewards.
+- Curriculum (each stage ~10-20 lessons, 2-3 minutes each):
+  1. Board, pieces, moves
+  2. Special rules, check, checkmate
+  3. Basic mates and simple tactics (fork, pin, skewer)
+  4. Opening principles and first repertoire
+  5. Intermediate tactics and strategy
+  6. Endgames (basic to Lucena/Philidor)
+  7. Calculation and positional play
+  8. Advanced repertoires and master-level study
+- Lesson format: short explanation, interactive position, "find the move", instant gentle feedback, hint, free retry.
+- Lessons stored as data files (JSON/PGN + text), so content can be added without code.
+- Mini-games: capture all pawns, knight tour, checkmate races.
+- Placement test to skip ahead.
+- **Done when:** stages 1-3 are fully playable end to end.
+
+### M6 — Themes and accessibility
+- Kids theme (colorful pieces, animations) and Classic theme (calm, clean).
+- Piece sets and board colors selectable.
+- Adjustable text size, large-piece mode, high contrast, color-blind-safe highlights.
+- Sound and haptics, optional.
+- Screen reader labels for the board.
+- **Done when:** app is usable by a 6-year-old and a 70-year-old without help.
+
+### M7 — Commentary (later)
+- Review/play engine emits events per move: capture, check, blunder, brilliant, opening name, mate threat.
+- Commentary layer converts events to text via templates; optional spoken output via TextToSpeech.
+- **Done when:** a game plays back with sensible commentary text.
+
+### M8 — Release
+- Signed APK on GitHub Releases via Actions, with changelog.
+- README with screenshots, install steps, license notes.
+- Optional: F-Droid submission.
+
+## 6. Non-functional Requirements
+- Cold start under 3 seconds on mid-range phone.
+- Engine memory capped (Hash 16-64 MB, set by device RAM).
+- Threads: 1-2 for play, up to half the cores for review.
+- Battery: stop engine when app is backgrounded.
+- APK under ~100 MB (strip unused ABIs; ship NNUE net only if size allows).
+- No analytics, no tracking, no network permission.
+- Unit tests for `core-chess` and UCI parser; basic UI tests for play flow.
+
+## 7. Data and Licensing
+- Stockfish: GPLv3, so the whole app is GPLv3. Record the exact version (tag or commit hash) and the source link in `THIRD_PARTY.md`.
+- Lichess puzzles and openings: CC0 (verify license text before bundling).
+- Write all lessons, bot bios, and art originally. Do not copy Chess.com content, names, or art.
+- Piece art: use open-licensed sets (verify license) or draw own.
+- Keep a `THIRD_PARTY.md` listing every dependency and dataset with license.
+
+## 8. Working With Coding Agents (opencode / freebuff)
+- Put this file in the repo and create `AGENTS.md` with: stack, module rules, code style, "run the build and tests before finishing".
+- **One milestone at a time, one small task per prompt.** Example: "M1: implement UCI parser in core-engine with unit tests."
+- Always ask the agent to: build, run tests, and summarize changes.
+- Commit after every working step; never let the agent refactor unrelated files.
+- Ask for interfaces first, implementation second.
+- If something fails twice, paste the exact error back rather than rewording the task.
+- Test on a real low-end phone early (M1), not only the emulator.
+
+## 9. Risks
+| Risk | Mitigation |
+|---|---|
+| Stockfish binary cannot execute on newer Android | Build for `arm64-v8a`, `armeabi-v7a` and `x86_64`. Ship as native library (`jniLibs`, `extractNativeLibs=true`) and run from `nativeLibraryDir`, or use JNI. Test all three |
+| Weak bots below 1320 Elo feel unnatural | Add randomized/top-N move selection; consider Maia later |
+| Review is slow on old phones | Lower depth option, background service, progress/cancel |
+| Lesson content is the biggest work | Start with stages 1-3, data-driven format, add more over time |
+| APK too large | Trim puzzle set, strip ABIs |
