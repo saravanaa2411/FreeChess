@@ -16,7 +16,7 @@ GPLv3-compatible license.
 | chesslib | 1.3.7 | Apache-2.0 | https://github.com/bhlangonijr/chesslib | Chess rules, move generation, FEN and PGN in `core-chess`. Published on JitPack only |
 | Apache Commons Lang 3 | 3.18.0 | Apache-2.0 | https://commons.apache.org/proper/commons-lang/ | Helper library that chesslib needs (string utilities) |
 | kotlin-test | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Test helpers for `core-engine`. Test only, not shipped in the APK |
-| JUnit 4 | 4.13.2 | EPL-1.0 | https://github.com/junit-team/junit4 | Test runner for `core-engine`. Test only, not shipped in the APK |
+| JUnit 4 | 4.13.2 | EPL-1.0 | https://github.com/junit-team/junit4 | Test runner for the unit tests of `core-engine`, `ui-board`, `feature-play` and `app`. Test only, not shipped in the APK |
 
 ## Stockfish details
 

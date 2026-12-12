@@ -54,4 +54,6 @@ dependencies {
     implementation(project(":feature-play"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit4)
 }

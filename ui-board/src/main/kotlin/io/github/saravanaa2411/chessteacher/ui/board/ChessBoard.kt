@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,17 +29,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.saravanaa2411.chessteacher.core.chess.Piece
 import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
+import io.github.saravanaa2411.chessteacher.core.chess.Color as ChessColor
 import kotlin.math.roundToInt
 
 private val LightSquare = Color(0xFFEDE0C8)
@@ -52,8 +54,9 @@ private val CheckTint = Color(0x99D64545)
 private data class DragState(val from: Square, val position: Offset)
 
 /**
- * A chessboard that scales to the width of its parent. It shows legal-move dots, capture
- * rings, the last move and a king in check. Tap a piece and then a target, or drag the piece.
+ * A square chessboard that fits the space it is given: the side is the smaller of the
+ * available width and height. It shows legal-move dots, capture rings, the last move and
+ * a king in check. Tap a piece and then a target, or drag the piece.
  *
  * The board only draws and reports input. [BoardController] or a view model holds the game.
  */
@@ -67,34 +70,38 @@ fun ChessBoard(
     modifier: Modifier = Modifier,
 ) {
     var dragState by remember { mutableStateOf<DragState?>(null) }
+    var boardPx by remember { mutableStateOf(0f) }
     val promotion = state.pendingPromotion
+    val orientation = state.orientation
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f),
-    ) {
-        val cell = maxWidth / 8
-        val cellPx = with(LocalDensity.current) { cell.toPx() }
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val availableWidthPx = with(density) { maxWidth.toPx() }
+        val availableHeightPx = if (maxHeight == Dp.Infinity) {
+            Float.POSITIVE_INFINITY
+        } else {
+            with(density) { maxHeight.toPx() }
+        }
+        val sidePx = boardSidePx(availableWidthPx, availableHeightPx)
+        if (sidePx <= 0f) return@BoxWithConstraints
+
+        val side: Dp = with(density) { sidePx.toDp() }
+        val cell: Dp = side / 8
         val pieceSize = (cell.value * 0.74f).sp
         val labelSize = (cell.value * 0.18f).sp
 
-        fun squareAtPosition(position: Offset): Square? {
-            if (cellPx <= 0f || position.x < 0f || position.y < 0f) return null
-            val col = (position.x / cellPx).toInt()
-            val row = (position.y / cellPx).toInt()
-            if (row !in 0..7 || col !in 0..7) return null
-            return state.squareAt(row, col)
-        }
-
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(state.orientation, cellPx) {
-                    if (cellPx <= 0f) return@pointerInput
+                .size(side)
+                .align(Alignment.Center)
+                .onSizeChanged { size -> boardPx = minOf(size.width, size.height).toFloat() }
+                .pointerInput(orientation, boardPx) {
+                    if (boardPx <= 0f) return@pointerInput
+                    val flipped = orientation == ChessColor.BLACK
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        val from = squareAtPosition(down.position) ?: return@awaitEachGesture
+                        val from = squareAtOffset(boardPx, down.position.x, down.position.y, flipped)
+                            ?: return@awaitEachGesture
                         var dragging = false
                         var total = Offset.Zero
                         var lastPosition = down.position
@@ -117,16 +124,14 @@ fun ChessBoard(
                             }
                         }
                         dragState = null
-                        if (dragging) {
-                            val to = squareAtPosition(lastPosition)
-                            when {
-                                to == null -> Unit
-                                to == from -> onSquareTap(from)
-                                else -> onDrop(from, to)
-                            }
-                        } else {
+                        if (!dragging) {
                             onSquareTap(from)
+                            return@awaitEachGesture
                         }
+                        // A drop outside the board cancels the drag. It reports the start
+                        // square, so the piece stays selected.
+                        val to = squareAtOffset(boardPx, lastPosition.x, lastPosition.y, flipped)
+                        onDrop(from, to ?: from)
                     }
                 },
         ) {
@@ -244,8 +249,8 @@ fun ChessBoard(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    (drag.position.x - cellPx / 2f).roundToInt(),
-                                    (drag.position.y - cellPx / 2f).roundToInt(),
+                                    (drag.position.x - sidePx / 16f).roundToInt(),
+                                    (drag.position.y - sidePx / 16f).roundToInt(),
                                 )
                             }
                             .size(cell),
@@ -266,7 +271,7 @@ fun ChessBoard(
 
 @Composable
 private fun PromotionDialog(
-    color: io.github.saravanaa2411.chessteacher.core.chess.Color,
+    color: ChessColor,
     onChoose: (PieceType) -> Unit,
     onCancel: () -> Unit,
 ) {

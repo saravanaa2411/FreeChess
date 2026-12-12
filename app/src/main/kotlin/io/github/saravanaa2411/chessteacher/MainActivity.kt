@@ -2,35 +2,42 @@ package io.github.saravanaa2411.chessteacher
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModelProvider
 import io.github.saravanaa2411.chessteacher.feature.play.EngineTestScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
 import io.github.saravanaa2411.chessteacher.ui.theme.ChessTeacherTheme
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var viewModel: MainViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         setContent {
             ChessTeacherTheme {
-                var showEngineTest by rememberSaveable { mutableStateOf(false) }
-                if (showEngineTest) {
+                if (viewModel.screen == AppScreen.ENGINE_TEST) {
+                    // Back on the engine test screen returns to the game. The engine test
+                    // screen stops its engine when it leaves the screen.
+                    BackHandler { viewModel.onBack() }
                     Column(Modifier.fillMaxSize()) {
-                        TextButton(onClick = { showEngineTest = false }) {
+                        TextButton(onClick = viewModel::showPlay) {
                             Text("Back to play")
                         }
                         EngineTestScreen(Modifier.weight(1f))
                     }
                 } else {
-                    PlayScreen(onOpenEngineTest = { showEngineTest = true })
+                    PlayScreen(
+                        viewModel = viewModel.play,
+                        onOpenEngineTest = viewModel::openEngineTest,
+                    )
                 }
             }
         }

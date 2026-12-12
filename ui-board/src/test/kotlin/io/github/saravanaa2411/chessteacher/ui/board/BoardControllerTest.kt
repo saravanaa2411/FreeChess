@@ -121,6 +121,16 @@ class BoardControllerTest {
     }
 
     @Test
+    fun aDropOnTheStartSquareKeepsThePieceSelected() {
+        val controller = BoardController()
+
+        controller.drop(square("e2"), square("e2"))
+
+        assertEquals(0, controller.game.moveHistory.size)
+        assertEquals(square("e2"), controller.uiState().selected)
+    }
+
+    @Test
     fun dragFromTheWrongSideDoesNothing() {
         val controller = BoardController()
 

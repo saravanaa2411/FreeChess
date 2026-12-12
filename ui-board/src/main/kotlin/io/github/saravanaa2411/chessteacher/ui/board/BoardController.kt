@@ -57,15 +57,20 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
         selectIfOwnPiece(square)
     }
 
-    /** Handles a drag from [from] that ends on [to]. */
+    /**
+     * Handles a drag from [from] that ends on [to].
+     *
+     * A drop on the start square, or a drop outside the board (the board reports [from]
+     * again), cancels the drag and keeps the piece selected.
+     */
     fun drop(from: Square, to: Square) {
         if (pendingPromotion != null || gameState.result.isOver) return
-        if (from == to) {
-            tap(from)
-            return
-        }
         val moving = gameState.pieceAt(from) ?: return
         if (moving.color != gameState.sideToMove) return
+        if (from == to) {
+            selected = from
+            return
+        }
         selected = from
         val candidate = gameState.legalMovesFrom(from).firstOrNull { it.to == to }
         if (candidate != null) {
