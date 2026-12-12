@@ -30,6 +30,9 @@ class StockfishProcess(
     override val isAlive: Boolean
         get() = process?.isAlive == true && !readerDone
 
+    override val pid: Long?
+        get() = process?.pid()
+
     override fun start() {
         if (process != null) return
         val binary = File(binaryPath)
@@ -46,6 +49,7 @@ class StockfishProcess(
 
         lines.clear()
         process = started
+        EngineProcessCounter.started()
         input = PrintWriter(started.outputStream.bufferedWriter())
         readerDone = false
         Thread({ readOutput(started) }, "stockfish-reader").apply {
@@ -72,6 +76,7 @@ class StockfishProcess(
     override fun stop() {
         val running = process ?: return
         process = null
+        EngineProcessCounter.stopped()
 
         runCatching { input?.close() }
         input = null

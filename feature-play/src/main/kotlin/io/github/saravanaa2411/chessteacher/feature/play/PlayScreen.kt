@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -123,6 +124,7 @@ private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Mo
         onPromotionChoice = viewModel::onPromotionChoice,
         onPromotionCancel = viewModel::onPromotionCancel,
         modifier = modifier,
+        arrows = state.arrows,
     )
 }
 
@@ -172,6 +174,24 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             }
         }
 
+        if (state.hintBusy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text("Looking for a hint...", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        state.hintError?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
         state.engineError?.let { message ->
             Text(
                 text = message,
@@ -213,13 +233,36 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
+                onClick = viewModel::onHint,
+                enabled = state.canHint,
+            ) {
+                Text(state.hintButtonText)
+            }
+            OutlinedButton(onClick = viewModel::flip) {
+                Text("Flip")
+            }
+            OutlinedButton(
                 onClick = viewModel::resign,
                 enabled = state.canResign,
             ) {
                 Text("Resign")
             }
-            OutlinedButton(onClick = viewModel::flip) {
-                Text("Flip")
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Hints", style = MaterialTheme.typography.bodyMedium)
+            Switch(
+                checked = state.hintsEnabled,
+                onCheckedChange = viewModel::onHintsEnabledChange,
+            )
+            if (state.hintsUsed > 0) {
+                Text(
+                    text = "Used: ${state.hintsUsed}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

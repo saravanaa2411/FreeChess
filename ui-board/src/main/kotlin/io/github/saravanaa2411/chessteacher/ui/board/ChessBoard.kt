@@ -59,6 +59,7 @@ private data class DragState(val from: Square, val position: Offset)
  * a king in check. Tap a piece and then a target, or drag the piece.
  *
  * The board only draws and reports input. [BoardController] or a view model holds the game.
+ * [arrows] are drawn over the board and also read out by the screen reader.
  */
 @Composable
 fun ChessBoard(
@@ -68,6 +69,7 @@ fun ChessBoard(
     onPromotionChoice: (PieceType) -> Unit,
     onPromotionCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    arrows: List<BoardArrow> = emptyList(),
 ) {
     var dragState by remember { mutableStateOf<DragState?>(null) }
     var boardPx by remember { mutableStateOf(0f) }
@@ -151,6 +153,7 @@ fun ChessBoard(
                             val targetMove = state.selectedMoves().firstOrNull { it.to == square }
                             val isCapture = targetMove?.let(state::isCapture) == true
                             val isCheck = state.checkSquare == square
+                            val squareText = squareDescription(state, arrows, square, piece)
 
                             Box(
                                 modifier = Modifier
@@ -158,9 +161,9 @@ fun ChessBoard(
                                     .fillMaxHeight()
                                     .background(if (square.isLight) LightSquare else DarkSquare)
                                     .semantics {
-                                        contentDescription = state.describe(square)
+                                        contentDescription = squareText
                                         selected = isSelected
-                                        onClick(label = state.describe(square)) {
+                                        onClick(label = squareText) {
                                             onSquareTap(square)
                                             true
                                         }
@@ -240,6 +243,14 @@ fun ChessBoard(
                 }
             }
 
+            if (arrows.isNotEmpty()) {
+                ArrowOverlay(
+                    arrows = arrows,
+                    orientation = orientation,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             dragState?.let { drag ->
                 val piece = state.pieces[drag.from]
                 if (piece != null) {
@@ -267,6 +278,21 @@ fun ChessBoard(
             onCancel = onPromotionCancel,
         )
     }
+}
+
+@Composable
+/** The square text, with the arrows that start on it, for the screen reader. */
+private fun squareDescription(
+    state: BoardUiState,
+    arrows: List<BoardArrow>,
+    square: Square,
+    piece: Piece?,
+): String {
+    val text = state.describe(square)
+    val arrowText = arrows
+        .filter { it.from == square }
+        .joinToString(". ") { it.describe(piece?.type) }
+    return if (arrowText.isEmpty()) text else "$text. $arrowText"
 }
 
 @Composable

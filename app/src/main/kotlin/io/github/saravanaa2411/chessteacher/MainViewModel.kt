@@ -5,9 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.feature.play.GamesViewModel
 import io.github.saravanaa2411.chessteacher.feature.play.PlayViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** The screens the app shows during M1. */
 enum class AppScreen { PLAY, GAMES, ENGINE_TEST }
@@ -17,32 +24,61 @@ enum class AppScreen { PLAY, GAMES, ENGINE_TEST }
  * model store, so it survives a rotation and a screen switch.
  *
  * [createEngine] gives the play screen its Stockfish process. The app passes the real one; a
- * test passes a factory that it never uses.
+ * test passes a fake. Only one engine runs at a time: the Engine test screen stops the play
+ * engine before it starts its own.
  */
 class MainViewModel(
-    createEngine: () -> EngineManager,
+    private val createEngine: () -> EngineManager,
     repository: GameRepository,
+    settings: SettingsRepository,
+    engineOptions: EngineOptions = EngineOptions(),
+    debugLog: ((String) -> Unit)? = null,
 ) : ViewModel() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** The game against the engine. It is never recreated when the screen changes. */
-    val play: PlayViewModel = PlayViewModel(createEngine = createEngine, repository = repository)
+    val play: PlayViewModel = PlayViewModel(
+        createEngine = createEngine,
+        repository = repository,
+        settingsRepository = settings,
+        engineOptions = engineOptions,
+        debugLog = debugLog,
+    )
 
     /** The list of saved games and the review of one game. */
     val games: GamesViewModel = GamesViewModel(repository = repository)
 
+    /** The engine of the Engine test screen, or null while that screen is closed. */
+    var engineTestManager: EngineManager? = null
+        private set
+
     var screen by mutableStateOf(AppScreen.PLAY)
         private set
 
+    /** Opens the Engine test screen. The play engine stops first, so two engines never run. */
     fun openEngineTest() {
-        screen = AppScreen.ENGINE_TEST
+        if (screen == AppScreen.ENGINE_TEST) return
+        scope.launch {
+            play.stopSessionAndWait()
+            engineTestManager = runCatching { createEngine() }.getOrNull()
+            screen = AppScreen.ENGINE_TEST
+        }
     }
 
     fun openGames() {
         screen = AppScreen.GAMES
     }
 
+    /** Returns to the play screen. The test engine stops first. */
     fun showPlay() {
-        screen = AppScreen.PLAY
+        if (screen == AppScreen.PLAY) return
+        val manager = engineTestManager
+        engineTestManager = null
+        scope.launch {
+            if (manager != null) runCatching { manager.stop() }
+            screen = AppScreen.PLAY
+        }
     }
 
     /**
@@ -57,7 +93,16 @@ class MainViewModel(
 
     /** Stops the engine and its search when the activity goes away for good. */
     override fun onCleared() {
+        val testEngine = engineTestManager
+        engineTestManager = null
         play.close()
         games.close()
+        scope.cancel()
+        if (testEngine != null) {
+            // A new scope: the one above is cancelled, but the process must still stop.
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { testEngine.stop() }
+            }
+        }
     }
 }

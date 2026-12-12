@@ -5,19 +5,23 @@ import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
+import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class MainViewModelTest {
 
     private fun square(name: String) = Square.of(name)!!
 
-    /** A repository with no games. The app tests never save anything. */
+    /** A repository with no games. The app tests never save anything they read back. */
     private class EmptyRepository : GameRepository {
         override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
 
@@ -34,20 +38,41 @@ class MainViewModelTest {
         override suspend fun abandonUnfinished() = Unit
     }
 
-    /** The factory throws, so a test that starts the engine fails loudly instead of silently. */
-    private fun viewModel() = MainViewModel(
-        createEngine = { error("The test has no engine.") },
-        repository = EmptyRepository(),
-    )
+    /** Settings with the defaults, for the tests. */
+    private class EmptySettings : SettingsRepository {
+        override val hintsEnabled: Flow<Boolean> = flowOf(true)
+
+        override suspend fun setHintsEnabled(enabled: Boolean) = Unit
+    }
+
+    private class Harness {
+        val fake = FakeEngineProcess()
+        val viewModel = MainViewModel(
+            createEngine = {
+                EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000)
+            },
+            repository = EmptyRepository(),
+            settings = EmptySettings(),
+        )
+
+        fun await(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + timeoutMillis
+            while (System.currentTimeMillis() < deadline) {
+                if (condition()) return
+                Thread.sleep(10)
+            }
+            fail("Timed out waiting until $what")
+        }
+    }
 
     @Test
     fun theAppStartsOnThePlayScreen() {
-        assertEquals(AppScreen.PLAY, viewModel().screen)
+        assertEquals(AppScreen.PLAY, Harness().viewModel.screen)
     }
 
     @Test
     fun backOnThePlayScreenIsNotHandled() {
-        val vm = viewModel()
+        val vm = Harness().viewModel
 
         assertFalse(vm.onBack())
         assertEquals(AppScreen.PLAY, vm.screen)
@@ -55,43 +80,49 @@ class MainViewModelTest {
 
     @Test
     fun backOnTheEngineTestScreenReturnsToPlay() {
-        val vm = viewModel()
-        vm.openEngineTest()
-        assertEquals(AppScreen.ENGINE_TEST, vm.screen)
+        val harness = Harness()
+        harness.viewModel.openEngineTest()
+        harness.await("the test screen opens") { harness.viewModel.screen == AppScreen.ENGINE_TEST }
 
-        assertTrue(vm.onBack())
-        assertEquals(AppScreen.PLAY, vm.screen)
+        assertTrue(harness.viewModel.onBack())
+
+        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
     }
 
     @Test
     fun backOnTheGamesScreenReturnsToPlay() {
-        val vm = viewModel()
-        vm.openGames()
-        assertEquals(AppScreen.GAMES, vm.screen)
+        val harness = Harness()
+        harness.viewModel.openGames()
+        assertEquals(AppScreen.GAMES, harness.viewModel.screen)
 
-        assertTrue(vm.onBack())
-        assertEquals(AppScreen.PLAY, vm.screen)
+        assertTrue(harness.viewModel.onBack())
+
+        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
     }
 
     @Test
     fun theBackToPlayButtonReturnsToPlay() {
-        val vm = viewModel()
-        vm.openEngineTest()
+        val harness = Harness()
+        harness.viewModel.openEngineTest()
+        harness.await("the test screen opens") { harness.viewModel.screen == AppScreen.ENGINE_TEST }
 
-        vm.showPlay()
+        harness.viewModel.showPlay()
 
-        assertEquals(AppScreen.PLAY, vm.screen)
+        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
     }
 
     @Test
     fun theGameSurvivesAnEngineTestVisit() {
-        val vm = viewModel()
+        val harness = Harness()
+        val vm = harness.viewModel
         vm.play.startGame()
         vm.play.onDrop(square("e2"), square("e4"))
         vm.play.flip()
 
         vm.openEngineTest()
+        harness.await("the test screen opens") { vm.screen == AppScreen.ENGINE_TEST }
         vm.onBack()
+        harness.await("the play screen is back") { vm.screen == AppScreen.PLAY }
 
         val state = vm.play.uiState.value
         assertEquals(listOf("e4"), state.moveHistory)
@@ -101,12 +132,28 @@ class MainViewModelTest {
 
     @Test
     fun theGameListIsSeparateFromTheGame() {
-        val vm = viewModel()
+        val vm = Harness().viewModel
 
         vm.openGames()
 
         assertNotNull(vm.games)
         assertEquals(AppScreen.GAMES, vm.screen)
         assertEquals(0, vm.play.uiState.value.moveHistory.size)
+    }
+
+    @Test
+    fun theEngineTestScreenStopsThePlayEngineFirst() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        vm.play.startSession()
+        harness.await("the play engine is ready") { vm.play.uiState.value.engineReady }
+
+        vm.openEngineTest()
+
+        harness.await("the test screen opens") { vm.screen == AppScreen.ENGINE_TEST }
+        assertFalse("The play engine must be stopped", vm.play.uiState.value.engineReady)
+        assertTrue("The play engine must get quit", harness.fake.commands("quit").isNotEmpty())
+        assertNotNull("The test screen gets its own engine", vm.engineTestManager)
+        vm.play.close()
     }
 }

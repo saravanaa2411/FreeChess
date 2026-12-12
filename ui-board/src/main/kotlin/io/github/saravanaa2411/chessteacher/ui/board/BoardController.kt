@@ -117,6 +117,15 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
     }
 
     /**
+     * Selects [square] when a piece of the side to move stands there, for example to show the
+     * piece of a hint. Any other square clears the selection.
+     */
+    fun select(square: Square) {
+        if (pendingPromotion != null) return
+        selectIfOwnPiece(square)
+    }
+
+    /**
      * Shows [game], for example a game read back from storage. The selection and any pending
      * promotion are dropped, and the last move is not highlighted.
      */

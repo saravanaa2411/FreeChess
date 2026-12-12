@@ -50,6 +50,7 @@ dependencies {
     // api: ChessDatabase is a RoomDatabase, so its users need the Room types too.
     api(libs.androidx.room.runtime)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.androidx.datastore.preferences)
     // api: SavedGame exposes a core.chess.Color.
     api(project(":core-chess"))
     ksp(libs.androidx.room.compiler)

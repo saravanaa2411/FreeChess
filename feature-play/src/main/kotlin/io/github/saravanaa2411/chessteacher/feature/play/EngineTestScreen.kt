@@ -10,8 +10,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,32 +23,39 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.chessteacher.core.engine.BestMoveResult
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineProcessCounter
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciScores
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Temporary screen for M1. Starts Stockfish through [EngineManager] and shows
- * the result. It goes away when the play screen is real.
+ * Temporary screen for M1. Runs Stockfish through the [manager] of the caller and shows the
+ * result. The caller stops that engine when the screen goes away, so only one engine runs.
+ * In a debug build it also shows how many engine programs are alive.
  */
 @Composable
-fun EngineTestScreen(modifier: Modifier = Modifier) {
+fun EngineTestScreen(
+    manager: EngineManager?,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val binaryPath = remember {
         context.applicationContext.applicationInfo.nativeLibraryDir + "/libstockfish.so"
     }
-    val manager = remember { EngineManager(binaryPath) }
+    val debuggable = remember {
+        (context.applicationContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
+    var engineCount by remember { mutableStateOf(EngineProcessCounter.count) }
 
-    DisposableEffect(manager) {
-        onDispose {
-            // Best effort: the screen is gone, so stop the engine on a new scope.
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { manager.stop() }
+    LaunchedEffect(debuggable) {
+        if (!debuggable) return@LaunchedEffect
+        while (true) {
+            engineCount = EngineProcessCounter.count
+            delay(1_000)
         }
     }
 
@@ -58,6 +66,12 @@ fun EngineTestScreen(modifier: Modifier = Modifier) {
     var errorText by remember { mutableStateOf<String?>(null) }
 
     fun runTest() {
+        val engine = manager
+        if (engine == null) {
+            errorText = "The test engine is not ready. Go back and open this screen again."
+            status = "Failed"
+            return
+        }
         running = true
         errorText = null
         moveText = ""
@@ -65,11 +79,11 @@ fun EngineTestScreen(modifier: Modifier = Modifier) {
         scope.launch {
             try {
                 status = "Starting the engine..."
-                manager.start()
+                engine.start()
 
                 status = "Searching at depth 10..."
                 val startedAt = System.currentTimeMillis()
-                val result = manager.bestMove("startpos", SearchLimits(depth = 10))
+                val result = engine.bestMove("startpos", SearchLimits(depth = 10))
                 val elapsed = System.currentTimeMillis() - startedAt
                 when (result) {
                     is BestMoveResult.Move -> {
@@ -86,7 +100,7 @@ fun EngineTestScreen(modifier: Modifier = Modifier) {
 
                 if (errorText == null) {
                     status = "Analyzing..."
-                    val infos = manager.analyze("startpos", depth = 10, multiPv = 1).toList()
+                    val infos = engine.analyze("startpos", depth = 10, multiPv = 1).toList()
                     val last = infos.lastOrNull()
                     if (last != null) {
                         val cp = UciScores.whiteCentipawns(last.score, whiteToMove = true)
@@ -104,10 +118,10 @@ fun EngineTestScreen(modifier: Modifier = Modifier) {
                             append(infos.size)
                         }
                     }
-                    manager.stop()
+                    engine.stop()
                     status = "Done (engine stopped)"
                 } else {
-                    manager.stop()
+                    engine.stop()
                 }
             } catch (e: Exception) {
                 errorText = e.stackTraceToString()
@@ -133,6 +147,12 @@ fun EngineTestScreen(modifier: Modifier = Modifier) {
         }
 
         Text("Status: $status", style = MaterialTheme.typography.bodyMedium)
+        if (debuggable) {
+            Text(
+                "Engine programs alive: $engineCount",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Text("Binary: $binaryPath", style = MaterialTheme.typography.bodySmall)
 
         if (moveText.isNotEmpty()) {

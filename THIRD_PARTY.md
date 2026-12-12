@@ -44,6 +44,8 @@ GPLv3-compatible license.
 
 | Kotlin Symbol Processing (KSP) | 2.3.15 | Apache-2.0 | https://github.com/google/ksp | Runs the Room compiler in `core-data`. Build tool, not shipped in the APK. Works with Kotlin 2.5.0 and AGP 9.4.1 |
 
+| AndroidX DataStore (Preferences) | 1.3.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/datastore | Settings storage (hints on/off) in `core-data`. Kept on the phone |
+| AndroidX Lifecycle Process | 2.11.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/lifecycle | Stops the engine when the whole app goes to the background, and starts it again on return (app module) |
 | Robolectric | 4.18.1 | Apache-2.0 | https://github.com/robolectric/robolectric | Runs the in-memory Room database tests of `core-data` on the JVM. Test only, not shipped in the APK |
 
 | AndroidX Test core | 1.7.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/test | Gives the Robolectric tests an application context. Test only, not shipped in the APK |

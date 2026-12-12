@@ -46,6 +46,10 @@ class EngineManager(
     val isRunning: Boolean
         get() = process != null
 
+    /** The process id of the running engine, or null. */
+    val pid: Long?
+        get() = process?.pid
+
     /** Starts the engine and finishes the UCI handshake. */
     suspend fun start() {
         lifecycle.withLock {
@@ -104,7 +108,6 @@ class EngineManager(
         requestStop(running)
         searchLock.withLock {
             val engine = process ?: throw EngineException(NOT_STARTED)
-            searching = true
             try {
                 send(engine, "setoption name MultiPV value ${multiPv.coerceAtLeast(1)}")
                 send(engine, "isready")
@@ -112,6 +115,8 @@ class EngineManager(
                     ?: throw EngineException("No \"readyok\" from the engine within $handshakeTimeoutMillis ms")
                 send(engine, positionCommand(fen))
                 send(engine, "go depth ${depth.coerceAtLeast(1)}")
+                // The search is on only after "go". Before that there is nothing to stop.
+                searching = true
 
                 val deadline = now() + searchTimeoutMillis
                 while (true) {
@@ -126,7 +131,7 @@ class EngineManager(
                     }
                 }
             } catch (e: CancellationException) {
-                withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
+                if (searching) withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
                 throw e
             } finally {
                 searching = false
@@ -134,16 +139,35 @@ class EngineManager(
         }
     }
 
-    /** Sets one engine option and waits until the engine is ready again. */
+    /**
+     * Sets one engine option and waits until the engine is ready again. A failure marks the
+     * process dead, so the caller knows to start a new one.
+     */
     suspend fun setOption(name: String, value: String?) {
         val command = if (value == null) "setoption name $name" else "setoption name $name value $value"
         searchLock.withLock {
             val engine = process ?: throw EngineException(NOT_STARTED)
-            send(engine, command)
-            send(engine, "isready")
-            awaitMessage(engine, now() + handshakeTimeoutMillis) { it is UciMessage.ReadyOk }
-                ?: throw EngineException("No \"readyok\" after setting $name")
+            try {
+                send(engine, command)
+                send(engine, "isready")
+                awaitMessage(engine, now() + handshakeTimeoutMillis) { it is UciMessage.ReadyOk }
+                    ?: throw EngineException("No \"readyok\" after setting $name")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                markDeadIfNeeded(engine)
+                throw e
+            }
         }
+    }
+
+    /**
+     * Sets the memory and thread options of the engine. Call it after [start], because a new
+     * process starts with the engine defaults.
+     */
+    suspend fun applyOptions(options: EngineOptions) {
+        setOption(OPTION_HASH, options.hashMb.toString())
+        setOption(OPTION_THREADS, options.threads.toString())
     }
 
     /**
@@ -160,10 +184,11 @@ class EngineManager(
     }
 
     private suspend fun runSearch(engine: EngineProcess, fen: String, limits: SearchLimits): BestMoveResult {
-        searching = true
         try {
             send(engine, positionCommand(fen))
             send(engine, limits.toGoCommand())
+            // The search is on only after "go". Before that there is nothing to stop.
+            searching = true
 
             val deadline = now() + searchTimeoutMillis
             while (true) {
@@ -182,7 +207,7 @@ class EngineManager(
                 }
             }
         } catch (e: CancellationException) {
-            withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
+            if (searching) withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
             throw e
         } catch (e: EngineException) {
             markDeadIfNeeded(engine)
@@ -288,5 +313,7 @@ class EngineManager(
         private const val NOT_STARTED = "The engine is not started. Call start() first."
         private const val OPTION_LIMIT_STRENGTH = "UCI_LimitStrength"
         private const val OPTION_ELO = "UCI_Elo"
+        private const val OPTION_HASH = "Hash"
+        private const val OPTION_THREADS = "Threads"
     }
 }

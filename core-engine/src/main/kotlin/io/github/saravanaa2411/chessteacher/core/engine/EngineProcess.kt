@@ -11,6 +11,9 @@ interface EngineProcess {
     /** True while the program runs. */
     val isAlive: Boolean
 
+    /** The process id, when the system gives one. Null for a fake. */
+    val pid: Long? get() = null
+
     /** Starts the program. Throws [EngineException] when it cannot start. */
     fun start()
 

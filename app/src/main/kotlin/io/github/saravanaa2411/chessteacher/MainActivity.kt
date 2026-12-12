@@ -1,6 +1,10 @@
 package io.github.saravanaa2411.chessteacher
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -9,11 +13,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.saravanaa2411.chessteacher.core.data.ChessDatabase
 import io.github.saravanaa2411.chessteacher.core.data.game.RoomGameRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
+import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.feature.play.EngineTestScreen
 import io.github.saravanaa2411.chessteacher.feature.play.GamesScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
@@ -23,34 +33,64 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: MainViewModel
 
+    /**
+     * Stops the engine when the whole app goes to the background, and starts it again when the
+     * app comes back. The game and the board are not touched.
+     */
+    private val appLifecycle = object : DefaultLifecycleObserver {
+        override fun onStop(owner: LifecycleOwner) {
+            viewModel.play.onAppBackgrounded()
+        }
+
+        override fun onStart(owner: LifecycleOwner) {
+            viewModel.play.onAppForegrounded()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The engine binary is packaged as libstockfish.so and run from nativeLibraryDir.
         val enginePath = applicationInfo.nativeLibraryDir + "/libstockfish.so"
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val debugLog: ((String) -> Unit)? = if (debuggable) { message ->
+            Log.d("ChessEngine", message)
+        } else {
+            null
+        }
         val database = ChessDatabase.create(applicationContext)
         val repository = RoomGameRepository(database.savedGameDao())
+        val settings = DataStoreSettings.create(applicationContext)
+        val engineOptions = engineOptions()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainViewModel(
                     createEngine = { EngineManager(enginePath) },
                     repository = repository,
+                    settings = settings,
+                    engineOptions = engineOptions,
+                    debugLog = debugLog,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
+        ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycle)
 
         setContent {
             ChessTeacherTheme {
                 when (viewModel.screen) {
                     AppScreen.ENGINE_TEST -> {
                         // Back on the engine test screen returns to the game. The engine test
-                        // screen stops its engine when it leaves the screen.
+                        // screen uses the engine of the view model, which the view model stops
+                        // on the way back, so only one engine is ever alive.
                         BackHandler { viewModel.onBack() }
                         Column(Modifier.fillMaxSize()) {
                             TextButton(onClick = viewModel::showPlay) {
                                 Text("Back to play")
                             }
-                            EngineTestScreen(Modifier.weight(1f))
+                            EngineTestScreen(
+                                manager = viewModel.engineTestManager,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
 
@@ -70,5 +110,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Frees the engine when the system needs memory. The UI hidden level and above, and the
+     * critical level, stop the engine the same way as the background does.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            viewModel.play.onLowMemory()
+        }
+    }
+
+    override fun onDestroy() {
+        ProcessLifecycleOwner.get().lifecycle.removeObserver(appLifecycle)
+        super.onDestroy()
+    }
+
+    /** The engine memory options for the RAM of this phone. */
+    private fun engineOptions(): EngineOptions {
+        val activityManager = getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(info)
+        return EngineMemory.optionsFor(info.totalMem)
     }
 }

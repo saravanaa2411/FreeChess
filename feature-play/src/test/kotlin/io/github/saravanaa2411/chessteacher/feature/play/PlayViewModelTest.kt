@@ -9,7 +9,9 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.engine.EngineException
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
+import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -28,6 +30,7 @@ class PlayViewModelTest {
     private class Harness {
         val fake = FakeEngineProcess()
         val repository = FakeGameRepository()
+        val settings = FakeSettings()
         private val manager = EngineManager(
             createProcess = { fake },
             handshakeTimeoutMillis = 2_000,
@@ -36,6 +39,7 @@ class PlayViewModelTest {
         val viewModel = PlayViewModel(
             createEngine = { manager },
             repository = repository,
+            settingsRepository = settings,
             dispatcher = Dispatchers.Default,
         )
 
@@ -300,6 +304,7 @@ class PlayViewModelTest {
                 EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000)
             },
             repository = FakeGameRepository(),
+            settingsRepository = FakeSettings(),
             dispatcher = Dispatchers.Default,
         )
 
@@ -327,6 +332,7 @@ class PlayViewModelTest {
         val viewModel = PlayViewModel(
             createEngine = { EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000) },
             repository = FakeGameRepository(),
+            settingsRepository = FakeSettings(),
             dispatcher = Dispatchers.Default,
         )
         viewModel.startSession()
@@ -380,9 +386,13 @@ class PlayViewModelTest {
         )
     }
 
-    private fun viewModelWith(repository: FakeGameRepository): PlayViewModel = PlayViewModel(
+    private fun viewModelWith(
+        repository: FakeGameRepository,
+        settings: FakeSettings = FakeSettings(),
+    ): PlayViewModel = PlayViewModel(
         createEngine = { error("The test has no engine.") },
         repository = repository,
+        settingsRepository = settings,
         dispatcher = Dispatchers.Default,
     )
 
@@ -487,6 +497,7 @@ class PlayViewModelTest {
         val viewModel = PlayViewModel(
             createEngine = { EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000) },
             repository = repository,
+            settingsRepository = FakeSettings(),
             dispatcher = Dispatchers.Default,
         )
         viewModel.loadSavedGame()
@@ -562,5 +573,405 @@ class PlayViewModelTest {
         }
         assertEquals(1, harness.viewModel.uiState.value.moveHistory.size)
         harness.viewModel.close()
+    }
+
+    // The hint.
+
+    @Test
+    fun theHintButtonWaitsForTheHumanTurn() {
+        val harness = Harness()
+        assertFalse("No hint before a game starts", harness.viewModel.uiState.value.canHint)
+
+        harness.startEngine()
+        harness.play(level = 10)
+        assertTrue(harness.viewModel.uiState.value.canHint)
+
+        harness.viewModel.resign()
+
+        assertFalse("No hint after the game ended", harness.viewModel.uiState.value.canHint)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theHintButtonIsOffWhileTheEngineThinks() {
+        val harness = Harness()
+        harness.fake.waitForStop = true
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        assertTrue(harness.viewModel.uiState.value.thinking)
+
+        assertFalse(harness.viewModel.uiState.value.canHint)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theHintButtonFollowsTheHintsSetting() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.onHintsEnabledChange(false)
+
+        assertFalse(harness.viewModel.uiState.value.canHint)
+        assertFalse(harness.viewModel.uiState.value.hintsEnabled)
+        harness.await("the setting is stored") { harness.settings.stored == false }
+
+        harness.viewModel.onHintsEnabledChange(true)
+
+        assertTrue(harness.viewModel.uiState.value.canHint)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun twoTapsShowThePieceThenTheArrow() {
+        val harness = Harness()
+        // The hint is the best move of the fake engine: e4 for White.
+        harness.replyWith("e2e4")
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.onHint()
+
+        harness.await("the piece of the hint shows") {
+            harness.viewModel.uiState.value.hintStage == HintStage.PIECE
+        }
+        var state = harness.viewModel.uiState.value
+        assertEquals(square("e2"), state.board.selected)
+        assertTrue("The arrow comes with the second tap", state.arrows.isEmpty())
+        assertEquals(0, state.hintsUsed)
+        assertEquals("Show arrow", state.hintButtonText)
+
+        harness.viewModel.onHint()
+
+        state = harness.viewModel.uiState.value
+        assertEquals(HintStage.ARROW, state.hintStage)
+        assertEquals(1, state.arrows.size)
+        assertEquals(square("e2"), state.arrows[0].from)
+        assertEquals(square("e4"), state.arrows[0].to)
+        assertEquals(ArrowStyle.HINT, state.arrows[0].style)
+        assertEquals(1, state.hintsUsed)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theBotStrengthComesBackAfterAHint() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 1)
+
+        harness.viewModel.onHint()
+
+        harness.await("the hint shows") {
+            harness.viewModel.uiState.value.hintStage == HintStage.PIECE
+        }
+        val full = harness.fake.written.indexOfLast { it == "setoption name Skill Level value 20" }
+        val bot = harness.fake.written.indexOfLast { it == "setoption name Skill Level value 0" }
+        assertTrue("The hint must search at full strength", full >= 0)
+        assertTrue("The bot must get its own strength back", bot > full)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theBotStrengthComesBackAfterACancelledHint() {
+        val harness = Harness()
+        harness.fake.waitForStop = true
+        harness.startEngine()
+        harness.play(level = 1)
+
+        harness.viewModel.onHint()
+        // Wait until the hint really set full strength, or there is nothing to restore.
+        harness.await("the hint uses full strength") {
+            harness.fake.written.contains("setoption name Skill Level value 20")
+        }
+        harness.viewModel.resign()
+
+        harness.await("the bot strength is back") {
+            val full = harness.fake.written.indexOfLast { it == "setoption name Skill Level value 20" }
+            val bot = harness.fake.written.indexOfLast { it == "setoption name Skill Level value 0" }
+            full >= 0 && bot > full
+        }
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theBotStrengthComesBackAfterAFailedHint() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 1)
+        harness.fake.die()
+
+        harness.viewModel.onHint()
+
+        harness.await("the hint failure is shown") {
+            harness.viewModel.uiState.value.hintError != null
+        }
+        val state = harness.viewModel.uiState.value
+        assertTrue(state.arrows.isEmpty())
+        assertFalse(state.hintBusy)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun aMoveClearsTheHint() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onHint()
+        harness.await("the hint shows") {
+            harness.viewModel.uiState.value.hintStage == HintStage.PIECE
+        }
+        harness.viewModel.onHint()
+        assertEquals(1, harness.viewModel.uiState.value.arrows.size)
+
+        harness.viewModel.onDrop(square("e2"), square("e4"))
+
+        val state = harness.viewModel.uiState.value
+        assertTrue("The hint goes away with the move", state.arrows.isEmpty())
+        assertEquals(HintStage.NONE, state.hintStage)
+        assertEquals(1, state.hintsUsed)
+        harness.await("the engine answers") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
+        }
+        assertTrue(harness.viewModel.uiState.value.arrows.isEmpty())
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun undoAndNewGameClearTheHint() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        harness.await("the engine answered") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
+        }
+
+        harness.viewModel.onHint()
+        harness.await("the hint shows") {
+            harness.viewModel.uiState.value.hintStage == HintStage.PIECE
+        }
+        harness.viewModel.onHint()
+        assertEquals(1, harness.viewModel.uiState.value.arrows.size)
+
+        harness.viewModel.undo()
+
+        assertTrue(harness.viewModel.uiState.value.arrows.isEmpty())
+        assertEquals(HintStage.NONE, harness.viewModel.uiState.value.hintStage)
+
+        harness.viewModel.onHint()
+        harness.await("the hint shows again") {
+            harness.viewModel.uiState.value.hintStage == HintStage.PIECE
+        }
+        harness.viewModel.onHint()
+        assertEquals(1, harness.viewModel.uiState.value.arrows.size)
+
+        harness.viewModel.newGame()
+
+        assertTrue(harness.viewModel.uiState.value.arrows.isEmpty())
+        assertEquals(0, harness.viewModel.uiState.value.hintsUsed)
+        harness.viewModel.close()
+    }
+
+    // The engine lifecycle.
+
+    @Test
+    fun theBackgroundStopsTheSearchAndTheEngine() {
+        val harness = Harness()
+        harness.fake.waitForStop = true
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        assertTrue(harness.viewModel.uiState.value.thinking)
+
+        harness.viewModel.onAppBackgrounded()
+
+        assertFalse(harness.viewModel.uiState.value.thinking)
+        assertFalse(harness.viewModel.uiState.value.engineReady)
+        harness.await("the engine quits") { harness.fake.commands("quit").isNotEmpty() }
+        assertEquals("The move is not lost", listOf("e4"), harness.viewModel.uiState.value.moveHistory)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theForegroundStartsTheEngineAgain() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onAppBackgrounded()
+        harness.await("the engine quits") { harness.fake.commands("quit").isNotEmpty() }
+
+        harness.viewModel.onAppForegrounded()
+
+        harness.await("the engine is ready again") { harness.viewModel.uiState.value.engineReady }
+        assertEquals(32, harness.viewModel.uiState.value.board.pieces.size)
+        assertEquals(0, harness.viewModel.uiState.value.moveHistory.size)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theEngineTurnGoesOnAfterTheAppReturns() {
+        // Every start gets a new process, as the real app does.
+        val processes = mutableListOf<FakeEngineProcess>()
+        val manager = EngineManager(
+            createProcess = {
+                FakeEngineProcess().also { fake ->
+                    fake.waitForStop = processes.isEmpty()
+                    fake.bestMoveLine = "bestmove e7e5"
+                    processes += fake
+                }
+            },
+            handshakeTimeoutMillis = 2_000,
+            searchTimeoutMillis = 5_000,
+        )
+        val repository = FakeGameRepository()
+        val viewModel = PlayViewModel(
+            createEngine = { manager },
+            repository = repository,
+            settingsRepository = FakeSettings(),
+            dispatcher = Dispatchers.Default,
+        )
+        viewModel.startSession()
+        await("the engine is ready") { viewModel.uiState.value.engineReady }
+        viewModel.onLevelChange(10)
+        viewModel.startGame()
+        viewModel.onSquareTap(square("e2"))
+        viewModel.onSquareTap(square("e4"))
+        await("the engine thinks") { viewModel.uiState.value.thinking }
+
+        viewModel.onAppBackgrounded()
+        await("the engine quits") { processes.first().commands("quit").isNotEmpty() }
+        viewModel.onAppForegrounded()
+
+        await("the engine moves after the return") {
+            viewModel.uiState.value.moveHistory.size == 2
+        }
+        assertEquals(listOf("e4", "e5"), viewModel.uiState.value.moveHistory)
+        assertEquals("One new process after the return", 2, processes.size)
+        viewModel.close()
+    }
+
+    @Test
+    fun theLowMemoryCallbackStopsTheEngine() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.onLowMemory()
+
+        harness.await("the engine quits") { harness.fake.commands("quit").isNotEmpty() }
+        assertFalse(harness.viewModel.uiState.value.engineReady)
+        assertFalse(harness.viewModel.isEngineAllowed)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun aDeadEngineIsRestartedOnceAndTheSearchIsRepeated() {
+        val first = FakeEngineProcess()
+        val second = FakeEngineProcess().apply { bestMoveLine = "bestmove e7e5" }
+        var starts = 0
+        val manager = EngineManager(
+            createProcess = { if (starts++ == 0) first else second },
+            handshakeTimeoutMillis = 2_000,
+            searchTimeoutMillis = 5_000,
+        )
+        val viewModel = PlayViewModel(
+            createEngine = { manager },
+            repository = FakeGameRepository(),
+            settingsRepository = FakeSettings(),
+            dispatcher = Dispatchers.Default,
+        )
+        viewModel.startSession()
+        await("the engine is ready") { viewModel.uiState.value.engineReady }
+        viewModel.onLevelChange(10)
+        viewModel.startGame()
+
+        first.die()
+        viewModel.onSquareTap(square("e2"))
+        viewModel.onSquareTap(square("e4"))
+
+        await("the engine moves after the restart") {
+            viewModel.uiState.value.moveHistory.size == 2
+        }
+        assertEquals("One restart only", 2, starts)
+        assertEquals(listOf("e4", "e5"), viewModel.uiState.value.moveHistory)
+        assertNull(viewModel.uiState.value.engineError)
+        viewModel.close()
+    }
+
+    @Test
+    fun aSecondCrashShowsTheErrorAndDoesNotLoop() {
+        val first = FakeEngineProcess()
+        val broken = FakeEngineProcess().apply { failStart = true }
+        var starts = 0
+        val manager = EngineManager(
+            createProcess = { if (starts++ == 0) first else broken },
+            handshakeTimeoutMillis = 2_000,
+            searchTimeoutMillis = 5_000,
+        )
+        val viewModel = PlayViewModel(
+            createEngine = { manager },
+            repository = FakeGameRepository(),
+            settingsRepository = FakeSettings(),
+            dispatcher = Dispatchers.Default,
+        )
+        viewModel.startSession()
+        await("the engine is ready") { viewModel.uiState.value.engineReady }
+        viewModel.onLevelChange(10)
+        viewModel.startGame()
+
+        first.die()
+        viewModel.onSquareTap(square("e2"))
+        viewModel.onSquareTap(square("e4"))
+
+        await("the error is shown") { viewModel.uiState.value.engineError != null }
+        assertFalse(viewModel.uiState.value.engineReady)
+        assertEquals(1, viewModel.uiState.value.moveHistory.size)
+        Thread.sleep(100)
+        assertEquals("No endless restarts", 2, starts)
+        viewModel.close()
+    }
+
+    @Test
+    fun aNewGameCancelsTheRunningSearch() {
+        val harness = Harness()
+        harness.fake.waitForStop = true
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        assertTrue(harness.viewModel.uiState.value.thinking)
+
+        harness.viewModel.newGame()
+
+        assertFalse(harness.viewModel.uiState.value.thinking)
+        Thread.sleep(100)
+        assertTrue(
+            "The old search must not move in the new game",
+            harness.viewModel.uiState.value.moveHistory.isEmpty(),
+        )
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun theEngineGetsTheMemoryOptionsAtStart() {
+        val fake = FakeEngineProcess()
+        val viewModel = PlayViewModel(
+            createEngine = { EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000) },
+            repository = FakeGameRepository(),
+            settingsRepository = FakeSettings(),
+            engineOptions = EngineOptions(hashMb = 8, threads = 1),
+            dispatcher = Dispatchers.Default,
+        )
+
+        viewModel.startSession()
+
+        await("the engine is ready") { viewModel.uiState.value.engineReady }
+        assertTrue(fake.written.contains("setoption name Hash value 8"))
+        assertTrue(fake.written.contains("setoption name Threads value 1"))
+        viewModel.close()
     }
 }

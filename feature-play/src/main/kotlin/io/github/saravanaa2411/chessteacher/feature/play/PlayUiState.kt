@@ -5,6 +5,7 @@ import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
+import io.github.saravanaa2411.chessteacher.ui.board.BoardArrow
 import io.github.saravanaa2411.chessteacher.ui.board.BoardUiState
 
 /** What the play screen shows. The board snapshot holds the position and the highlights. */
@@ -33,7 +34,24 @@ data class PlayUiState(
     val resigned: Boolean = false,
     /** A text for the user when the game could not be saved. Null while all is well. */
     val saveError: String? = null,
+    /** The arrows drawn over the board, for example a hint. */
+    val arrows: List<BoardArrow> = emptyList(),
+    /** True when the Hint button works. */
+    val hintsEnabled: Boolean = true,
+    /** How far the two-step hint is. */
+    val hintStage: HintStage = HintStage.NONE,
+    /** True while the hint search runs. */
+    val hintBusy: Boolean = false,
+    /** A text for the user when the hint failed. Null while all is well. */
+    val hintError: String? = null,
+    /** The number of hints used in this game. */
+    val hintsUsed: Int = 0,
+    /** True when the Hint button is enabled. The view model works this out. */
+    val canHint: Boolean = false,
 ) {
+
+    /** "Hint", or "Show arrow" when the piece is already shown. */
+    val hintButtonText: String get() = if (hintStage == HintStage.PIECE) "Show arrow" else "Hint"
 
     /** True while the start dialog is open. */
     val showSetup: Boolean get() = !gameStarted && resumeGame == null

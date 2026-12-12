@@ -59,6 +59,32 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - Strength control is called **Level**, 1-20. Show the approximate Elo as a label, not as a true rating. Use `UCI_LimitStrength`/`UCI_Elo` (min 1320); below that use Skill Level + move-time limit + randomized weaker move choice.
 - Undo/takeback, new game, resign, choose color.
 - Save and resume games automatically.
+
+**P1.9 — Arrow overlay and hints**
+- `ui-board` draws a generic arrow overlay. Its input is a list of arrows: from square, to square, style, optional label. It holds no game logic.
+- Arrows stay correct when the board is flipped, rotated or resized.
+- Two styles: "hint" (solid, thicker) and "alternative" (dashed, thinner). Shape and dash carry the meaning as well as color, so color is never the only signal.
+- A knight move is drawn as an L-shape, never a straight line through other pieces.
+- The screen reader says each arrow, for example "Hint: knight from g1 to f3".
+- Play screen Hint button: enabled only when it is the human's turn and the engine is idle. Disabled while thinking and after the game ends.
+- First tap highlights the piece to move. A second tap on Hint adds the arrow to the target square.
+- The hint search runs at full strength for a short fixed time (about 500 ms) on a background dispatcher. The bot's Level settings come back afterwards, even when the search is cancelled or fails.
+- A hint goes away on any move, on undo and on a new game. The screen shows how many hints were used in the game.
+- Settings has a Hints on/off switch, stored in DataStore.
+- Hints never go into the saved game and never leave the device.
+
+**P1.10 — Basic sounds**
+- Sounds for a move, a capture, check, castling, promotion and the end of a game.
+- Mute switch, stored in DataStore.
+- Use CC0 or self-made sounds only. Record the license and the source in `THIRD_PARTY.md`.
+
+**P1.11 — First launch and Settings**
+- On first launch, the app asks for Kids mode or Adult mode. The choice is stored in DataStore.
+- Settings screen: mode, sound on/off, hints on/off, and a text size placeholder (the real scaling is M6).
+- Kids mode sets these defaults: hints on, free takebacks, friendlier messages, larger pieces.
+- Adult mode is calmer and cleaner: hints off by default, no extra messages.
+- The full visual themes stay in M6, but every screen must read the mode setting from the start, so M6 only changes how the mode looks.
+
 - **Done when:** a full game can be played and finished at several levels; engine is killed cleanly on app exit.
 
 ### M2 — Bots with personalities
@@ -143,7 +169,14 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - If something fails twice, paste the exact error back rather than rewording the task.
 - Test on a real low-end phone early (M1), not only the emulator.
 
-## 9. Risks
+## 9. Housekeeping (before release)
+- **Public repo:** clean before release. No secrets, no keystores, no private data in the history. `LICENSE`, `README.md` and `THIRD_PARTY.md` must be current.
+- **CI artifact retention:** keep debug APKs from GitHub Actions for a short time (30 days), so the storage stays small. Keep release APKs and their checksums for good.
+- **Final app name:** replace the placeholder `ChessTeacher` name and `applicationId` before M8, in the manifest, the Gradle files, the README and the screenshots.
+- **Low-end phone test:** run the release build on a 2 GB RAM, Android 7+ phone. Check the memory use (engine Hash 16 MB there), the cold start (under 3 seconds) and the APK size (under ~100 MB).
+- **Release signing:** keep the upload key and its passwords only in GitHub secrets and in a safe backup, never in the repo. Record who holds the key.
+
+## 10. Risks
 | Risk | Mitigation |
 |---|---|
 | Stockfish binary cannot execute on newer Android | Build for `arm64-v8a`, `armeabi-v7a` and `x86_64`. Ship as native library (`jniLibs`, `extractNativeLibs=true`) and run from `nativeLibraryDir`, or use JNI. Test all three |

@@ -11,18 +11,24 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.chessteacher.core.engine.BestMoveResult
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
+import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.core.engine.LevelSettings
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciInfo
+import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
+import io.github.saravanaa2411.chessteacher.ui.board.BoardArrow
 import io.github.saravanaa2411.chessteacher.ui.board.BoardController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -33,6 +39,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 
@@ -49,13 +56,25 @@ import kotlin.random.Random
  * Saving: the game is stored after every move, after an undo, on resign and when it is replaced
  * by a new game. Saves of one game are chained, so they land in the order they were made. A late
  * save of an old game is dropped, so it cannot overwrite the next game.
+ *
+ * Hints: the hint search runs at full strength for a short fixed time, then the level settings
+ * of the bot go back, also after a cancel or a failure.
+ *
+ * Lifecycle: [onAppBackgrounded] frees the engine and [onAppForegrounded] starts it again,
+ * lazily. The game never changes because of it. When the process dies during a search, the
+ * manager starts a new one once and repeats the search.
  */
 class PlayViewModel(
     private val createEngine: () -> EngineManager,
     private val repository: GameRepository,
+    private val settingsRepository: SettingsRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val random: Random = Random.Default,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The memory and thread options of the engine. */
+    private val engineOptions: EngineOptions = EngineOptions(),
+    /** A debug log for the engine start. Null in a release build. */
+    private val debugLog: ((String) -> Unit)? = null,
 ) {
 
     private val controller = BoardController()
@@ -88,8 +107,36 @@ class PlayViewModel(
     /** The engine settings already sent to the engine, so they are sent only when they change. */
     private var appliedSettings: LevelSettings? = null
 
+    /** The Hash and Threads options of the current process. */
+    private var optionsApplied = false
+
+    /** True between [onAppBackgrounded] and [onAppForegrounded]. */
+    private var appInBackground = false
+
+    // The hint.
+    private var hintsEnabled = true
+    private var hintStage = HintStage.NONE
+    private var hintMove: Move? = null
+    private var hintsUsed = 0
+    private var hintBusy = false
+    private var hintError: String? = null
+    private var hintJob: Job? = null
+
+    /** The stop of the last engine process, so a new start waits until it is gone. */
+    private var stopJob: Job? = null
+
     private val _uiState = MutableStateFlow(snapshot())
     val uiState: StateFlow<PlayUiState> = _uiState.asStateFlow()
+
+    init {
+        scope.launch {
+            settingsRepository.hintsEnabled.collect { enabled ->
+                hintsEnabled = enabled
+                if (!enabled) clearHint()
+                refresh()
+            }
+        }
+    }
 
     // The start dialog and the resume prompt.
 
@@ -107,12 +154,18 @@ class PlayViewModel(
 
     /** Starts the game with the color and level of the dialog. The engine moves first when needed. */
     fun startGame() {
+        // A search of the old game must never land in the new one.
+        cancelSearch()
+        hintJob?.cancel()
+        hintJob = null
         humanColor = setup.colorChoice.resolve(random)
         level = setup.level
         gameStarted = true
         resigned = false
         engineError = null
         saveError = null
+        clearHint()
+        hintsUsed = 0
         startedAt = clock()
         savedGameId = null
         resumeGame = null
@@ -126,6 +179,8 @@ class PlayViewModel(
     /** Asks for the color and the level again. The engine keeps running. */
     fun newGame() {
         cancelSearch()
+        clearHint()
+        hintsUsed = 0
         val leaving = if (gameStarted && (savedGameId != null || controller.game.moveHistory.isNotEmpty())) {
             currentRecord(abandonedOutcome()) to savedGameId
         } else {
@@ -163,6 +218,8 @@ class PlayViewModel(
     fun resumeSavedGame() {
         val saved = resumeGame ?: return
         resumeGame = null
+        // A search of the show position must not land in the resumed game.
+        cancelSearch()
         val game = GameState.fromPgn(saved.pgn)
         if (game == null) {
             refresh()
@@ -183,6 +240,8 @@ class PlayViewModel(
         resigned = false
         engineError = null
         saveError = null
+        clearHint()
+        hintsUsed = 0
         gameToken++
         refresh()
         startSession()
@@ -228,7 +287,11 @@ class PlayViewModel(
         appliedSettings = null
         startJob = scope.launch {
             try {
+                // A late stop of the old process must not kill the new one.
+                stopJob?.join()
                 manager.start()
+                applyEngineOptions(manager)
+                logEngineStart(manager)
                 engineReady = true
                 engineError = null
                 refresh()
@@ -246,16 +309,57 @@ class PlayViewModel(
 
     /** Stops the engine after cancelling its search. The session can start again later. */
     fun stopSession() {
+        val manager = detachEngine() ?: return
+        stopEngineLater(manager)
+    }
+
+    /**
+     * Stops the engine and waits until it is gone. The Engine test screen uses this, so the
+     * two engines never run together.
+     */
+    suspend fun stopSessionAndWait() {
+        val manager = detachEngine() ?: return
+        runCatching { manager.stop() }
+    }
+
+    /** Frees the engine of this session and returns it, or null when there is none. */
+    private fun detachEngine(): EngineManager? {
         cancelSearch()
         startJob?.cancel()
         startJob = null
-        val manager = engine ?: return
+        val manager = engine
         engine = null
         engineReady = false
         appliedSettings = null
+        optionsApplied = false
         refresh()
-        stopEngineLater(manager)
+        return manager
     }
+
+    /**
+     * The app went to the background. The search is dropped and the engine is stopped, which
+     * frees its memory. The game stays as it is.
+     */
+    fun onAppBackgrounded() {
+        appInBackground = true
+        detachEngine()?.let(::stopEngineLater)
+    }
+
+    /** The app came back. The engine starts again, and moves if it is its turn. */
+    fun onAppForegrounded() {
+        appInBackground = false
+        if (!gameStarted || resigned || engineError != null) return
+        startSession()
+    }
+
+    /** The system needs memory: drop the engine the same way as in the background. */
+    fun onLowMemory() {
+        appInBackground = true
+        detachEngine()?.let(::stopEngineLater)
+    }
+
+    /** True when the app is in the background, so the engine must stay off. */
+    val isEngineAllowed: Boolean get() = !appInBackground
 
     /** Tries again after an engine failure. */
     fun retryEngine() {
@@ -269,12 +373,14 @@ class PlayViewModel(
     /** Frees everything. Call this when the view model is cleared. */
     fun close() {
         cancelSearch()
+        clearHint()
         startJob?.cancel()
         startJob = null
         val manager = engine
         engine = null
         engineReady = false
         appliedSettings = null
+        optionsApplied = false
         scope.cancel()
         refresh()
         if (manager != null) stopEngineLater(manager)
@@ -315,6 +421,7 @@ class PlayViewModel(
     fun undo() {
         if (!gameStarted || resigned) return
         cancelSearch()
+        clearHint()
         if (!humanHasMoved()) {
             refresh()
             return
@@ -328,6 +435,7 @@ class PlayViewModel(
     fun resign() {
         if (!gameStarted || resigned || controller.game.result.isOver) return
         cancelSearch()
+        clearHint()
         resigned = true
         refresh()
         autosave()
@@ -347,6 +455,7 @@ class PlayViewModel(
             controller.game.sideToMove == humanColor
 
     private fun afterHumanAction() {
+        clearHint()
         refresh()
         if (resigned) return
         // A tap that only selects a piece changes nothing, so there is nothing to save.
@@ -364,6 +473,7 @@ class PlayViewModel(
 
     /** Starts the engine move when it is the engine's turn and the engine is ready. */
     private fun maybeEngineTurn() {
+        if (appInBackground) return
         if (!gameStarted || resigned || thinking || engineError != null) return
         if (!engineReady || engine == null) return
         if (controller.game.result.isOver) return
@@ -381,13 +491,41 @@ class PlayViewModel(
         refresh()
         searchJob = scope.launch {
             var failure: String? = null
+            // One automatic restart after a crash. A second crash shows the error.
+            var restarted = false
             try {
-                applyStrength(manager, settings)
-                when (val result = askForMove(manager, fen, settings)) {
-                    // A cancelled search may still bring a move back. Drop it.
-                    is BestMoveResult.Move -> if (token == searchToken) playEngineMove(result.move)
-                    BestMoveResult.NoMove -> Unit
-                    is BestMoveResult.Failure -> failure = result.message
+                while (true) {
+                    // Every step of the search can fail when the process is gone, so the
+                    // restart below covers the options too.
+                    val result = try {
+                        applyEngineOptions(manager)
+                        applyStrength(manager, settings)
+                        askForMove(manager, fen, settings)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        BestMoveResult.Failure(e.message ?: "The engine failed.")
+                    }
+                    when (result) {
+                        // A cancelled search may still bring a move back. Drop it.
+                        is BestMoveResult.Move -> {
+                            if (token == searchToken) playEngineMove(result.move)
+                            break
+                        }
+
+                        BestMoveResult.NoMove -> break
+                        is BestMoveResult.Failure -> {
+                            if (!restarted && !manager.isRunning) {
+                                restarted = true
+                                if (restartEngine(manager)) continue
+                                // The restart itself failed. Its message is on the screen now.
+                                failure = null
+                                break
+                            }
+                            failure = result.message
+                            break
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -396,16 +534,65 @@ class PlayViewModel(
             } finally {
                 if (token == searchToken) {
                     thinking = false
-                    if (failure != null) engineError = failure
+                    if (failure != null) {
+                        engineReady = false
+                        engineError = failure
+                    }
                     refresh()
                 }
             }
         }
     }
 
-    /** Sends the strength settings of this level, once. */
-    private suspend fun applyStrength(manager: EngineManager, settings: LevelSettings) {
-        if (appliedSettings == settings) return
+    /** Sends the Hash and Threads options once for the current process. */
+    private suspend fun applyEngineOptions(manager: EngineManager) {
+        if (optionsApplied) return
+        manager.applyOptions(engineOptions)
+        optionsApplied = true
+    }
+
+    /** Starts a new process after a crash. Returns false when it does not start. */
+    private suspend fun restartEngine(manager: EngineManager): Boolean {
+        appliedSettings = null
+        optionsApplied = false
+        return try {
+            manager.start()
+            applyEngineOptions(manager)
+            engineReady = true
+            engineError = null
+            refresh()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            engineReady = false
+            engineError = e.message ?: "The engine did not start again."
+            refresh()
+            false
+        }
+    }
+
+    /**
+     * Writes one line to [debugLog] after the engine starts: its process id, its resident
+     * memory and the options in use. The app passes a debug-only logger.
+     */
+    private fun logEngineStart(manager: EngineManager) {
+        val log = debugLog ?: return
+        val pid = manager.pid
+        val residentMb = pid?.let(EngineMemory::residentBytes)?.let { it / (1024L * 1024L) }
+        log(
+            "Engine started: pid=$pid resident=${residentMb ?: "?"}MB " +
+                "hash=${engineOptions.hashMb}MB threads=${engineOptions.threads}",
+        )
+    }
+
+    /** Sends the strength settings of this level, once, unless [force] asks again. */
+    private suspend fun applyStrength(
+        manager: EngineManager,
+        settings: LevelSettings,
+        force: Boolean = false,
+    ) {
+        if (!force && appliedSettings == settings) return
         when {
             settings.usesEloLimit -> manager.setStrength(settings.eloLimit)
             settings.fullStrength -> manager.setStrength(null)
@@ -475,6 +662,7 @@ class PlayViewModel(
             engineError = "The engine sent a move that is not legal: $uci"
             return
         }
+        clearHint()
         autosave()
     }
 
@@ -500,9 +688,109 @@ class PlayViewModel(
 
     /** Stops the engine on a scope of its own, so a closing view model still frees the process. */
     private fun stopEngineLater(manager: EngineManager) {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        stopJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching { manager.stop() }
         }
+    }
+
+    // The hint.
+
+    /** The Hint button. The first tap shows the piece to move, the second one adds the arrow. */
+    fun onHint() {
+        if (!canShowHint()) return
+        if (hintStage == HintStage.PIECE && hintMove != null) {
+            hintStage = HintStage.ARROW
+            hintsUsed++
+            refresh()
+            return
+        }
+        startHintSearch()
+    }
+
+    /** Turns the Hints switch on or off, and stores it. */
+    fun onHintsEnabledChange(enabled: Boolean) {
+        if (hintsEnabled == enabled) return
+        hintsEnabled = enabled
+        if (!enabled) clearHint()
+        refresh()
+        scope.launch { runCatching { settingsRepository.setHintsEnabled(enabled) } }
+    }
+
+    /** The Hint button works only on the human's turn, when the engine is idle. */
+    private fun canShowHint(): Boolean =
+        hintsEnabled &&
+            gameStarted &&
+            !thinking &&
+            !hintBusy &&
+            !resigned &&
+            engineError == null &&
+            !controller.game.result.isOver &&
+            controller.game.sideToMove == humanColor
+
+    /** The arrows to draw now: the hint arrow after the second tap. */
+    private fun hintArrows(): List<BoardArrow> {
+        if (hintStage != HintStage.ARROW) return emptyList()
+        val move = hintMove ?: return emptyList()
+        return listOf(BoardArrow(from = move.from, to = move.to, style = ArrowStyle.HINT))
+    }
+
+    /**
+     * Searches the best move at full strength. The bot settings come back afterwards, also
+     * when the search is cancelled or fails, so the bot never keeps the hint strength.
+     */
+    private fun startHintSearch() {
+        val manager = engine ?: return
+        val botSettings = LevelMapping.settingsFor(level)
+        val fen = controller.game.toFen()
+        hintBusy = true
+        hintError = null
+        refresh()
+        hintJob = scope.launch {
+            var answer: String? = null
+            var failure: String? = null
+            try {
+                setFullStrengthForHint(manager)
+                when (val result = manager.bestMove(fen, SearchLimits(moveTimeMs = HINT_MOVE_TIME_MS))) {
+                    is BestMoveResult.Move -> answer = result.move
+                    is BestMoveResult.Failure -> failure = result.message
+                    BestMoveResult.NoMove -> failure = "The engine gave no hint."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e.message ?: "The hint failed."
+            } finally {
+                withContext(NonCancellable) {
+                    runCatching { applyStrength(manager, botSettings, force = true) }
+                }
+                hintBusy = false
+                if (failure != null) hintError = failure
+                val move = answer?.let(::parseUci)
+                if (move != null) {
+                    hintMove = move
+                    hintStage = HintStage.PIECE
+                    controller.select(move.from)
+                }
+                refresh()
+            }
+        }
+    }
+
+    /** Full strength for the hint search, with no Elo limit and the highest Skill Level. */
+    private suspend fun setFullStrengthForHint(manager: EngineManager) {
+        manager.setStrength(null)
+        manager.setOption(SKILL_LEVEL_OPTION, FULL_SKILL_LEVEL)
+        appliedSettings = null
+    }
+
+    /** Drops the hint and stops its search. The bot strength still comes back. */
+    private fun clearHint() {
+        hintJob?.cancel()
+        hintJob = null
+        hintBusy = false
+        hintStage = HintStage.NONE
+        hintMove = null
+        hintError = null
     }
 
     // Saving.
@@ -590,6 +878,13 @@ class PlayViewModel(
         engineError = engineError,
         resigned = resigned,
         saveError = saveError,
+        arrows = hintArrows(),
+        hintsEnabled = hintsEnabled,
+        hintStage = hintStage,
+        hintBusy = hintBusy,
+        hintError = hintError,
+        hintsUsed = hintsUsed,
+        canHint = canShowHint(),
     )
 
     /** The rules result, or the loss of a human who resigned. */
@@ -605,5 +900,11 @@ class PlayViewModel(
         const val WEAK_SEARCH_DEPTH = 64
 
         const val SAVE_FAILED = "The game could not be saved."
+
+        /** The hint search is short and fixed, so a hint comes fast. */
+        const val HINT_MOVE_TIME_MS = 500L
+
+        /** The Skill Level option value for full strength. */
+        const val FULL_SKILL_LEVEL = "20"
     }
 }

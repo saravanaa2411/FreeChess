@@ -25,6 +25,10 @@ class FakeEngineProcess : EngineProcess {
     @Volatile
     var waitForStop: Boolean = false
 
+    /** When true, [start] fails, as a broken binary would. */
+    @Volatile
+    var failStart: Boolean = false
+
     /** The "info" lines sent before every "bestmove". */
     @Volatile
     var infoLines: List<String> = listOf(
@@ -42,6 +46,7 @@ class FakeEngineProcess : EngineProcess {
         get() = alive
 
     override fun start() {
+        if (failStart) throw EngineException("The fake engine cannot start")
         alive = true
     }
 

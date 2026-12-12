@@ -49,6 +49,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.process)
 
     implementation(project(":ui-theme"))
     implementation(project(":core-data"))
@@ -58,4 +59,5 @@ dependencies {
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.core)
+    testImplementation(testFixtures(project(":core-engine")))
 }
