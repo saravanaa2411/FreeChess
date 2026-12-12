@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.feature.play.EngineTestScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
 import io.github.saravanaa2411.chessteacher.ui.theme.ChessTeacherTheme
@@ -20,7 +22,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        // The engine binary is packaged as libstockfish.so and run from nativeLibraryDir.
+        val enginePath = applicationInfo.nativeLibraryDir + "/libstockfish.so"
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                MainViewModel(createEngine = { EngineManager(enginePath) }) as T
+        }
+        viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
+
         setContent {
             ChessTeacherTheme {
                 if (viewModel.screen == AppScreen.ENGINE_TEST) {

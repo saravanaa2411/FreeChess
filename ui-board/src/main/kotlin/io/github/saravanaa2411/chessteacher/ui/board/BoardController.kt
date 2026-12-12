@@ -98,6 +98,24 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
         orientation = orientation.opposite()
     }
 
+    /** Turns the board so that [side] is at the bottom. */
+    fun setOrientation(side: Color) {
+        orientation = side
+    }
+
+    /**
+     * Plays [move] as it comes, for example a move from the engine.
+     *
+     * The move is played as it is: a pawn promotion gets the piece of the move, with no
+     * picker. An illegal move changes nothing.
+     */
+    fun playMove(move: Move): MoveResult {
+        if (pendingPromotion != null || gameState.result.isOver) {
+            return MoveResult.Illegal("No move is allowed now")
+        }
+        return play(move)
+    }
+
     /** Starts a fresh game with the same starting position as the first game. */
     fun newGame() {
         gameState = GameState.startPosition()

@@ -12,11 +12,12 @@ GPLv3-compatible license.
 | Android Gradle Plugin | 9.4.1 | Apache-2.0 | https://developer.android.com/build | Build tool. Not shipped in the APK |
 | Gradle | 9.6.1 | Apache-2.0 | https://gradle.org | Build tool. Not shipped in the APK |
 | Stockfish | 19 (tag `sf_19`, commit `edb0d9db`) | GPLv3 | https://github.com/official-stockfish/Stockfish/tree/sf_19 | Chess engine. Shipped in the APK as `libstockfish.so` for arm64-v8a, armeabi-v7a and x86_64. Built from source with the Android NDK |
-| kotlinx.coroutines | 1.11.0 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | Coroutines and Flow for the engine API |
+| kotlinx.coroutines | 1.11.0 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | Coroutines and Flow for the engine API and for the engine game in `feature-play` |
 | chesslib | 1.3.7 | Apache-2.0 | https://github.com/bhlangonijr/chesslib | Chess rules, move generation, FEN and PGN in `core-chess`. Published on JitPack only |
 | Apache Commons Lang 3 | 3.18.0 | Apache-2.0 | https://commons.apache.org/proper/commons-lang/ | Helper library that chesslib needs (string utilities) |
-| kotlin-test | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Test helpers for `core-engine`. Test only, not shipped in the APK |
+| kotlin-test | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Test helpers for `core-engine`. Test only, not shipped in the APK. The fake engine is a Gradle test fixture of `core-engine`, so the `feature-play` tests use the same one |
 | JUnit 4 | 4.13.2 | EPL-1.0 | https://github.com/junit-team/junit4 | Test runner for the unit tests of `core-engine`, `ui-board`, `feature-play` and `app`. Test only, not shipped in the APK |
+| Gradle test fixtures | Gradle 9.6.1 | Apache-2.0 | https://docs.gradle.org/current/userguide/java_testing.html#sec:java_test_fixtures | Shares `FakeEngineProcess` from `core-engine` with the tests of other modules. Build tool, not shipped in the APK |
 
 ## Stockfish details
 

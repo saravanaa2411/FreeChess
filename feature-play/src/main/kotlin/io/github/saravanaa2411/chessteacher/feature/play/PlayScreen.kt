@@ -9,29 +9,38 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
+import kotlin.math.roundToInt
 
 /**
- * Two humans play on one phone.
+ * The human plays against Stockfish.
  *
  * In portrait the board is on top and the controls follow below. In landscape the board is
  * on the left and the controls and move list are on the right, where they scroll. The board
  * is always square and takes the smaller side of its space.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
+ * The engine starts when this screen opens and stops when it goes away.
  * [onOpenEngineTest] keeps the temporary engine test screen reachable during M1.
  */
 @Composable
@@ -41,6 +50,11 @@ fun PlayScreen(
     onOpenEngineTest: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    DisposableEffect(viewModel) {
+        viewModel.startSession()
+        onDispose { viewModel.stopSession() }
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
@@ -56,14 +70,7 @@ fun PlayScreen(
                         .fillMaxHeight(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ChessBoard(
-                        state = state.board,
-                        onSquareTap = viewModel::onSquareTap,
-                        onDrop = viewModel::onDrop,
-                        onPromotionChoice = viewModel::onPromotionChoice,
-                        onPromotionCancel = viewModel::onPromotionCancel,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    BoardArea(state, viewModel, Modifier.fillMaxSize())
                 }
 
                 Column(
@@ -73,7 +80,7 @@ fun PlayScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PlayHeader(onOpenEngineTest)
+                    PlayHeader(state, onOpenEngineTest)
                     StatusAndControls(state, viewModel)
                     MoveList(state.moveHistory)
                 }
@@ -86,29 +93,39 @@ fun PlayScreen(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlayHeader(onOpenEngineTest)
-                ChessBoard(
-                    state = state.board,
-                    onSquareTap = viewModel::onSquareTap,
-                    onDrop = viewModel::onDrop,
-                    onPromotionChoice = viewModel::onPromotionChoice,
-                    onPromotionCancel = viewModel::onPromotionCancel,
-                )
+                PlayHeader(state, onOpenEngineTest)
+                BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel)
                 MoveList(state.moveHistory)
             }
+        }
+
+        if (state.showSetup) {
+            StartGameDialog(state, viewModel)
         }
     }
 }
 
 @Composable
-private fun PlayHeader(onOpenEngineTest: () -> Unit) {
+private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Modifier = Modifier) {
+    ChessBoard(
+        state = state.board,
+        onSquareTap = viewModel::onSquareTap,
+        onDrop = viewModel::onDrop,
+        onPromotionChoice = viewModel::onPromotionChoice,
+        onPromotionCancel = viewModel::onPromotionCancel,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PlayHeader(state: PlayUiState, onOpenEngineTest: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Two players",
+            text = "Play",
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
@@ -116,6 +133,10 @@ private fun PlayHeader(onOpenEngineTest: () -> Unit) {
             Text("Engine test")
         }
     }
+    Text(
+        text = "${state.colorLabel} - ${state.levelLabel}",
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
@@ -126,6 +147,35 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             style = MaterialTheme.typography.titleMedium,
         )
 
+        if (state.thinking) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text("Thinking...", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        state.engineError?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Button(onClick = viewModel::retryEngine) {
+                Text("Retry")
+            }
+        }
+
+        state.resultText?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = viewModel::newGame) {
                 Text("New game")
@@ -135,6 +185,15 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 enabled = state.canUndo,
             ) {
                 Text("Undo")
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = viewModel::resign,
+                enabled = state.canResign,
+            ) {
+                Text("Resign")
             }
             OutlinedButton(onClick = viewModel::flip) {
                 Text("Flip")
@@ -166,4 +225,63 @@ private fun MoveList(moveHistory: List<String>) {
             )
         }
     }
+}
+
+/**
+ * The start dialog: pick a color and a level.
+ *
+ * It stays open until the human presses Start, because there is no game to go back to yet.
+ */
+@Composable
+private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
+    AlertDialog(
+        onDismissRequest = {},
+        // Back on the play screen leaves the app, as it does on the board.
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text("New game") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Your color", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (choice in ColorChoice.entries) {
+                        if (choice == state.setup.colorChoice) {
+                            Button(onClick = { viewModel.onColorChoice(choice) }) {
+                                Text(choice.label)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
+                                Text(choice.label)
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = state.setup.levelLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Slider(
+                    value = state.setup.level.toFloat(),
+                    onValueChange = { viewModel.onLevelChange(it.roundToInt()) },
+                    valueRange = 1f..LevelMapping.MAX_LEVEL.toFloat(),
+                    steps = LevelMapping.MAX_LEVEL - 2,
+                )
+                Text(
+                    text = "The Elo is about right, not exact.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (!state.engineReady && state.engineError == null) {
+                    Text(
+                        text = "The engine is starting...",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = viewModel::startGame) {
+                Text("Start")
+            }
+        },
+    )
 }

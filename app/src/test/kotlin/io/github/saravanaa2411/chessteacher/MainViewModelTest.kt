@@ -11,53 +11,57 @@ class MainViewModelTest {
 
     private fun square(name: String) = Square.of(name)!!
 
+    /** The factory throws, so a test that starts the engine fails loudly instead of silently. */
+    private fun viewModel() = MainViewModel(
+        createEngine = { error("The test has no engine.") },
+    )
+
     @Test
     fun theAppStartsOnThePlayScreen() {
-        assertEquals(AppScreen.PLAY, MainViewModel().screen)
+        assertEquals(AppScreen.PLAY, viewModel().screen)
     }
 
     @Test
     fun backOnThePlayScreenIsNotHandled() {
-        val viewModel = MainViewModel()
+        val vm = viewModel()
 
-        assertFalse(viewModel.onBack())
-        assertEquals(AppScreen.PLAY, viewModel.screen)
+        assertFalse(vm.onBack())
+        assertEquals(AppScreen.PLAY, vm.screen)
     }
 
     @Test
     fun backOnTheEngineTestScreenReturnsToPlay() {
-        val viewModel = MainViewModel()
-        viewModel.openEngineTest()
-        assertEquals(AppScreen.ENGINE_TEST, viewModel.screen)
+        val vm = viewModel()
+        vm.openEngineTest()
+        assertEquals(AppScreen.ENGINE_TEST, vm.screen)
 
-        assertTrue(viewModel.onBack())
-        assertEquals(AppScreen.PLAY, viewModel.screen)
+        assertTrue(vm.onBack())
+        assertEquals(AppScreen.PLAY, vm.screen)
     }
 
     @Test
     fun theBackToPlayButtonReturnsToPlay() {
-        val viewModel = MainViewModel()
-        viewModel.openEngineTest()
+        val vm = viewModel()
+        vm.openEngineTest()
 
-        viewModel.showPlay()
+        vm.showPlay()
 
-        assertEquals(AppScreen.PLAY, viewModel.screen)
+        assertEquals(AppScreen.PLAY, vm.screen)
     }
 
     @Test
     fun theGameSurvivesAnEngineTestVisit() {
-        val viewModel = MainViewModel()
-        viewModel.play.onDrop(square("e2"), square("e4"))
-        viewModel.play.flip()
-        viewModel.play.onSquareTap(square("e7"))
+        val vm = viewModel()
+        vm.play.startGame()
+        vm.play.onDrop(square("e2"), square("e4"))
+        vm.play.flip()
 
-        viewModel.openEngineTest()
-        viewModel.onBack()
+        vm.openEngineTest()
+        vm.onBack()
 
-        val state = viewModel.play.uiState.value
+        val state = vm.play.uiState.value
         assertEquals(listOf("e4"), state.moveHistory)
         assertEquals(Color.BLACK, state.board.orientation)
-        assertEquals(square("e7"), state.board.selected)
         assertEquals(Color.WHITE, state.board.pieces[square("e4")]?.color)
     }
 }

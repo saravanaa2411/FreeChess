@@ -3,6 +3,8 @@ package io.github.saravanaa2411.chessteacher.ui.board
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
 import io.github.saravanaa2411.chessteacher.core.chess.GameState
+import io.github.saravanaa2411.chessteacher.core.chess.Move
+import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
 import io.github.saravanaa2411.chessteacher.core.chess.Piece
 import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
@@ -95,6 +97,40 @@ class BoardControllerTest {
 
         controller.flip()
         assertEquals(Color.WHITE, controller.uiState().orientation)
+    }
+
+    @Test
+    fun setOrientationPutsTheGivenSideAtTheBottom() {
+        val controller = BoardController()
+
+        controller.setOrientation(Color.BLACK)
+
+        assertEquals(Color.BLACK, controller.uiState().orientation)
+    }
+
+    @Test
+    fun aMoveFromOutsideIsPlayedAsItComes() {
+        val game = GameState.fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")!!
+        val controller = BoardController(game)
+
+        val result = controller.playMove(Move(square("a7"), square("a8"), PieceType.QUEEN))
+
+        assertTrue(result.isPlayed)
+        assertEquals(Piece(Color.WHITE, PieceType.QUEEN), controller.uiState().pieces[square("a8")])
+        assertEquals(1, controller.game.moveHistory.size)
+        assertTrue(controller.canUndo)
+    }
+
+    @Test
+    fun anIllegalMoveFromOutsideChangesNothing() {
+        val controller = BoardController()
+
+        val result = controller.playMove(Move(square("a1"), square("a3")))
+
+        assertTrue(result is MoveResult.Illegal)
+        assertEquals(0, controller.game.moveHistory.size)
+        assertEquals(32, controller.uiState().pieces.size)
+        assertFalse(controller.canUndo)
     }
 
     @Test
