@@ -30,6 +30,8 @@ dependencies {
     api(project(":core-engine"))
     // api: PlayViewModel's public constructor takes a core.chess.GameState.
     api(project(":core-chess"))
+    // api: PlayUiState and GamesUiState hold core.data.game types.
+    api(project(":core-data"))
     // api: PlayUiState's public field is a ui.board.BoardUiState.
     api(project(":ui-board"))
     implementation(project(":ui-theme"))

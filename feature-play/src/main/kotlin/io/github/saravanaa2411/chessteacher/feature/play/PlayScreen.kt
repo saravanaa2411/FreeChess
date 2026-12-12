@@ -41,18 +41,22 @@ import kotlin.math.roundToInt
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  * The engine starts when this screen opens and stops when it goes away.
+ * An unfinished game from an earlier session asks "Resume game / New game" first.
  * [onOpenEngineTest] keeps the temporary engine test screen reachable during M1.
+ * [onOpenGames] shows the saved games.
  */
 @Composable
 fun PlayScreen(
     viewModel: PlayViewModel,
     modifier: Modifier = Modifier,
     onOpenEngineTest: () -> Unit = {},
+    onOpenGames: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
     DisposableEffect(viewModel) {
         viewModel.startSession()
+        viewModel.loadSavedGame()
         onDispose { viewModel.stopSession() }
     }
 
@@ -80,7 +84,7 @@ fun PlayScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PlayHeader(state, onOpenEngineTest)
+                    PlayHeader(state, onOpenEngineTest, onOpenGames)
                     StatusAndControls(state, viewModel)
                     MoveList(state.moveHistory)
                 }
@@ -93,7 +97,7 @@ fun PlayScreen(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlayHeader(state, onOpenEngineTest)
+                PlayHeader(state, onOpenEngineTest, onOpenGames)
                 BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel)
                 MoveList(state.moveHistory)
@@ -102,6 +106,10 @@ fun PlayScreen(
 
         if (state.showSetup) {
             StartGameDialog(state, viewModel)
+        }
+
+        if (state.resumeGame != null) {
+            ResumeGameDialog(state, viewModel)
         }
     }
 }
@@ -119,7 +127,11 @@ private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Mo
 }
 
 @Composable
-private fun PlayHeader(state: PlayUiState, onOpenEngineTest: () -> Unit) {
+private fun PlayHeader(
+    state: PlayUiState,
+    onOpenEngineTest: () -> Unit,
+    onOpenGames: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,6 +141,9 @@ private fun PlayHeader(state: PlayUiState, onOpenEngineTest: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
+        TextButton(onClick = onOpenGames) {
+            Text("My games")
+        }
         TextButton(onClick = onOpenEngineTest) {
             Text("Engine test")
         }
@@ -166,6 +181,14 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             Button(onClick = viewModel::retryEngine) {
                 Text("Retry")
             }
+        }
+
+        state.saveError?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
 
         state.resultText?.let { text ->
@@ -225,6 +248,45 @@ private fun MoveList(moveHistory: List<String>) {
             )
         }
     }
+}
+
+/**
+ * The resume prompt: the human has a game from an earlier session.
+ *
+ * "Resume game" puts the game back. "New game" keeps the old game in the list as abandoned
+ * and asks for a color and a level.
+ */
+@Composable
+private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text("Resume game?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = state.resumeText ?: "You have an unfinished game.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (!state.engineReady && state.engineError == null) {
+                    Text(
+                        text = "The engine is starting...",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = viewModel::resumeSavedGame) {
+                Text("Resume game")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = viewModel::discardSavedGame) {
+                Text("New game")
+            }
+        },
+    )
 }
 
 /**

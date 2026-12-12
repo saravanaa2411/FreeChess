@@ -191,6 +191,34 @@ class BoardControllerTest {
     }
 
     @Test
+    fun restoreShowsASavedGame() {
+        val saved = GameState.startPosition()
+        listOf("e2e4", "e7e5", "g1f3").forEach { saved.makeMoveUci(it) }
+        val controller = BoardController()
+
+        controller.restore(saved)
+
+        assertEquals(listOf("e4", "e5", "Nf3"), controller.game.moveHistory)
+        assertEquals(Color.BLACK, controller.game.sideToMove)
+        assertNotNull(controller.uiState().pieces[square("f3")])
+        assertNull(controller.uiState().selected)
+    }
+
+    @Test
+    fun undoWorksAfterRestore() {
+        val saved = GameState.startPosition()
+        saved.makeMoveUci("e2e4")
+        val controller = BoardController()
+        controller.restore(saved)
+
+        val undone = controller.undo()
+
+        assertEquals("e2e4", undone?.toUci())
+        assertEquals(0, controller.game.moveHistory.size)
+        assertNull(controller.uiState().pieces[square("e4")])
+    }
+
+    @Test
     fun newGameClearsEverything() {
         val controller = BoardController()
         controller.tap(square("e2"))

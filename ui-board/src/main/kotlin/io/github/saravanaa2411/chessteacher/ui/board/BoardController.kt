@@ -116,6 +116,18 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
         return play(move)
     }
 
+    /**
+     * Shows [game], for example a game read back from storage. The selection and any pending
+     * promotion are dropped, and the last move is not highlighted.
+     */
+    fun restore(game: GameState) {
+        gameState = game
+        selected = null
+        lastMove = null
+        pendingPromotion = null
+        moves.clear()
+    }
+
     /** Starts a fresh game with the same starting position as the first game. */
     fun newGame() {
         gameState = GameState.startPosition()

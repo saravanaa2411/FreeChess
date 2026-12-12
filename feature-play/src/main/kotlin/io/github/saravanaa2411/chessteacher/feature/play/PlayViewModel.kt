@@ -2,10 +2,15 @@ package io.github.saravanaa2411.chessteacher.feature.play
 
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.chess.GameState
 import io.github.saravanaa2411.chessteacher.core.chess.Move
 import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
 import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
+import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
+import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
+import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.core.engine.BestMoveResult
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
@@ -26,6 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 
@@ -33,20 +40,27 @@ import kotlin.random.Random
  * One game of the human against Stockfish.
  *
  * The class has no Android dependencies, so it is easy to test. The screen collects [uiState].
- * Engine work runs on [dispatcher], never on the caller's thread.
+ * Engine work and saving run on [dispatcher], never on the caller's thread.
  *
  * Lifecycle: [startSession] when the screen opens, [stopSession] when it is left, and [close]
  * when the view model goes away. Every path that stops the engine cancels the running search
  * first.
+ *
+ * Saving: the game is stored after every move, after an undo, on resign and when it is replaced
+ * by a new game. Saves of one game are chained, so they land in the order they were made. A late
+ * save of an old game is dropped, so it cannot overwrite the next game.
  */
 class PlayViewModel(
     private val createEngine: () -> EngineManager,
+    private val repository: GameRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val random: Random = Random.Default,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
     private val controller = BoardController()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val saveMutex = Mutex()
 
     // The fields come first: the first snapshot below reads them.
     private var engine: EngineManager? = null
@@ -63,13 +77,21 @@ class PlayViewModel(
     private var level = LevelMapping.DEFAULT_LEVEL
     private var setup = GameSetup()
 
+    /** The saved game: its row, when it started, and a token that drops late saves. */
+    private var savedGameId: Long? = null
+    private var startedAt = 0L
+    private var gameToken = 0
+    private var resumeGame: SavedGame? = null
+    private var loadedSavedGame = false
+    private var saveError: String? = null
+
     /** The engine settings already sent to the engine, so they are sent only when they change. */
     private var appliedSettings: LevelSettings? = null
 
     private val _uiState = MutableStateFlow(snapshot())
     val uiState: StateFlow<PlayUiState> = _uiState.asStateFlow()
 
-    // The start dialog.
+    // The start dialog and the resume prompt.
 
     fun onColorChoice(choice: ColorChoice) {
         if (gameStarted) return
@@ -90,6 +112,11 @@ class PlayViewModel(
         gameStarted = true
         resigned = false
         engineError = null
+        saveError = null
+        startedAt = clock()
+        savedGameId = null
+        resumeGame = null
+        gameToken++
         controller.newGame()
         controller.setOrientation(humanColor)
         refresh()
@@ -99,10 +126,86 @@ class PlayViewModel(
     /** Asks for the color and the level again. The engine keeps running. */
     fun newGame() {
         cancelSearch()
+        val leaving = if (gameStarted && (savedGameId != null || controller.game.moveHistory.isNotEmpty())) {
+            currentRecord(abandonedOutcome()) to savedGameId
+        } else {
+            null
+        }
+        gameToken++
         gameStarted = false
         resigned = false
+        savedGameId = null
+        startedAt = 0L
+        resumeGame = null
         controller.newGame()
+        leaving?.let { (record, id) -> persist(record, id) }
         refresh()
+    }
+
+    /** Looks for an unfinished game once. The screen shows a resume prompt when there is one. */
+    fun loadSavedGame() {
+        if (loadedSavedGame) return
+        loadedSavedGame = true
+        scope.launch {
+            val saved = runCatching { repository.unfinished() }.getOrNull() ?: return@launch
+            if (gameStarted) return@launch
+            if (saved.moveCount == 0) {
+                // A game with no moves has nothing to resume.
+                runCatching { repository.delete(saved.id) }
+                return@launch
+            }
+            resumeGame = saved
+            refresh()
+        }
+    }
+
+    /** Resumes the saved game: position, moves, color and level. The engine starts again. */
+    fun resumeSavedGame() {
+        val saved = resumeGame ?: return
+        resumeGame = null
+        val game = GameState.fromPgn(saved.pgn)
+        if (game == null) {
+            refresh()
+            deleteLater(saved.id)
+            return
+        }
+        controller.restore(game)
+        controller.setOrientation(saved.humanColor)
+        humanColor = saved.humanColor
+        level = saved.level
+        setup = GameSetup(
+            colorChoice = if (saved.humanColor == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
+            level = saved.level,
+        )
+        savedGameId = saved.id
+        startedAt = saved.startedAt
+        gameStarted = true
+        resigned = false
+        engineError = null
+        saveError = null
+        gameToken++
+        refresh()
+        startSession()
+        autosave()
+    }
+
+    /** Answers the resume prompt with "New game". The old game is kept and marked abandoned. */
+    fun discardSavedGame() {
+        val saved = resumeGame ?: return
+        resumeGame = null
+        refresh()
+        persist(
+            GameRecord(
+                startedAt = saved.startedAt,
+                pgn = saved.pgn,
+                fen = saved.fen,
+                humanColor = saved.humanColor,
+                level = saved.level,
+                outcome = GameOutcome.ABANDONED,
+                title = saved.title,
+            ),
+            saved.id,
+        )
     }
 
     // The engine session.
@@ -219,6 +322,7 @@ class PlayViewModel(
         if (controller.game.sideToMove == humanColor) controller.undo()
         controller.undo()
         refresh()
+        autosave()
     }
 
     fun resign() {
@@ -226,6 +330,7 @@ class PlayViewModel(
         cancelSearch()
         resigned = true
         refresh()
+        autosave()
     }
 
     fun flip() {
@@ -243,7 +348,10 @@ class PlayViewModel(
 
     private fun afterHumanAction() {
         refresh()
-        if (resigned || controller.game.result.isOver) return
+        if (resigned) return
+        // A tap that only selects a piece changes nothing, so there is nothing to save.
+        if (controller.game.moveHistory.isNotEmpty()) autosave()
+        if (controller.game.result.isOver) return
         maybeEngineTurn()
     }
 
@@ -365,7 +473,9 @@ class PlayViewModel(
         val result = controller.playMove(move)
         if (result is MoveResult.Illegal) {
             engineError = "The engine sent a move that is not legal: $uci"
+            return
         }
+        autosave()
     }
 
     private fun parseUci(uci: String): Move? {
@@ -395,6 +505,72 @@ class PlayViewModel(
         }
     }
 
+    // Saving.
+
+    /** The game as it is now, with [outcome] as its result. */
+    private fun currentRecord(outcome: GameOutcome): GameRecord = GameRecord(
+        startedAt = startedAt,
+        pgn = controller.game.toPgn(mapOf("Result" to outcome.pgnToken)),
+        fen = controller.game.toFen(),
+        humanColor = humanColor,
+        level = level,
+        outcome = outcome,
+    )
+
+    /** The result of the game now: a finish, or "abandoned" for a game that is left. */
+    private fun abandonedOutcome(): GameOutcome =
+        if (resigned || controller.game.result.isOver) outcomeOf() else GameOutcome.ABANDONED
+
+    private fun outcomeOf(): GameOutcome = when {
+        resigned -> GameOutcome.ONGOING.afterResign(humanColor)
+        else -> when (val result = controller.game.result) {
+            GameResult.WhiteWins -> GameOutcome.WHITE_WINS
+            GameResult.BlackWins -> GameOutcome.BLACK_WINS
+            is GameResult.Draw -> GameOutcome.DRAW
+            GameResult.Ongoing -> GameOutcome.ONGOING
+        }
+    }
+
+    /** Saves the game after a change. A save that comes too late for its game is dropped. */
+    private fun autosave() {
+        if (!gameStarted) return
+        val token = gameToken
+        val record = currentRecord(outcomeOf())
+        scope.launch {
+            saveMutex.withLock {
+                if (token != gameToken) return@withLock
+                val id = savedGameId
+                val saved = runCatching { repository.save(id, record) }.getOrNull()
+                if (saved == null) {
+                    saveError = SAVE_FAILED
+                    refresh()
+                    return@withLock
+                }
+                if (id == null && savedGameId == null) savedGameId = saved
+                if (saveError != null) {
+                    saveError = null
+                    refresh()
+                }
+            }
+        }
+    }
+
+    /** Saves one record, also when its game is no longer the current one. */
+    private fun persist(record: GameRecord, id: Long?) {
+        scope.launch {
+            saveMutex.withLock {
+                if (runCatching { repository.save(id, record) }.isFailure) {
+                    saveError = SAVE_FAILED
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun deleteLater(id: Long) {
+        scope.launch { runCatching { repository.delete(id) } }
+    }
+
     private fun refresh() {
         _uiState.value = snapshot()
     }
@@ -405,13 +581,15 @@ class PlayViewModel(
         result = gameResult(),
         canUndo = gameStarted && !resigned && humanHasMoved(),
         setup = setup,
-        showSetup = !gameStarted,
+        gameStarted = gameStarted,
+        resumeGame = resumeGame,
         humanColor = humanColor,
         level = level,
         thinking = thinking,
         engineReady = engineReady,
         engineError = engineError,
         resigned = resigned,
+        saveError = saveError,
     )
 
     /** The rules result, or the loss of a human who resigned. */
@@ -425,5 +603,7 @@ class PlayViewModel(
 
         /** The weak levels are stopped by time, so the depth is only a safety cap. */
         const val WEAK_SEARCH_DEPTH = 64
+
+        const val SAVE_FAILED = "The game could not be saved."
     }
 }

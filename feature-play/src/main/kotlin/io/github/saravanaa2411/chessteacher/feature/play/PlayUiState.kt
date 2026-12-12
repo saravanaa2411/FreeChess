@@ -3,6 +3,7 @@ package io.github.saravanaa2411.chessteacher.feature.play
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.BoardUiState
 
@@ -14,8 +15,10 @@ data class PlayUiState(
     val canUndo: Boolean,
     /** The color and level the start dialog shows. */
     val setup: GameSetup = GameSetup(),
-    /** True while the start dialog is open. */
-    val showSetup: Boolean = true,
+    /** True after the human started or resumed a game. */
+    val gameStarted: Boolean = false,
+    /** The unfinished game from an earlier session, while the screen waits for an answer. */
+    val resumeGame: SavedGame? = null,
     /** The color the human plays in this game. */
     val humanColor: Color = Color.WHITE,
     /** The level of this game, 1 to 20. */
@@ -28,7 +31,19 @@ data class PlayUiState(
     val engineError: String? = null,
     /** True after the human resigned. */
     val resigned: Boolean = false,
+    /** A text for the user when the game could not be saved. Null while all is well. */
+    val saveError: String? = null,
 ) {
+
+    /** True while the start dialog is open. */
+    val showSetup: Boolean get() = !gameStarted && resumeGame == null
+
+    /** The text of the resume prompt, or null when there is nothing to resume. */
+    val resumeText: String?
+        get() = resumeGame?.let { saved ->
+            val moves = if (saved.moveCount == 1) "1 move" else "${saved.moveCount} moves"
+            "You have an unfinished game: $moves, level ${saved.level}."
+        }
 
     /** A short text for the status area, for example "White to move - check". */
     val statusText: String

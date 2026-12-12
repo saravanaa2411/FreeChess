@@ -51,9 +51,11 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     implementation(project(":ui-theme"))
+    implementation(project(":core-data"))
     implementation(project(":feature-play"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.core)
 }

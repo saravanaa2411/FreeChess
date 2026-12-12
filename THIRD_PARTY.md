@@ -1,51 +1,112 @@
 # Third-party software and data
 
+
+
 This project is licensed under GPLv3. Every dependency below must have a
+
 GPLv3-compatible license.
 
+
+
 | Name | Version | License | Source | Use |
+
 |---|---|---|---|---|
+
 | Kotlin | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Language and standard library |
+
 | Jetpack Compose BOM | 2026.12.00 | Apache-2.0 | https://developer.android.com/jetpack/compose | UI toolkit (ui, foundation) |
+
 | Jetpack Compose Material 3 | 1.5.0 (from BOM) | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose-material3 | Design system |
+
 | AndroidX Activity Compose | 1.13.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/activity | `ComponentActivity` and `setContent` |
+
 | Android Gradle Plugin | 9.4.1 | Apache-2.0 | https://developer.android.com/build | Build tool. Not shipped in the APK |
+
 | Gradle | 9.6.1 | Apache-2.0 | https://gradle.org | Build tool. Not shipped in the APK |
+
 | Stockfish | 19 (tag `sf_19`, commit `edb0d9db`) | GPLv3 | https://github.com/official-stockfish/Stockfish/tree/sf_19 | Chess engine. Shipped in the APK as `libstockfish.so` for arm64-v8a, armeabi-v7a and x86_64. Built from source with the Android NDK |
+
 | kotlinx.coroutines | 1.11.0 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | Coroutines and Flow for the engine API and for the engine game in `feature-play` |
+
 | chesslib | 1.3.7 | Apache-2.0 | https://github.com/bhlangonijr/chesslib | Chess rules, move generation, FEN and PGN in `core-chess`. Published on JitPack only |
+
 | Apache Commons Lang 3 | 3.18.0 | Apache-2.0 | https://commons.apache.org/proper/commons-lang/ | Helper library that chesslib needs (string utilities) |
+
 | kotlin-test | 2.5.0 | Apache-2.0 | https://github.com/JetBrains/kotlin | Test helpers for `core-engine`. Test only, not shipped in the APK. The fake engine is a Gradle test fixture of `core-engine`, so the `feature-play` tests use the same one |
+
 | JUnit 4 | 4.13.2 | EPL-1.0 | https://github.com/junit-team/junit4 | Test runner for the unit tests of `core-engine`, `ui-board`, `feature-play` and `app`. Test only, not shipped in the APK |
+
 | Gradle test fixtures | Gradle 9.6.1 | Apache-2.0 | https://docs.gradle.org/current/userguide/java_testing.html#sec:java_test_fixtures | Shares `FakeEngineProcess` from `core-engine` with the tests of other modules. Build tool, not shipped in the APK |
+
+| Room runtime | 2.8.5 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/room | Local database for saved games in `core-data`. The schema of each version is in `core-data/schemas` |
+
+| Room compiler | 2.8.5 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/room | Generates the Room code at build time (KSP). Build tool, not shipped in the APK |
+
+| Kotlin Symbol Processing (KSP) | 2.3.15 | Apache-2.0 | https://github.com/google/ksp | Runs the Room compiler in `core-data`. Build tool, not shipped in the APK. Works with Kotlin 2.5.0 and AGP 9.4.1 |
+
+| Robolectric | 4.18.1 | Apache-2.0 | https://github.com/robolectric/robolectric | Runs the in-memory Room database tests of `core-data` on the JVM. Test only, not shipped in the APK |
+
+| AndroidX Test core | 1.7.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/test | Gives the Robolectric tests an application context. Test only, not shipped in the APK |
+
+
 
 ## Stockfish details
 
+
+
 - Source: official repository, tag `sf_19`, commit `edb0d9db`, released 5 September 2026.
+
 - Build: `make build ARCH=armv8|armv7|x86-64 COMP=ndk` with Android NDK r29.
+
   The script is `tools/build-stockfish.sh`.
+
 - Network file: the NNUE network `nn-1a298aa575a0.nnue` (98,511,183 bytes) is
+
   compiled into the binary. No separate `.nnue` file is in the APK and no
+
   network download happens on the phone.
+
 - The Stockfish license text is `Copying.txt` in the Stockfish source. The full
+
   GPLv3 text is also in `LICENSE` at the root of this repository.
+
+
 
 ## To add later
 
+
+
 Nothing yet.
+
+
 
 ## chesslib details
 
+
+
 - Version 1.3.7, tag `1.3.7`, commit `2e9b4e1`, released 30 June 2026.
+
 - License: Apache-2.0 (`LICENSE` in the chesslib repository).
+
 - Maven coordinates: `com.github.bhlangonijr:chesslib:1.3.7`, from `https://jitpack.io`.
+
 - Use: `core-chess` owns the only wrapper. The rest of the app never imports chesslib.
+
 - Known risk: `Board.doMove` checks only that the result is a valid position, not
+
   that the move is legal. One open issue reports an accepted illegal pawn capture.
+
   Our wrapper plays only moves that are in `Board.legalMoves()` first, so an
+
   illegal move is rejected before it reaches the library.
+
+
 
 ## License check
 
+
+
 Apache-2.0 code can be included in a GPLv3 project. Keep the Apache-2.0 notices
+
 and license text with the copied files.
+

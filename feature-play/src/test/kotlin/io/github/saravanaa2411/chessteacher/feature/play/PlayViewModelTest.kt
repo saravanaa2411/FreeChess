@@ -2,11 +2,16 @@ package io.github.saravanaa2411.chessteacher.feature.play
 
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.chess.GameState
 import io.github.saravanaa2411.chessteacher.core.chess.Square
+import io.github.saravanaa2411.chessteacher.core.data.game.FakeGameRepository
+import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
+import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.engine.EngineException
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,6 +27,7 @@ class PlayViewModelTest {
     /** The view model, its fake engine, and a way to wait for the background work. */
     private class Harness {
         val fake = FakeEngineProcess()
+        val repository = FakeGameRepository()
         private val manager = EngineManager(
             createProcess = { fake },
             handshakeTimeoutMillis = 2_000,
@@ -29,6 +35,7 @@ class PlayViewModelTest {
         )
         val viewModel = PlayViewModel(
             createEngine = { manager },
+            repository = repository,
             dispatcher = Dispatchers.Default,
         )
 
@@ -292,6 +299,7 @@ class PlayViewModelTest {
                 if (attempts == 1) throw EngineException("No engine binary on this phone.")
                 EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000)
             },
+            repository = FakeGameRepository(),
             dispatcher = Dispatchers.Default,
         )
 
@@ -318,6 +326,7 @@ class PlayViewModelTest {
         val fake = FakeEngineProcess()
         val viewModel = PlayViewModel(
             createEngine = { EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000) },
+            repository = FakeGameRepository(),
             dispatcher = Dispatchers.Default,
         )
         viewModel.startSession()
@@ -341,5 +350,217 @@ class PlayViewModelTest {
         assertFalse(state.thinking)
         assertEquals(1, state.moveHistory.size)
         viewModel.close()
+    }
+
+    // Saving, resume and the saved games.
+
+    private fun await(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        fail("Timed out waiting until $what")
+    }
+
+    /** Puts an unfinished game into [repository], as an earlier session would have. */
+    private fun seedSavedGame(
+        repository: FakeGameRepository,
+        moves: List<String>,
+        humanColor: Color = Color.WHITE,
+        level: Int = 10,
+        outcome: GameOutcome = GameOutcome.ONGOING,
+        startedAt: Long = 500L,
+    ): Long = runBlocking {
+        val game = GameState.startPosition()
+        for (move in moves) game.makeMoveUci(move)
+        repository.save(
+            null,
+            GameRecord(startedAt, game.toPgn(), game.toFen(), humanColor, level, outcome),
+        )
+    }
+
+    private fun viewModelWith(repository: FakeGameRepository): PlayViewModel = PlayViewModel(
+        createEngine = { error("The test has no engine.") },
+        repository = repository,
+        dispatcher = Dispatchers.Default,
+    )
+
+    @Test
+    fun everyMoveIsSaved() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+
+        harness.await("the game is saved with both moves") {
+            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 2
+        }
+        val saved = runBlocking { harness.repository.games() }.single()
+        assertEquals(GameOutcome.ONGOING, saved.outcome)
+        assertEquals(10, saved.level)
+        assertEquals(Color.WHITE, saved.humanColor)
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun undoIsSaved() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        harness.await("two moves are saved") {
+            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 2
+        }
+
+        harness.viewModel.undo()
+
+        harness.await("the undo is saved") {
+            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 0
+        }
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun resignIsSavedAsALoss() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.resign()
+
+        harness.await("the resigned game is saved") {
+            runBlocking { harness.repository.games() }.singleOrNull()?.outcome == GameOutcome.BLACK_WINS
+        }
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun startingANewGameAbandonsTheOldOneButKeepsIt() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        harness.await("the first game is saved") {
+            runBlocking { harness.repository.games() }.size == 1
+        }
+
+        harness.viewModel.newGame()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("d2"))
+        harness.viewModel.onSquareTap(square("d4"))
+        harness.await("the second game is saved") {
+            runBlocking { harness.repository.games() }.size == 2
+        }
+
+        val games = runBlocking { harness.repository.games() }
+        assertEquals(1, games.count { it.outcome == GameOutcome.ONGOING })
+        assertEquals(1, games.count { it.outcome == GameOutcome.ABANDONED })
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun anUnfinishedGameOpensTheResumePrompt() {
+        val repository = FakeGameRepository()
+        seedSavedGame(repository, moves = listOf("e2e4", "e7e5"))
+        val viewModel = viewModelWith(repository)
+
+        viewModel.loadSavedGame()
+
+        await("the resume prompt shows") { viewModel.uiState.value.resumeGame != null }
+        val state = viewModel.uiState.value
+        assertFalse(state.showSetup)
+        assertTrue(state.resumeText!!.contains("2 moves"))
+        viewModel.close()
+    }
+
+    @Test
+    fun resumePutsTheGameBackAndTheEngineMoves() {
+        val fake = FakeEngineProcess()
+        fake.bestMoveLine = "bestmove e7e5"
+        val repository = FakeGameRepository()
+        seedSavedGame(repository, moves = listOf("e2e4"), level = 12)
+        val viewModel = PlayViewModel(
+            createEngine = { EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000) },
+            repository = repository,
+            dispatcher = Dispatchers.Default,
+        )
+        viewModel.loadSavedGame()
+        await("the resume prompt shows") { viewModel.uiState.value.resumeGame != null }
+
+        viewModel.startSession()
+        viewModel.resumeSavedGame()
+
+        await("the engine answered the first move") {
+            viewModel.uiState.value.moveHistory.size == 2
+        }
+        val state = viewModel.uiState.value
+        assertEquals(listOf("e4", "e5"), state.moveHistory)
+        assertEquals(12, state.level)
+        assertEquals(Color.WHITE, state.humanColor)
+        assertEquals(Color.WHITE, state.board.orientation)
+        assertFalse(state.showSetup)
+        val games = runBlocking { repository.games() }
+        assertEquals("The resumed game must stay one game", 1, games.size)
+        assertEquals(2, games.single().moveCount)
+        viewModel.close()
+    }
+
+    @Test
+    fun newGameFromTheResumePromptKeepsTheSavedGameAsAbandoned() {
+        val repository = FakeGameRepository()
+        seedSavedGame(repository, moves = listOf("e2e4", "e7e5"))
+        val viewModel = viewModelWith(repository)
+        viewModel.loadSavedGame()
+        await("the resume prompt shows") { viewModel.uiState.value.resumeGame != null }
+
+        viewModel.discardSavedGame()
+
+        assertNull(viewModel.uiState.value.resumeGame)
+        assertTrue(viewModel.uiState.value.showSetup)
+        await("the old game is abandoned") {
+            runBlocking { repository.games() }.singleOrNull()?.outcome == GameOutcome.ABANDONED
+        }
+        viewModel.close()
+    }
+
+    @Test
+    fun aCorruptSavedGameIsSkipped() {
+        val repository = FakeGameRepository()
+        runBlocking {
+            repository.save(
+                null,
+                GameRecord(500L, "this is not a pgn", "this is not a fen", Color.WHITE, 5, GameOutcome.ONGOING),
+            )
+        }
+        val viewModel = viewModelWith(repository)
+
+        viewModel.loadSavedGame()
+
+        Thread.sleep(200)
+        assertNull(viewModel.uiState.value.resumeGame)
+        assertTrue(viewModel.uiState.value.showSetup)
+        viewModel.close()
+    }
+
+    @Test
+    fun aSaveFailureIsShownAndTheGameGoesOn() {
+        val harness = Harness()
+        harness.repository.saveFailures = 1
+        harness.startEngine()
+        harness.play(level = 10)
+
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+
+        harness.await("the save error is shown") {
+            harness.viewModel.uiState.value.saveError != null
+        }
+        assertEquals(1, harness.viewModel.uiState.value.moveHistory.size)
+        harness.viewModel.close()
     }
 }
