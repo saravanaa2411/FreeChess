@@ -12,7 +12,9 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         // chesslib is published on JitPack only.
-        maven("https://jitpack.io")
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.bhlangonijr") }
+        }
     }
 }
 

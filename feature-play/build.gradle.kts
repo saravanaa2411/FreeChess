@@ -29,4 +29,6 @@ dependencies {
     implementation(project(":core-engine"))
     implementation(project(":ui-board"))
     implementation(project(":ui-theme"))
+
+    testImplementation(libs.junit4)
 }
