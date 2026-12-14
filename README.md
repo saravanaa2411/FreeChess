@@ -62,6 +62,29 @@ ABIS="arm64-v8a armeabi-v7a x86_64" bash tools/build-stockfish.sh
 ./gradlew assembleRelease -PallAbis=true
 ```
 
+## Game sounds
+
+The game sounds are made by a script, so the repository holds no sound files
+from another author. The six `.ogg` files in `feature-play/src/main/res/raw`
+are generated from `tools/make-sounds.py`.
+
+You need Python 3.9 or newer with these packages:
+
+```bash
+pip install numpy soundfile
+```
+
+To make the sounds again:
+
+```bash
+python tools/make-sounds.py
+```
+
+The script also writes `.wav` files to `tools/sound-previews/` so you can
+listen on a computer. That folder is not committed and not part of the app.
+The script checks the length, the peak level and the total size of every
+file, and it stops with an error if a limit is broken.
+
 ## Modules
 
 | Module | What it does |

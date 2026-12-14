@@ -55,8 +55,12 @@ class SoundPoolPlayer(context: Context) : SoundPlayer {
         /** Two streams, so a fast move over the engine answer never cuts a sound short. */
         const val MAX_STREAMS = 2
 
-        /** The full file volume. The system volume still applies. */
-        const val VOLUME = 1f
+        /**
+         * Playback volume, about 60 % of the file level. The sounds are already quiet
+         * (about -20 dBFS); this keeps them soft under the other sounds of the phone.
+         * The system volume still applies.
+         */
+        const val VOLUME = 0.6f
 
         val RESOURCES: Map<SoundEvent, Int> = mapOf(
             SoundEvent.MOVE to R.raw.move,

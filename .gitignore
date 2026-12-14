@@ -23,6 +23,9 @@ captures/
 *.p12
 keystore.properties
 
+# Sound previews for listening on a computer, not packaged in the app
+tools/sound-previews/
+
 # OS files
 .DS_Store
 Thumbs.db
