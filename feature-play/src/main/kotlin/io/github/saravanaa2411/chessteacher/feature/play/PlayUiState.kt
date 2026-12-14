@@ -48,6 +48,10 @@ data class PlayUiState(
     val hintsUsed: Int = 0,
     /** True when the Hint button is enabled. The view model works this out. */
     val canHint: Boolean = false,
+    /** True when the game makes sounds. */
+    val soundEnabled: Boolean = true,
+    /** True when a move gives a short vibration. */
+    val hapticsEnabled: Boolean = false,
 ) {
 
     /** "Hint", or "Show arrow" when the piece is already shown. */

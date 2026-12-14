@@ -75,6 +75,10 @@ class PlayViewModel(
     private val engineOptions: EngineOptions = EngineOptions(),
     /** A debug log for the engine start. Null in a release build. */
     private val debugLog: ((String) -> Unit)? = null,
+    /** The short sounds of a game. The owner of the player frees it. */
+    private val soundPlayer: SoundPlayer = SoundPlayer.None,
+    /** The short vibration on a move. */
+    private val haptics: Haptics = Haptics.None,
 ) {
 
     private val controller = BoardController()
@@ -122,6 +126,10 @@ class PlayViewModel(
     private var hintError: String? = null
     private var hintJob: Job? = null
 
+    // Sound and the short vibration.
+    private var soundEnabled = true
+    private var hapticsEnabled = false
+
     /** The stop of the last engine process, so a new start waits until it is gone. */
     private var stopJob: Job? = null
 
@@ -133,6 +141,18 @@ class PlayViewModel(
             settingsRepository.hintsEnabled.collect { enabled ->
                 hintsEnabled = enabled
                 if (!enabled) clearHint()
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.soundEnabled.collect { enabled ->
+                soundEnabled = enabled
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.hapticsEnabled.collect { enabled ->
+                hapticsEnabled = enabled
                 refresh()
             }
         }
@@ -437,8 +457,25 @@ class PlayViewModel(
         cancelSearch()
         clearHint()
         resigned = true
+        if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER)
         refresh()
         autosave()
+    }
+
+    /** Turns the sound on or off, and stores it. */
+    fun onSoundEnabledChange(enabled: Boolean) {
+        if (soundEnabled == enabled) return
+        soundEnabled = enabled
+        refresh()
+        scope.launch { runCatching { settingsRepository.setSoundEnabled(enabled) } }
+    }
+
+    /** Turns the short vibration on or off, and stores it. */
+    fun onHapticsEnabledChange(enabled: Boolean) {
+        if (hapticsEnabled == enabled) return
+        hapticsEnabled = enabled
+        refresh()
+        scope.launch { runCatching { settingsRepository.setHapticsEnabled(enabled) } }
     }
 
     fun flip() {
@@ -456,7 +493,9 @@ class PlayViewModel(
 
     private fun afterHumanAction() {
         clearHint()
+        val played = controller.takeLastResult() as? MoveResult.Played
         refresh()
+        if (played != null) afterMovePlayed(played)
         if (resigned) return
         // A tap that only selects a piece changes nothing, so there is nothing to save.
         if (controller.game.moveHistory.isNotEmpty()) autosave()
@@ -659,11 +698,24 @@ class PlayViewModel(
         }
         val result = controller.playMove(move)
         if (result is MoveResult.Illegal) {
+            controller.takeLastResult()
             engineError = "The engine sent a move that is not legal: $uci"
             return
         }
         clearHint()
+        afterMovePlayed(controller.takeLastResult() as? MoveResult.Played ?: return)
         autosave()
+    }
+
+    /**
+     * The sound and the vibration of one move. A move of the engine makes them as well as a
+     * move of the human. A game read back with [resumeSavedGame] never makes them.
+     */
+    private fun afterMovePlayed(played: MoveResult.Played) {
+        if (!soundEnabled && !hapticsEnabled) return
+        val event = soundFor(played.move, played.san, controller.game.result)
+        if (soundEnabled) soundPlayer.play(event)
+        if (hapticsEnabled) haptics.onMove()
     }
 
     private fun parseUci(uci: String): Move? {
@@ -885,6 +937,8 @@ class PlayViewModel(
         hintError = hintError,
         hintsUsed = hintsUsed,
         canHint = canShowHint(),
+        soundEnabled = soundEnabled,
+        hapticsEnabled = hapticsEnabled,
     )
 
     /** The rules result, or the loss of a human who resigned. */

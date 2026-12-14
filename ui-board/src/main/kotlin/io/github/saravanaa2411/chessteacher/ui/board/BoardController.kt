@@ -20,11 +20,22 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
     private var lastMove: Move? = null
     private var pendingPromotion: BoardUiState.PromotionRequest? = null
     private val moves = mutableListOf<Move>()
+    private var lastResult: MoveResult? = null
 
     /** The current game. Read only, so callers can read the position and the move history. */
     val game: GameState get() = gameState
 
     val canUndo: Boolean get() = moves.isNotEmpty()
+
+    /**
+     * The result of the move just played, once. The next call gives null, so a caller never
+     * uses the same move twice, for example for a sound.
+     */
+    fun takeLastResult(): MoveResult? {
+        val result = lastResult
+        lastResult = null
+        return result
+    }
 
     /** A new snapshot for the UI. */
     fun uiState(): BoardUiState = BoardUiState.fromGame(
@@ -131,6 +142,7 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
      */
     fun restore(game: GameState) {
         gameState = game
+        lastResult = null
         selected = null
         lastMove = null
         pendingPromotion = null
@@ -140,6 +152,7 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
     /** Starts a fresh game with the same starting position as the first game. */
     fun newGame() {
         gameState = GameState.startPosition()
+        lastResult = null
         selected = null
         lastMove = null
         pendingPromotion = null
@@ -152,6 +165,7 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
             pendingPromotion = null
             return null
         }
+        lastResult = null
         val undone = gameState.undo() ?: return null
         if (moves.isNotEmpty()) moves.removeAt(moves.lastIndex)
         selected = null
@@ -182,6 +196,7 @@ class BoardController(initialGame: GameState = GameState.startPosition()) {
             moves += move
             lastMove = move
             selected = null
+            lastResult = result
         }
         return result
     }

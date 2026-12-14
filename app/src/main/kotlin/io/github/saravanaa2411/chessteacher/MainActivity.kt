@@ -27,6 +27,8 @@ import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.feature.play.EngineTestScreen
 import io.github.saravanaa2411.chessteacher.feature.play.GamesScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
+import io.github.saravanaa2411.chessteacher.feature.play.SoundPoolPlayer
+import io.github.saravanaa2411.chessteacher.feature.play.VibratorHaptics
 import io.github.saravanaa2411.chessteacher.ui.theme.ChessTeacherTheme
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +63,9 @@ class MainActivity : ComponentActivity() {
         val repository = RoomGameRepository(database.savedGameDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
+        // The sounds load once and stay until the view model goes away.
+        val soundPlayer = SoundPoolPlayer(applicationContext)
+        val haptics = VibratorHaptics(applicationContext)
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -70,6 +75,8 @@ class MainActivity : ComponentActivity() {
                     settings = settings,
                     engineOptions = engineOptions,
                     debugLog = debugLog,
+                    soundPlayer = soundPlayer,
+                    haptics = haptics,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]

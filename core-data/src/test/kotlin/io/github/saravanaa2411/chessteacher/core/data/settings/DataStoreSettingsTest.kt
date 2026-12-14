@@ -26,6 +26,26 @@ class DataStoreSettingsTest {
     val folder = TemporaryFolder()
 
     @Test
+    fun theSoundIsOnAndTheVibrationIsOffByDefault() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { File(folder.root, "settings.preferences_pb") },
+        )
+        val settings = DataStoreSettings(store)
+
+        assertTrue(settings.soundEnabled.first())
+        assertFalse(settings.hapticsEnabled.first())
+
+        settings.setSoundEnabled(false)
+        settings.setHapticsEnabled(true)
+
+        assertFalse(settings.soundEnabled.first())
+        assertTrue(settings.hapticsEnabled.first())
+        scope.cancel()
+    }
+
+    @Test
     fun hintsAreOnByDefaultAndTheChoiceIsKept() = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val store = PreferenceDataStoreFactory.create(

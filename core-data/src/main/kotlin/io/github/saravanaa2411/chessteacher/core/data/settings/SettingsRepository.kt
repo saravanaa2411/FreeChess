@@ -9,4 +9,14 @@ interface SettingsRepository {
     val hintsEnabled: Flow<Boolean>
 
     suspend fun setHintsEnabled(enabled: Boolean)
+
+    /** True when the game makes sounds. On by default. */
+    val soundEnabled: Flow<Boolean>
+
+    suspend fun setSoundEnabled(enabled: Boolean)
+
+    /** True when a move gives a short vibration. Off by default. */
+    val hapticsEnabled: Flow<Boolean>
+
+    suspend fun setHapticsEnabled(enabled: Boolean)
 }

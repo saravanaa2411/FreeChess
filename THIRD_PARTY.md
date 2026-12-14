@@ -46,6 +46,8 @@ GPLv3-compatible license.
 
 | AndroidX DataStore (Preferences) | 1.3.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/datastore | Settings storage (hints on/off) in `core-data`. Kept on the phone |
 | AndroidX Lifecycle Process | 2.11.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/lifecycle | Stops the engine when the whole app goes to the background, and starts it again on return (app module) |
+| Game sounds | 1 | CC0-1.0 (made for this project) | Made by `tools/make-sounds.py` in this repository | Six short sounds for a move, a capture, check, castling, a promotion and the end of a game, in `feature-play/src/main/res/raw` as OGG Vorbis. No other source, so no other license |
+
 | Robolectric | 4.18.1 | Apache-2.0 | https://github.com/robolectric/robolectric | Runs the in-memory Room database tests of `core-data` on the JVM. Test only, not shipped in the APK |
 
 | AndroidX Test core | 1.7.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/test | Gives the Robolectric tests an application context. Test only, not shipped in the APK |

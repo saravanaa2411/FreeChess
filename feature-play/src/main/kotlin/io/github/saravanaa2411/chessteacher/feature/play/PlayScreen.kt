@@ -265,6 +265,22 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 )
             }
         }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Sound", style = MaterialTheme.typography.bodyMedium)
+            Switch(
+                checked = state.soundEnabled,
+                onCheckedChange = viewModel::onSoundEnabledChange,
+            )
+            Text("Vibration", style = MaterialTheme.typography.bodyMedium)
+            Switch(
+                checked = state.hapticsEnabled,
+                onCheckedChange = viewModel::onHapticsEnabledChange,
+            )
+        }
     }
 }
 

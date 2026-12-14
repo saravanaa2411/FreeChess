@@ -9,7 +9,9 @@ import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepositor
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.feature.play.GamesViewModel
+import io.github.saravanaa2411.chessteacher.feature.play.Haptics
 import io.github.saravanaa2411.chessteacher.feature.play.PlayViewModel
+import io.github.saravanaa2411.chessteacher.feature.play.SoundPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,8 @@ class MainViewModel(
     settings: SettingsRepository,
     engineOptions: EngineOptions = EngineOptions(),
     debugLog: ((String) -> Unit)? = null,
+    private val soundPlayer: SoundPlayer = SoundPlayer.None,
+    haptics: Haptics = Haptics.None,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,6 +48,8 @@ class MainViewModel(
         settingsRepository = settings,
         engineOptions = engineOptions,
         debugLog = debugLog,
+        soundPlayer = soundPlayer,
+        haptics = haptics,
     )
 
     /** The list of saved games and the review of one game. */
@@ -97,6 +103,7 @@ class MainViewModel(
         engineTestManager = null
         play.close()
         games.close()
+        soundPlayer.release()
         scope.cancel()
         if (testEngine != null) {
             // A new scope: the one above is cancelled, but the process must still stop.

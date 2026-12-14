@@ -42,7 +42,15 @@ class MainViewModelTest {
     private class EmptySettings : SettingsRepository {
         override val hintsEnabled: Flow<Boolean> = flowOf(true)
 
+        override val soundEnabled: Flow<Boolean> = flowOf(true)
+
+        override val hapticsEnabled: Flow<Boolean> = flowOf(false)
+
         override suspend fun setHintsEnabled(enabled: Boolean) = Unit
+
+        override suspend fun setSoundEnabled(enabled: Boolean) = Unit
+
+        override suspend fun setHapticsEnabled(enabled: Boolean) = Unit
     }
 
     private class Harness {
