@@ -36,11 +36,12 @@ class SoundPoolPlayer(context: Context) : SoundPlayer {
     }
 
     /** Plays the sound of [event], unless it is still loading or the pool is gone. */
-    override fun play(event: SoundEvent) {
+    override fun play(event: SoundEvent, volume: Float) {
         if (released) return
         val id = soundIds[event] ?: return
         if (id !in loaded) return
-        pool.play(id, VOLUME, VOLUME, 1, 0, 1f)
+        val level = volume.coerceIn(0f, 1f)
+        pool.play(id, level, level, 1, 0, 1f)
     }
 
     override fun release() {
@@ -54,13 +55,6 @@ class SoundPoolPlayer(context: Context) : SoundPlayer {
     private companion object {
         /** Two streams, so a fast move over the engine answer never cuts a sound short. */
         const val MAX_STREAMS = 2
-
-        /**
-         * Playback volume, about 60 % of the file level. The sounds are already quiet
-         * (about -20 dBFS); this keeps them soft under the other sounds of the phone.
-         * The system volume still applies.
-         */
-        const val VOLUME = 0.6f
 
         val RESOURCES: Map<SoundEvent, Int> = mapOf(
             SoundEvent.MOVE to R.raw.move,

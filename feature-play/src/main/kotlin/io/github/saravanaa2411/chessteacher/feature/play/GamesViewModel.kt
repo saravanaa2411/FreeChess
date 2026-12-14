@@ -30,7 +30,7 @@ class GamesViewModel(
 
     private var games: List<SavedGame> = emptyList()
     private var loading = true
-    private var error: String? = null
+    private var error: GamesError? = null
     private var review: GameReview? = null
     private var reviewSource: GameReviewSource? = null
     private var deleteTarget: SavedGame? = null
@@ -47,7 +47,7 @@ class GamesViewModel(
             flow { emitAll(repository.observeGames()) }
                 .catch {
                     loading = false
-                    error = "The games could not be read."
+                    error = GamesError.LIST
                     refresh()
                 }
                 .collect { list ->
@@ -76,14 +76,14 @@ class GamesViewModel(
         scope.launch {
             val game = runCatching { repository.game(id) }.getOrNull()
             if (game == null) {
-                error = "This game cannot be read."
+                error = GamesError.OPEN
                 refresh()
                 return@launch
             }
             val source = GameReviewSource.of(game)
             val last = source?.at(source.lastIndex())
             if (source == null || last == null) {
-                error = "This game cannot be read."
+                error = GamesError.OPEN
                 refresh()
                 return@launch
             }
@@ -134,7 +134,7 @@ class GamesViewModel(
         refresh()
         scope.launch {
             if (runCatching { repository.delete(target.id) }.isFailure) {
-                error = "This game could not be deleted."
+                error = GamesError.DELETE
                 refresh()
             }
         }

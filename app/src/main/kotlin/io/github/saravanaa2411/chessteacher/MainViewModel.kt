@@ -5,12 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.feature.play.GamesViewModel
 import io.github.saravanaa2411.chessteacher.feature.play.Haptics
 import io.github.saravanaa2411.chessteacher.feature.play.PlayViewModel
+import io.github.saravanaa2411.chessteacher.feature.play.SettingsViewModel
 import io.github.saravanaa2411.chessteacher.feature.play.SoundPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,15 +22,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** The screens the app shows during M1. */
-enum class AppScreen { PLAY, GAMES, ENGINE_TEST }
+enum class AppScreen { PLAY, GAMES, ENGINE_TEST, SETTINGS }
 
 /**
- * Holds the screen choice, the game and the saved games. All of it lives in the activity view
- * model store, so it survives a rotation and a screen switch.
+ * Holds the screen choice, the game, the saved games and the settings. All of it lives in the
+ * activity view model store, so it survives a rotation and a screen switch.
  *
  * [createEngine] gives the play screen its Stockfish process. The app passes the real one; a
  * test passes a fake. Only one engine runs at a time: the Engine test screen stops the play
  * engine before it starts its own.
+ *
+ * The mode and the text size are read once at the start and kept here, so the whole app
+ * follows them: the theme applies the text size, and every screen reads the mode.
  */
 class MainViewModel(
     private val createEngine: () -> EngineManager,
@@ -55,12 +61,58 @@ class MainViewModel(
     /** The list of saved games and the review of one game. */
     val games: GamesViewModel = GamesViewModel(repository = repository)
 
+    /** The Settings screen. */
+    val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)
+
     /** The engine of the Engine test screen, or null while that screen is closed. */
     var engineTestManager: EngineManager? = null
         private set
 
     var screen by mutableStateOf(AppScreen.PLAY)
         private set
+
+    /** Kids or Adult, or null until the user chose on the first launch. */
+    var mode by mutableStateOf<AppMode?>(null)
+        private set
+
+    /** True when the stored settings were read. Before that, no choice is shown. */
+    var settingsLoaded by mutableStateOf(false)
+        private set
+
+    /** The text size the whole app uses. */
+    var textSize by mutableStateOf(AppTextSize.NORMAL)
+        private set
+
+    /** The screen the Settings screen came from, so Back returns there. */
+    private var screenBeforeSettings = AppScreen.PLAY
+
+    /** True when the app must ask who is playing. It asks once, and never again. */
+    val askForMode: Boolean get() = settingsLoaded && mode == null
+
+    init {
+        scope.launch {
+            settings.mode.collect { chosen ->
+                mode = chosen
+                settingsLoaded = true
+            }
+        }
+        scope.launch {
+            settings.textSize.collect { textSize = it }
+        }
+    }
+
+    /** Saves the Kids or Adult choice of the first launch. */
+    fun chooseMode(chosen: AppMode) {
+        mode = chosen
+        settingsScreen.onModeChange(chosen)
+    }
+
+    /** Opens the Settings screen and remembers where it came from. */
+    fun openSettings() {
+        if (screen == AppScreen.SETTINGS) return
+        screenBeforeSettings = screen
+        screen = AppScreen.SETTINGS
+    }
 
     /** Opens the Engine test screen. The play engine stops first, so two engines never run. */
     fun openEngineTest() {
@@ -93,8 +145,18 @@ class MainViewModel(
      */
     fun onBack(): Boolean {
         if (screen == AppScreen.PLAY) return false
+        if (screen == AppScreen.SETTINGS) {
+            closeSettings()
+            return true
+        }
         showPlay()
         return true
+    }
+
+    /** Closes the Settings screen and goes back to the screen that opened it. */
+    fun closeSettings() {
+        if (screen != AppScreen.SETTINGS) return
+        screen = screenBeforeSettings
     }
 
     /** Stops the engine and its search when the activity goes away for good. */
@@ -103,6 +165,7 @@ class MainViewModel(
         engineTestManager = null
         play.close()
         games.close()
+        settingsScreen.close()
         soundPlayer.release()
         scope.cancel()
         if (testEngine != null) {

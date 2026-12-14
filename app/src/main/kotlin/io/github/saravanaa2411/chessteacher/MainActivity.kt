@@ -24,9 +24,12 @@ import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
+import androidx.compose.ui.res.stringResource
 import io.github.saravanaa2411.chessteacher.feature.play.EngineTestScreen
 import io.github.saravanaa2411.chessteacher.feature.play.GamesScreen
+import io.github.saravanaa2411.chessteacher.feature.play.ModeChoiceScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
+import io.github.saravanaa2411.chessteacher.feature.play.SettingsScreen
 import io.github.saravanaa2411.chessteacher.feature.play.SoundPoolPlayer
 import io.github.saravanaa2411.chessteacher.feature.play.VibratorHaptics
 import io.github.saravanaa2411.chessteacher.ui.theme.ChessTeacherTheme
@@ -63,6 +66,9 @@ class MainActivity : ComponentActivity() {
         val repository = RoomGameRepository(database.savedGameDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty()
         // The sounds load once and stay until the view model goes away.
         val soundPlayer = SoundPoolPlayer(applicationContext)
         val haptics = VibratorHaptics(applicationContext)
@@ -83,7 +89,13 @@ class MainActivity : ComponentActivity() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycle)
 
         setContent {
-            ChessTeacherTheme {
+            // The text size is the size of the phone times the choice in Settings.
+            ChessTeacherTheme(fontScale = viewModel.textSize.scale) {
+                if (viewModel.askForMode) {
+                    // The first launch: the app cannot go on without this choice.
+                    ModeChoiceScreen(onChoose = viewModel::chooseMode)
+                    return@ChessTeacherTheme
+                }
                 when (viewModel.screen) {
                     AppScreen.ENGINE_TEST -> {
                         // Back on the engine test screen returns to the game. The engine test
@@ -92,7 +104,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { viewModel.onBack() }
                         Column(Modifier.fillMaxSize()) {
                             TextButton(onClick = viewModel::showPlay) {
-                                Text("Back to play")
+                                Text(stringResource(R.string.back_to_play))
                             }
                             EngineTestScreen(
                                 manager = viewModel.engineTestManager,
@@ -106,6 +118,16 @@ class MainActivity : ComponentActivity() {
                         GamesScreen(
                             viewModel = viewModel.games,
                             onBack = viewModel::showPlay,
+                            onSettings = viewModel::openSettings,
+                        )
+                    }
+
+                    AppScreen.SETTINGS -> {
+                        BackHandler { viewModel.closeSettings() }
+                        SettingsScreen(
+                            viewModel = viewModel.settingsScreen,
+                            version = versionName,
+                            onBack = viewModel::closeSettings,
                         )
                     }
 
@@ -113,6 +135,7 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel.play,
                         onOpenEngineTest = viewModel::openEngineTest,
                         onOpenGames = viewModel::openGames,
+                        onOpenSettings = viewModel::openSettings,
                     )
                 }
             }

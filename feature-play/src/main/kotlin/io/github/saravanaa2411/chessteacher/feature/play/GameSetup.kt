@@ -24,9 +24,6 @@ data class GameSetup(
     val level: Int = LevelMapping.DEFAULT_LEVEL,
 ) {
 
-    /** A short text for the screen, for example "Level 5 (about 1100)". */
-    val levelLabel: String get() = LevelMapping.label(level)
-
     /** The same setup with [level] pulled into the allowed range. */
     fun withLevel(level: Int): GameSetup =
         copy(level = level.coerceIn(LevelMapping.MIN_LEVEL, LevelMapping.MAX_LEVEL))

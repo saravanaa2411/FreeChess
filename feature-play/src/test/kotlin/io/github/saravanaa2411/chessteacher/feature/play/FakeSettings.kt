@@ -1,6 +1,9 @@
 package io.github.saravanaa2411.chessteacher.feature.play
 
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -9,13 +12,21 @@ class FakeSettings(
     initialHints: Boolean = true,
     initialSound: Boolean = true,
     initialHaptics: Boolean = false,
+    initialMode: AppMode? = AppMode.ADULT,
+    initialVolume: SoundVolume = SoundVolume.LOW,
+    initialTextSize: AppTextSize = AppTextSize.NORMAL,
+    initialCoordinates: Boolean = true,
 ) : SettingsRepository {
 
     private val hints = MutableStateFlow(initialHints)
     private val sound = MutableStateFlow(initialSound)
     private val haptics = MutableStateFlow(initialHaptics)
+    private val modeFlow = MutableStateFlow(initialMode)
+    private val volume = MutableStateFlow(initialVolume)
+    private val text = MutableStateFlow(initialTextSize)
+    private val coordinates = MutableStateFlow(initialCoordinates)
 
-    /** The last value the app stored, or null when it stored nothing. */
+    /** The last hints value the app stored, or null when it stored nothing. */
     var stored: Boolean? = null
         private set
 
@@ -25,6 +36,22 @@ class FakeSettings(
 
     /** The last vibration value the app stored, or null when it stored nothing. */
     var storedHaptics: Boolean? = null
+        private set
+
+    /** The last mode the app stored, or null when it stored nothing. */
+    var storedMode: AppMode? = null
+        private set
+
+    /** The last volume the app stored, or null when it stored nothing. */
+    var storedVolume: SoundVolume? = null
+        private set
+
+    /** The last text size the app stored, or null when it stored nothing. */
+    var storedTextSize: AppTextSize? = null
+        private set
+
+    /** The last coordinates value the app stored, or null when it stored nothing. */
+    var storedCoordinates: Boolean? = null
         private set
 
     override val hintsEnabled: Flow<Boolean> = hints
@@ -46,5 +73,33 @@ class FakeSettings(
     override suspend fun setHapticsEnabled(enabled: Boolean) {
         storedHaptics = enabled
         haptics.value = enabled
+    }
+
+    override val mode: Flow<AppMode?> = modeFlow
+
+    override suspend fun setMode(mode: AppMode) {
+        storedMode = mode
+        modeFlow.value = mode
+    }
+
+    override val soundVolume: Flow<SoundVolume> = volume
+
+    override suspend fun setSoundVolume(volume: SoundVolume) {
+        storedVolume = volume
+        this.volume.value = volume
+    }
+
+    override val textSize: Flow<AppTextSize> = text
+
+    override suspend fun setTextSize(size: AppTextSize) {
+        storedTextSize = size
+        text.value = size
+    }
+
+    override val showCoordinates: Flow<Boolean> = coordinates
+
+    override suspend fun setShowCoordinates(show: Boolean) {
+        storedCoordinates = show
+        coordinates.value = show
     }
 }

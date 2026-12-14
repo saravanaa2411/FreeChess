@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+
+    <!-- First launch: who is playing -->
+    <string name="mode_choice_title">Who is playing?</string>
+    <string name="mode_choice_subtitle">This sets the board and the words of the app. You can change it later in Settings.</string>
+    <string name="mode_kids_card_title">A kid</string>
+    <string name="mode_kids_card_body">Big pieces, hints turned on, takebacks any time, friendly words.</string>
+    <string name="mode_adult_card_title">An adult</string>
+    <string name="mode_adult_card_body">Calm board, smaller pieces, plain words.</string>
+
+    <!-- Play screen -->
+    <string name="play">Play</string>
+    <string name="my_games">My games</string>
+    <string name="engine_test">Engine test</string>
+    <string name="settings">Settings</string>
+    <string name="you_play_white">You play White</string>
+    <string name="you_play_black">You play Black</string>
+    <string name="level_about_elo">Level %1$d (about %2$d)</string>
+    <string name="level_full_strength">Level %1$d (full strength)</string>
+    <string name="status_white_to_move">White to move</string>
+    <string name="status_black_to_move">Black to move</string>
+    <string name="status_thinking_kids">The bot is thinking…</string>
+    <string name="status_thinking_adult">The engine is thinking…</string>
+    <string name="status_engine_problem">The engine has a problem</string>
+    <string name="status_check_kids">Careful! A king is in check.</string>
+    <string name="status_check_adult">Check.</string>
+    <string name="looking_for_hint">Looking for a hint…</string>
+    <string name="retry">Retry</string>
+    <string name="new_game">New game</string>
+    <string name="undo">Undo</string>
+    <string name="hint_kids">Hint, please</string>
+    <string name="hint_adult">Hint</string>
+    <string name="show_arrow">Show arrow</string>
+    <string name="flip">Flip</string>
+    <string name="resign">Resign</string>
+    <string name="hints_label">Hints</string>
+    <string name="hints_used">Hints used: %1$d</string>
+    <string name="sound_on">Sound on</string>
+    <string name="sound_off">Sound off</string>
+    <string name="moves">Moves</string>
+    <string name="no_moves_yet">No moves yet</string>
+    <string name="move_number">%1$d. %2$s</string>
+    <string name="result_white_wins">White wins</string>
+    <string name="result_black_wins">Black wins</string>
+    <string name="result_draw_stalemate">Draw: stalemate</string>
+    <string name="result_draw_fifty_move">Draw: fifty-move rule</string>
+    <string name="result_draw_threefold">Draw: threefold repetition</string>
+    <string name="result_draw_insufficient_material">Draw: not enough pieces</string>
+    <string name="result_ongoing">Game ongoing</string>
+    <string name="result_you_win_kids">Well done! You win.</string>
+    <string name="result_you_win_adult">You win.</string>
+    <string name="result_you_lose_kids">Good try! The bot won this one.</string>
+    <string name="result_you_lose_adult">You lose.</string>
+    <string name="result_draw_kids">A fair draw!</string>
+    <string name="result_draw_adult">Draw.</string>
+    <string name="result_you_resigned_kids">You gave up this game.</string>
+    <string name="result_you_resigned_adult">You resigned.</string>
+
+    <!-- Resume and start dialogs -->
+    <string name="resume_title">Resume game?</string>
+    <string name="resume_unfinished">You have an unfinished game.</string>
+    <string name="resume_unfinished_one">You have an unfinished game: 1 move, level %1$d.</string>
+    <string name="resume_unfinished_many">You have an unfinished game: %1$d moves, level %2$d.</string>
+    <string name="engine_starting">The engine is starting…</string>
+    <string name="resume_game">Resume game</string>
+    <string name="your_color">Your color</string>
+    <string name="color_white">White</string>
+    <string name="color_black">Black</string>
+    <string name="level_note">The Elo is about right, not exact.</string>
+    <string name="start">Start</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_mode">Who is playing</string>
+    <string name="settings_mode_kids">Kid</string>
+    <string name="settings_mode_adult">Adult</string>
+    <string name="settings_sound">Sound</string>
+    <string name="settings_sound_volume">Sound volume</string>
+    <string name="volume_low">Low</string>
+    <string name="volume_medium">Medium</string>
+    <string name="volume_high">High</string>
+    <string name="settings_vibration">Vibration</string>
+    <string name="settings_hints">Hints</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="text_small">Small</string>
+    <string name="text_normal">Normal</string>
+    <string name="text_large">Large</string>
+    <string name="text_extra_large">Extra large</string>
+    <string name="settings_coordinates">Board coordinates</string>
+    <string name="settings_about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_license">License: GPLv3</string>
+    <string name="about_repo">github.com/saravanaa2411/FreeChess</string>
+    <string name="about_tagline">No ads, no tracking, works offline</string>
+
+    <!-- My games -->
+    <string name="back_to_play">Back to play</string>
+    <string name="back_to_list">Back to list</string>
+    <string name="no_saved_games">No saved games yet.</string>
+    <string name="game_level_and_moves">Level %1$d · %2$s</string>
+    <string name="moves_one">%1$d move</string>
+    <string name="moves_many">%1$d moves</string>
+    <string name="in_progress">In progress</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete this game?</string>
+    <string name="delete_body">%1$s, %2$s. This cannot be undone.</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="game_default_title">Game</string>
+    <string name="review_position_start">Start position</string>
+    <string name="review_position">Move %1$d of %2$d</string>
+    <string name="error_games_read">The games could not be read.</string>
+    <string name="error_game_read">This game cannot be read.</string>
+    <string name="error_game_delete">This game could not be deleted.</string>
+</resources>

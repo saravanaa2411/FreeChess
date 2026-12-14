@@ -23,9 +23,11 @@ class PlayViewModelSoundTest {
 
     private class FakeSoundPlayer : SoundPlayer {
         val events = mutableListOf<SoundEvent>()
+        val volumes = mutableListOf<Float>()
 
-        override fun play(event: SoundEvent) {
+        override fun play(event: SoundEvent, volume: Float) {
             events += event
+            volumes += volume
         }
 
         override fun release() = Unit

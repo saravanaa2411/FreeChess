@@ -135,7 +135,7 @@ class PlayViewModelTest {
         assertFalse(state.canUndo)
         assertEquals(32, state.board.pieces.size)
         assertEquals(Color.WHITE, state.board.sideToMove)
-        assertEquals("White to move", state.statusText)
+        assertEquals(PlayStatus.WhiteToMove, state.status)
         harness.viewModel.close()
     }
 
@@ -196,8 +196,8 @@ class PlayViewModelTest {
 
         val state = harness.viewModel.uiState.value
         assertEquals(GameResult.BlackWins, state.result)
-        assertNotNull(state.resultText)
-        assertTrue(state.resultText!!.contains("resigned"))
+        assertTrue(state.status is PlayStatus.Finished)
+        assertTrue((state.status as PlayStatus.Finished).resigned)
         assertFalse(state.canResign)
 
         harness.viewModel.onSquareTap(square("g1"))
@@ -231,7 +231,7 @@ class PlayViewModelTest {
         val harness = Harness()
 
         harness.viewModel.onLevelChange(5)
-        assertEquals("Level 5 (about 1100)", harness.viewModel.uiState.value.setup.levelLabel)
+        assertEquals(5, harness.viewModel.uiState.value.setup.level)
 
         harness.viewModel.onLevelChange(99)
         assertEquals(20, harness.viewModel.uiState.value.setup.level)
@@ -313,7 +313,7 @@ class PlayViewModelTest {
         val failed = viewModel.uiState.value
         assertEquals("No engine binary on this phone.", failed.engineError)
         assertFalse(failed.engineReady)
-        assertTrue(failed.statusText.contains("problem"))
+        assertEquals(PlayStatus.EngineProblem, failed.status)
 
         viewModel.retryEngine()
 
@@ -484,7 +484,7 @@ class PlayViewModelTest {
         await("the resume prompt shows") { viewModel.uiState.value.resumeGame != null }
         val state = viewModel.uiState.value
         assertFalse(state.showSetup)
-        assertTrue(state.resumeText!!.contains("2 moves"))
+        assertEquals(2, state.resumeGame?.moveCount)
         viewModel.close()
     }
 
@@ -515,9 +515,12 @@ class PlayViewModelTest {
         assertEquals(Color.WHITE, state.humanColor)
         assertEquals(Color.WHITE, state.board.orientation)
         assertFalse(state.showSetup)
+        // The save of the engine answer runs on a background thread.
+        await("the resumed game is saved with both moves") {
+            runBlocking { repository.games() }.singleOrNull()?.moveCount == 2
+        }
         val games = runBlocking { repository.games() }
         assertEquals("The resumed game must stay one game", 1, games.size)
-        assertEquals(2, games.single().moveCount)
         viewModel.close()
     }
 
@@ -641,7 +644,7 @@ class PlayViewModelTest {
         assertEquals(square("e2"), state.board.selected)
         assertTrue("The arrow comes with the second tap", state.arrows.isEmpty())
         assertEquals(0, state.hintsUsed)
-        assertEquals("Show arrow", state.hintButtonText)
+        assertTrue("The arrow is next", state.showArrowNext)
 
         harness.viewModel.onHint()
 

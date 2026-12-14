@@ -5,14 +5,19 @@ import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -38,29 +43,67 @@ class MainViewModelTest {
         override suspend fun abandonUnfinished() = Unit
     }
 
-    /** Settings with the defaults, for the tests. */
-    private class EmptySettings : SettingsRepository {
-        override val hintsEnabled: Flow<Boolean> = flowOf(true)
+    /** The settings in memory. [initialMode] null means the first launch. */
+    private class FakeSettings(initialMode: AppMode?) : SettingsRepository {
+        private val modeFlow = MutableStateFlow(initialMode)
+        private val textSizeFlow = MutableStateFlow(AppTextSize.NORMAL)
 
+        var storedMode: AppMode? = null
+        var storedSound: Boolean? = null
+        var storedVolume: SoundVolume? = null
+        var storedTextSize: AppTextSize? = null
+        var storedCoordinates: Boolean? = null
+        var storedHints: Boolean? = null
+        var storedHaptics: Boolean? = null
+
+        override val mode: Flow<AppMode?> = modeFlow
         override val soundEnabled: Flow<Boolean> = flowOf(true)
-
+        override val soundVolume: Flow<SoundVolume> = flowOf(SoundVolume.LOW)
         override val hapticsEnabled: Flow<Boolean> = flowOf(false)
+        override val hintsEnabled: Flow<Boolean> = flowOf(true)
+        override val textSize: Flow<AppTextSize> = textSizeFlow
+        override val showCoordinates: Flow<Boolean> = flowOf(true)
 
-        override suspend fun setHintsEnabled(enabled: Boolean) = Unit
+        override suspend fun setMode(mode: AppMode) {
+            storedMode = mode
+            modeFlow.value = mode
+        }
 
-        override suspend fun setSoundEnabled(enabled: Boolean) = Unit
+        override suspend fun setSoundEnabled(enabled: Boolean) {
+            storedSound = enabled
+        }
 
-        override suspend fun setHapticsEnabled(enabled: Boolean) = Unit
+        override suspend fun setSoundVolume(volume: SoundVolume) {
+            storedVolume = volume
+        }
+
+        override suspend fun setHapticsEnabled(enabled: Boolean) {
+            storedHaptics = enabled
+        }
+
+        override suspend fun setHintsEnabled(enabled: Boolean) {
+            storedHints = enabled
+        }
+
+        override suspend fun setTextSize(size: AppTextSize) {
+            storedTextSize = size
+            textSizeFlow.value = size
+        }
+
+        override suspend fun setShowCoordinates(show: Boolean) {
+            storedCoordinates = show
+        }
     }
 
-    private class Harness {
+    private class Harness(initialMode: AppMode? = AppMode.ADULT) {
         val fake = FakeEngineProcess()
+        val settings = FakeSettings(initialMode)
         val viewModel = MainViewModel(
             createEngine = {
                 EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000)
             },
             repository = EmptyRepository(),
-            settings = EmptySettings(),
+            settings = settings,
         )
 
         fun await(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
@@ -163,5 +206,75 @@ class MainViewModelTest {
         assertTrue("The play engine must get quit", harness.fake.commands("quit").isNotEmpty())
         assertNotNull("The test screen gets its own engine", vm.engineTestManager)
         vm.play.close()
+    }
+
+    @Test
+    fun theFirstLaunchAsksWhoIsPlaying() {
+        val harness = Harness(initialMode = null)
+
+        harness.await("the settings are read") { harness.viewModel.settingsLoaded }
+
+        assertTrue("The first launch must ask", harness.viewModel.askForMode)
+        assertNull(harness.viewModel.mode)
+    }
+
+    @Test
+    fun aUserWithAModeIsNotAskedAgain() {
+        val harness = Harness(initialMode = AppMode.KIDS)
+
+        harness.await("the settings are read") { harness.viewModel.settingsLoaded }
+
+        assertFalse(harness.viewModel.askForMode)
+        assertEquals(AppMode.KIDS, harness.viewModel.mode)
+    }
+
+    @Test
+    fun theModeChoiceIsStoredAndTheQuestionIsGone() {
+        val harness = Harness(initialMode = null)
+        harness.await("the settings are read") { harness.viewModel.settingsLoaded }
+
+        harness.viewModel.chooseMode(AppMode.KIDS)
+
+        assertEquals(AppMode.KIDS, harness.viewModel.mode)
+        assertFalse("The question comes only once", harness.viewModel.askForMode)
+        harness.await("the choice is stored") { harness.settings.storedMode == AppMode.KIDS }
+    }
+
+    @Test
+    fun theMuteButtonTogglesTheSoundAndStoresIt() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        harness.await("the sound setting is read") { vm.play.uiState.value.soundEnabled }
+
+        vm.play.onSoundToggle()
+        harness.await("the sound is off") { harness.settings.storedSound == false }
+        assertFalse(vm.play.uiState.value.soundEnabled)
+
+        vm.play.onSoundToggle()
+        harness.await("the sound is on again") { harness.settings.storedSound == true }
+        assertTrue(vm.play.uiState.value.soundEnabled)
+    }
+
+    @Test
+    fun settingsOpenFromPlayAndBackReturnsThere() {
+        val vm = Harness().viewModel
+
+        vm.openSettings()
+        assertEquals(AppScreen.SETTINGS, vm.screen)
+
+        assertTrue(vm.onBack())
+        assertEquals(AppScreen.PLAY, vm.screen)
+    }
+
+    @Test
+    fun settingsOpenFromMyGamesAndBackReturnsThere() {
+        val vm = Harness().viewModel
+
+        vm.openGames()
+        vm.openSettings()
+        assertEquals(AppScreen.SETTINGS, vm.screen)
+
+        vm.closeSettings()
+        assertEquals(AppScreen.GAMES, vm.screen)
     }
 }

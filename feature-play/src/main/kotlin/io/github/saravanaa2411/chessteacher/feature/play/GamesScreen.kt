@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.chessteacher.feature.play
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -23,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
@@ -31,12 +34,15 @@ import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 /**
  * The saved games: a list of dates, levels and results. A tap opens the game on a board that
  * cannot be changed, with Previous and Next move buttons.
+ *
+ * [onSettings] opens the Settings screen, which is also reachable from here.
  */
 @Composable
 fun GamesScreen(
     viewModel: GamesViewModel,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -54,7 +60,7 @@ fun GamesScreen(
         if (review != null) {
             ReviewArea(review, viewModel, onBack = viewModel::closeReview)
         } else {
-            GamesList(state, viewModel, onBack)
+            GamesList(state, viewModel, onBack, onSettings)
         }
     }
 
@@ -64,22 +70,33 @@ fun GamesScreen(
 }
 
 @Composable
-private fun GamesList(state: GamesUiState, viewModel: GamesViewModel, onBack: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun GamesList(
+    state: GamesUiState,
+    viewModel: GamesViewModel,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "My games",
+                text = stringResource(R.string.my_games),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = onSettings) {
+                Text(stringResource(R.string.settings))
+            }
             TextButton(onClick = onBack) {
-                Text("Back to play")
+                Text(stringResource(R.string.back_to_play))
             }
         }
 
-        state.error?.let { message ->
+        state.error?.let { error ->
             Text(
-                text = message,
+                text = stringResource(error.messageRes()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -88,17 +105,26 @@ private fun GamesList(state: GamesUiState, viewModel: GamesViewModel, onBack: ()
         when {
             state.loading -> CircularProgressIndicator()
             state.isEmpty -> Text(
-                text = "No saved games yet.",
+                text = stringResource(R.string.no_saved_games),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(state.games, key = { it.id }) { game ->
                     GameRow(game, onOpen = { viewModel.open(game.id) }, onDelete = { viewModel.askDelete(game) })
                 }
             }
         }
     }
+}
+
+private fun GamesError.messageRes(): Int = when (this) {
+    GamesError.LIST -> R.string.error_games_read
+    GamesError.OPEN -> R.string.error_game_read
+    GamesError.DELETE -> R.string.error_game_delete
 }
 
 @Composable
@@ -117,20 +143,29 @@ private fun GameRow(game: SavedGame, onOpen: () -> Unit, onDelete: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = "Level ${game.level} - ${moveCountText(game.moveCount)}",
+                    text = stringResource(R.string.game_level_and_moves, game.level, moveCount(game.moveCount)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = game.resultText ?: "In progress",
+                    text = game.resultText ?: stringResource(R.string.in_progress),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
             TextButton(onClick = onDelete) {
-                Text("Delete")
+                Text(stringResource(R.string.delete))
             }
         }
     }
 }
+
+/** "1 move" or "40 moves". */
+@Composable
+private fun moveCount(count: Int): String =
+    if (count == 1) {
+        stringResource(R.string.moves_one, count)
+    } else {
+        stringResource(R.string.moves_many, count)
+    }
 
 @Composable
 private fun ReviewArea(review: GameReview, viewModel: GamesViewModel, onBack: () -> Unit) {
@@ -140,16 +175,24 @@ private fun ReviewArea(review: GameReview, viewModel: GamesViewModel, onBack: ()
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = review.title,
+                text = review.title ?: stringResource(R.string.game_default_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onBack) {
-                Text("Back to list")
+                Text(stringResource(R.string.back_to_list))
             }
         }
         Text(
-            text = "${formatGameDate(review.startedAt)} - Level ${review.level} - ${review.resultText}",
+            text = stringResource(
+                R.string.game_level_and_moves,
+                review.level,
+                formatGameDate(review.startedAt),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = review.resultText ?: stringResource(R.string.in_progress),
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -164,20 +207,31 @@ private fun ReviewArea(review: GameReview, viewModel: GamesViewModel, onBack: ()
                 .weight(1f),
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             OutlinedButton(
                 onClick = viewModel::previousMove,
                 enabled = review.canGoPrevious,
             ) {
-                Text("Previous")
+                Text(stringResource(R.string.previous))
             }
             OutlinedButton(
                 onClick = viewModel::nextMove,
                 enabled = review.canGoNext,
             ) {
-                Text("Next")
+                Text(stringResource(R.string.next))
             }
-            Text(text = review.moveLabel, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = if (review.index == 0) {
+                    stringResource(R.string.review_position_start)
+                } else {
+                    stringResource(R.string.review_position, review.index, review.moveCount)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
@@ -187,18 +241,24 @@ private fun DeleteDialog(game: SavedGame, viewModel: GamesViewModel) {
     AlertDialog(
         onDismissRequest = viewModel::cancelDelete,
         properties = DialogProperties(dismissOnBackPress = false),
-        title = { Text("Delete this game?") },
+        title = { Text(stringResource(R.string.delete_title)) },
         text = {
-            Text("${formatGameDate(game.startedAt)}, ${moveCountText(game.moveCount)}. This cannot be undone.")
+            Text(
+                stringResource(
+                    R.string.delete_body,
+                    formatGameDate(game.startedAt),
+                    moveCount(game.moveCount),
+                ),
+            )
         },
         confirmButton = {
             Button(onClick = viewModel::confirmDelete) {
-                Text("Delete")
+                Text(stringResource(R.string.delete))
             }
         },
         dismissButton = {
             TextButton(onClick = viewModel::cancelDelete) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         },
     )

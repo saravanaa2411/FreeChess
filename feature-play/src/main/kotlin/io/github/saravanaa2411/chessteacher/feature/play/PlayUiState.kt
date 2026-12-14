@@ -4,9 +4,24 @@ import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
+import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.BoardArrow
 import io.github.saravanaa2411.chessteacher.ui.board.BoardUiState
+
+/**
+ * What the line under the board says. The screen turns it into words, so every text lives in
+ * the string resources and a translation needs no code change.
+ */
+sealed interface PlayStatus {
+    data object WhiteToMove : PlayStatus
+    data object BlackToMove : PlayStatus
+    data class Check(val side: Color) : PlayStatus
+    data object Thinking : PlayStatus
+    data object EngineProblem : PlayStatus
+    data class Finished(val result: GameResult, val resigned: Boolean) : PlayStatus
+}
 
 /** What the play screen shows. The board snapshot holds the position and the highlights. */
 data class PlayUiState(
@@ -52,42 +67,19 @@ data class PlayUiState(
     val soundEnabled: Boolean = true,
     /** True when a move gives a short vibration. */
     val hapticsEnabled: Boolean = false,
+    /** Who is playing. Every screen reads it from the settings. */
+    val mode: AppMode = AppMode.ADULT,
+    /** How loud the sounds play. */
+    val soundVolume: SoundVolume = SoundVolume.LOW,
+    /** True when the board shows the file and rank letters. */
+    val showCoordinates: Boolean = true,
 ) {
 
-    /** "Hint", or "Show arrow" when the piece is already shown. */
-    val hintButtonText: String get() = if (hintStage == HintStage.PIECE) "Show arrow" else "Hint"
+    /** True when the first hint step is done and the arrow is next. */
+    val showArrowNext: Boolean get() = hintStage == HintStage.PIECE
 
     /** True while the start dialog is open. */
     val showSetup: Boolean get() = !gameStarted && resumeGame == null
-
-    /** The text of the resume prompt, or null when there is nothing to resume. */
-    val resumeText: String?
-        get() = resumeGame?.let { saved ->
-            val moves = if (saved.moveCount == 1) "1 move" else "${saved.moveCount} moves"
-            "You have an unfinished game: $moves, level ${saved.level}."
-        }
-
-    /** A short text for the status area, for example "White to move - check". */
-    val statusText: String
-        get() = when {
-            engineError != null -> "The engine has a problem"
-            result.isOver -> result.label()
-            thinking -> "The engine is thinking..."
-            board.sideToMove == Color.WHITE ->
-                if (board.checkSquare != null) "White to move - check" else "White to move"
-
-            else -> if (board.checkSquare != null) "Black to move - check" else "Black to move"
-        }
-
-    /** The result in words, or null while the game runs. */
-    val resultText: String?
-        get() = when {
-            !result.isOver -> null
-            resigned -> "You resigned. ${result.label()}."
-            result is GameResult.Draw -> result.label()
-            winner == humanColor -> "You win! ${result.label()}."
-            else -> "You lose. ${result.label()}."
-        }
 
     /** The side that won, or null for a draw or an unfinished game. */
     val winner: Color?
@@ -97,28 +89,21 @@ data class PlayUiState(
             else -> null
         }
 
-    /** "Level 5 (about 1100)" for the level of this game. */
-    val levelLabel: String get() = LevelMapping.label(level)
-
-    /** "You play White". */
-    val colorLabel: String
-        get() = if (humanColor == Color.WHITE) "You play White" else "You play Black"
+    /** What the line under the board says now. */
+    val status: PlayStatus
+        get() = when {
+            engineError != null -> PlayStatus.EngineProblem
+            result.isOver || resigned -> PlayStatus.Finished(result, resigned)
+            thinking -> PlayStatus.Thinking
+            board.checkSquare != null -> PlayStatus.Check(board.sideToMove)
+            board.sideToMove == Color.WHITE -> PlayStatus.WhiteToMove
+            else -> PlayStatus.BlackToMove
+        }
 
     /** The resign button only works during a running game. */
     val canResign: Boolean get() = !result.isOver && engineError == null
 }
 
-/** A readable name for a finished game. */
-fun GameResult.label(): String = when (this) {
-    GameResult.WhiteWins -> "White wins"
-    GameResult.BlackWins -> "Black wins"
-    is GameResult.Draw -> "Draw by ${reason.label()}"
-    GameResult.Ongoing -> "Game ongoing"
-}
-
-private fun DrawReason.label(): String = when (this) {
-    DrawReason.Stalemate -> "stalemate"
-    DrawReason.FiftyMove -> "the fifty-move rule"
-    DrawReason.ThreefoldRepetition -> "threefold repetition"
-    DrawReason.InsufficientMaterial -> "insufficient material"
-}
+/** The reason of a draw, to pick the string for it. */
+val GameResult.drawReason: DrawReason?
+    get() = (this as? GameResult.Draw)?.reason

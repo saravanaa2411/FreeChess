@@ -11,7 +11,9 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
 import io.github.saravanaa2411.chessteacher.core.engine.BestMoveResult
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
@@ -128,10 +130,18 @@ class PlayViewModel(
 
     // Sound and the short vibration.
     private var soundEnabled = true
+    private var soundVolume = SoundVolume.LOW
     private var hapticsEnabled = false
+
+    // The mode and the board look.
+    private var mode = AppMode.ADULT
+    private var showCoordinates = true
 
     /** The stop of the last engine process, so a new start waits until it is gone. */
     private var stopJob: Job? = null
+
+    /** Guards the writes to [_uiState]; see [refresh]. */
+    private val stateLock = Any()
 
     private val _uiState = MutableStateFlow(snapshot())
     val uiState: StateFlow<PlayUiState> = _uiState.asStateFlow()
@@ -153,6 +163,25 @@ class PlayViewModel(
         scope.launch {
             settingsRepository.hapticsEnabled.collect { enabled ->
                 hapticsEnabled = enabled
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.soundVolume.collect { volume ->
+                soundVolume = volume
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.mode.collect { chosen ->
+                // The first launch has no mode yet. Until then the plain mode shows.
+                mode = chosen ?: AppMode.ADULT
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.showCoordinates.collect { show ->
+                showCoordinates = show
                 refresh()
             }
         }
@@ -457,7 +486,7 @@ class PlayViewModel(
         cancelSearch()
         clearHint()
         resigned = true
-        if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER)
+        if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER, playVolume())
         refresh()
         autosave()
     }
@@ -468,6 +497,11 @@ class PlayViewModel(
         soundEnabled = enabled
         refresh()
         scope.launch { runCatching { settingsRepository.setSoundEnabled(enabled) } }
+    }
+
+    /** The small mute button of the play screen: turns the sound on or off. */
+    fun onSoundToggle() {
+        onSoundEnabledChange(!soundEnabled)
     }
 
     /** Turns the short vibration on or off, and stores it. */
@@ -714,9 +748,12 @@ class PlayViewModel(
     private fun afterMovePlayed(played: MoveResult.Played) {
         if (!soundEnabled && !hapticsEnabled) return
         val event = soundFor(played.move, played.san, controller.game.result)
-        if (soundEnabled) soundPlayer.play(event)
+        if (soundEnabled) soundPlayer.play(event, playVolume())
         if (hapticsEnabled) haptics.onMove()
     }
+
+    /** The playback volume of the chosen sound volume. */
+    private fun playVolume(): Float = SoundVolumeLevel.of(soundVolume)
 
     private fun parseUci(uci: String): Move? {
         val text = uci.trim().lowercase()
@@ -911,8 +948,14 @@ class PlayViewModel(
         scope.launch { runCatching { repository.delete(id) } }
     }
 
+    /**
+     * Writes the current state. The refresh runs on the settings threads and on the engine
+     * threads, so a lock keeps a slow writer from putting an old state back.
+     */
     private fun refresh() {
-        _uiState.value = snapshot()
+        synchronized(stateLock) {
+            _uiState.value = snapshot()
+        }
     }
 
     private fun snapshot(): PlayUiState = PlayUiState(
@@ -939,6 +982,9 @@ class PlayViewModel(
         canHint = canShowHint(),
         soundEnabled = soundEnabled,
         hapticsEnabled = hapticsEnabled,
+        mode = mode,
+        soundVolume = soundVolume,
+        showCoordinates = showCoordinates,
     )
 
     /** The rules result, or the loss of a human who resigned. */

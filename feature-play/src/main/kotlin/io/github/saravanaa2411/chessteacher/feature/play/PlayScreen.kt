@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,8 +26,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
+import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 import kotlin.math.roundToInt
@@ -44,7 +48,7 @@ import kotlin.math.roundToInt
  * The engine starts when this screen opens and stops when it goes away.
  * An unfinished game from an earlier session asks "Resume game / New game" first.
  * [onOpenEngineTest] keeps the temporary engine test screen reachable during M1.
- * [onOpenGames] shows the saved games.
+ * [onOpenGames] shows the saved games and [onOpenSettings] the settings.
  */
 @Composable
 fun PlayScreen(
@@ -52,6 +56,7 @@ fun PlayScreen(
     modifier: Modifier = Modifier,
     onOpenEngineTest: () -> Unit = {},
     onOpenGames: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -85,7 +90,7 @@ fun PlayScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PlayHeader(state, onOpenEngineTest, onOpenGames)
+                    PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
                     StatusAndControls(state, viewModel)
                     MoveList(state.moveHistory)
                 }
@@ -98,7 +103,7 @@ fun PlayScreen(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlayHeader(state, onOpenEngineTest, onOpenGames)
+                PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
                 BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel)
                 MoveList(state.moveHistory)
@@ -125,42 +130,78 @@ private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Mo
         onPromotionCancel = viewModel::onPromotionCancel,
         modifier = modifier,
         arrows = state.arrows,
+        pieceScale = pieceScaleOf(state.mode),
+        showCoordinates = state.showCoordinates,
     )
 }
+
+/** Bigger pieces in Kids mode. The full look of each mode comes in M6. */
+internal fun pieceScaleOf(mode: AppMode): Float = if (mode == AppMode.KIDS) 1.15f else 1f
 
 @Composable
 private fun PlayHeader(
     state: PlayUiState,
+    viewModel: PlayViewModel,
     onOpenEngineTest: () -> Unit,
     onOpenGames: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Play",
+            text = stringResource(R.string.play),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onOpenGames) {
-            Text("My games")
+        TextButton(onClick = viewModel::onSoundToggle) {
+            Text(
+                stringResource(if (state.soundEnabled) R.string.sound_on else R.string.sound_off),
+            )
         }
-        TextButton(onClick = onOpenEngineTest) {
-            Text("Engine test")
+        TextButton(onClick = onOpenSettings) {
+            Text(stringResource(R.string.settings))
         }
     }
-    Text(
-        text = "${state.colorLabel} - ${state.levelLabel}",
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "${colorLabel(state.humanColor)} · ${levelLabel(state.level)}",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onOpenGames) {
+            Text(stringResource(R.string.my_games))
+        }
+        TextButton(onClick = onOpenEngineTest) {
+            Text(stringResource(R.string.engine_test))
+        }
+    }
+}
+
+@Composable
+private fun colorLabel(color: Color): String =
+    stringResource(if (color == Color.WHITE) R.string.you_play_white else R.string.you_play_black)
+
+/** "Level 5 (about 1100)", or the full-strength text for level 20. */
+@Composable
+private fun levelLabel(level: Int): String {
+    val settings = LevelMapping.settingsFor(level)
+    return if (settings.fullStrength) {
+        stringResource(R.string.level_full_strength, settings.level)
+    } else {
+        stringResource(R.string.level_about_elo, settings.level, settings.approxElo)
+    }
 }
 
 @Composable
 private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = state.statusText,
+            text = statusText(state),
             style = MaterialTheme.typography.titleMedium,
         )
 
@@ -170,7 +211,7 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text("Thinking...", style = MaterialTheme.typography.bodyMedium)
+                Text(statusThinking(state.mode), style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -180,7 +221,7 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text("Looking for a hint...", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.looking_for_hint), style = MaterialTheme.typography.bodyMedium)
             }
         }
 
@@ -199,7 +240,7 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 color = MaterialTheme.colorScheme.error,
             )
             Button(onClick = viewModel::retryEngine) {
-                Text("Retry")
+                Text(stringResource(R.string.retry))
             }
         }
 
@@ -211,41 +252,28 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             )
         }
 
-        state.resultText?.let { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = viewModel::newGame) {
-                Text("New game")
+                Text(stringResource(R.string.new_game))
             }
             OutlinedButton(
                 onClick = viewModel::undo,
                 enabled = state.canUndo,
             ) {
-                Text("Undo")
+                Text(stringResource(R.string.undo))
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = viewModel::onHint,
-                enabled = state.canHint,
-            ) {
-                Text(state.hintButtonText)
-            }
+            HintButton(state, viewModel)
             OutlinedButton(onClick = viewModel::flip) {
-                Text("Flip")
+                Text(stringResource(R.string.flip))
             }
             OutlinedButton(
                 onClick = viewModel::resign,
                 enabled = state.canResign,
             ) {
-                Text("Resign")
+                Text(stringResource(R.string.resign))
             }
         }
 
@@ -253,53 +281,96 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Hints", style = MaterialTheme.typography.bodyMedium)
-            Switch(
-                checked = state.hintsEnabled,
-                onCheckedChange = viewModel::onHintsEnabledChange,
-            )
+            Text(stringResource(R.string.hints_label), style = MaterialTheme.typography.bodyMedium)
             if (state.hintsUsed > 0) {
                 Text(
-                    text = "Used: ${state.hintsUsed}",
+                    text = stringResource(R.string.hints_used, state.hintsUsed),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Sound", style = MaterialTheme.typography.bodyMedium)
-            Switch(
-                checked = state.soundEnabled,
-                onCheckedChange = viewModel::onSoundEnabledChange,
-            )
-            Text("Vibration", style = MaterialTheme.typography.bodyMedium)
-            Switch(
-                checked = state.hapticsEnabled,
-                onCheckedChange = viewModel::onHapticsEnabledChange,
-            )
-        }
     }
 }
+
+/** A filled button in Kids mode, a plain one for adults. Both open the same hint. */
+@Composable
+private fun HintButton(state: PlayUiState, viewModel: PlayViewModel) {
+    val text = if (state.showArrowNext) {
+        stringResource(R.string.show_arrow)
+    } else {
+        modeString(state.mode, R.string.hint_kids, R.string.hint_adult)
+    }
+    if (state.mode == AppMode.KIDS) {
+        Button(onClick = viewModel::onHint, enabled = state.canHint) { Text(text) }
+    } else {
+        OutlinedButton(onClick = viewModel::onHint, enabled = state.canHint) { Text(text) }
+    }
+}
+
+@Composable
+private fun statusText(state: PlayUiState): String = when (state.status) {
+    PlayStatus.WhiteToMove -> stringResource(R.string.status_white_to_move)
+    PlayStatus.BlackToMove -> stringResource(R.string.status_black_to_move)
+    is PlayStatus.Check -> modeString(state.mode, R.string.status_check_kids, R.string.status_check_adult)
+    PlayStatus.Thinking -> statusThinking(state.mode)
+    PlayStatus.EngineProblem -> stringResource(R.string.status_engine_problem)
+    is PlayStatus.Finished -> resultText(state)
+}
+
+@Composable
+private fun statusThinking(mode: AppMode): String =
+    modeString(mode, R.string.status_thinking_kids, R.string.status_thinking_adult)
+
+/** "You win.", or the friendly words of Kids mode. */
+@Composable
+private fun resultText(state: PlayUiState): String {
+    val result = state.result
+    val kids = state.mode == AppMode.KIDS
+    if (state.resigned) {
+        return modeString(state.mode, R.string.result_you_resigned_kids, R.string.result_you_resigned_adult)
+    }
+    if (result is GameResult.Draw) {
+        val reason = result.reason
+        val draw = when (reason) {
+            DrawReason.Stalemate -> R.string.result_draw_stalemate
+            DrawReason.FiftyMove -> R.string.result_draw_fifty_move
+            DrawReason.ThreefoldRepetition -> R.string.result_draw_threefold
+            DrawReason.InsufficientMaterial -> R.string.result_draw_insufficient_material
+        }
+        return if (kids) {
+            "${stringResource(draw)} ${stringResource(R.string.result_draw_kids)}"
+        } else {
+            stringResource(draw)
+        }
+    }
+    return if (state.winner == state.humanColor) {
+        modeString(state.mode, R.string.result_you_win_kids, R.string.result_you_win_adult)
+    } else {
+        modeString(state.mode, R.string.result_you_lose_kids, R.string.result_you_lose_adult)
+    }
+}
+
+/** The string of Kids mode or the string of Adult mode. */
+@Composable
+internal fun modeString(mode: AppMode, kids: Int, adult: Int): String =
+    stringResource(if (mode == AppMode.KIDS) kids else adult)
 
 @Composable
 private fun MoveList(moveHistory: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "Moves",
+            text = stringResource(R.string.moves),
             style = MaterialTheme.typography.titleMedium,
         )
         if (moveHistory.isEmpty()) {
             Text(
-                text = "No moves yet",
+                text = stringResource(R.string.no_moves_yet),
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
             val lines = moveHistory.chunked(2).mapIndexed { index, pair ->
                 val black = pair.getOrNull(1)?.let { " $it" } ?: ""
-                "${index + 1}. ${pair[0]}$black"
+                stringResource(R.string.move_number, index + 1, "${pair[0]}$black")
             }
             Text(
                 text = lines.joinToString("\n"),
@@ -320,16 +391,23 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text("Resume game?") },
+        title = { Text(stringResource(R.string.resume_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val saved = state.resumeGame
                 Text(
-                    text = state.resumeText ?: "You have an unfinished game.",
+                    text = when {
+                        saved == null -> stringResource(R.string.resume_unfinished)
+                        saved.moveCount == 1 ->
+                            stringResource(R.string.resume_unfinished_one, saved.level)
+
+                        else -> stringResource(R.string.resume_unfinished_many, saved.moveCount, saved.level)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (!state.engineReady && state.engineError == null) {
                     Text(
-                        text = "The engine is starting...",
+                        text = stringResource(R.string.engine_starting),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -337,12 +415,12 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         },
         confirmButton = {
             Button(onClick = viewModel::resumeSavedGame) {
-                Text("Resume game")
+                Text(stringResource(R.string.resume_game))
             }
         },
         dismissButton = {
             OutlinedButton(onClick = viewModel::discardSavedGame) {
-                Text("New game")
+                Text(stringResource(R.string.new_game))
             }
         },
     )
@@ -359,26 +437,29 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         onDismissRequest = {},
         // Back on the play screen leaves the app, as it does on the board.
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text("New game") },
+        title = { Text(stringResource(R.string.new_game)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Your color", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.your_color), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in ColorChoice.entries) {
+                        val label = stringResource(
+                            if (choice == ColorChoice.WHITE) R.string.color_white else R.string.color_black,
+                        )
                         if (choice == state.setup.colorChoice) {
                             Button(onClick = { viewModel.onColorChoice(choice) }) {
-                                Text(choice.label)
+                                Text(label)
                             }
                         } else {
                             OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
-                                Text(choice.label)
+                                Text(label)
                             }
                         }
                     }
                 }
 
                 Text(
-                    text = state.setup.levelLabel,
+                    text = levelLabel(state.setup.level),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Slider(
@@ -388,12 +469,12 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
                     steps = LevelMapping.MAX_LEVEL - 2,
                 )
                 Text(
-                    text = "The Elo is about right, not exact.",
+                    text = stringResource(R.string.level_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (!state.engineReady && state.engineError == null) {
                     Text(
-                        text = "The engine is starting...",
+                        text = stringResource(R.string.engine_starting),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -401,7 +482,7 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         },
         confirmButton = {
             Button(onClick = viewModel::startGame) {
-                Text("Start")
+                Text(stringResource(R.string.start))
             }
         },
     )

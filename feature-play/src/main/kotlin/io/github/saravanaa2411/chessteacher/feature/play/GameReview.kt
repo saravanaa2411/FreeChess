@@ -7,8 +7,10 @@ import io.github.saravanaa2411.chessteacher.ui.board.BoardUiState
 /** One saved game, ready for review: the board at [index] and the moves of the game. */
 data class GameReview(
     val gameId: Long,
-    val title: String,
-    val resultText: String,
+    /** The name of the game, or null when it has none. The screen shows its own word then. */
+    val title: String?,
+    /** The result in the words of the data layer, or null while the game runs. */
+    val resultText: String?,
     val board: BoardUiState,
     val moves: List<String>,
     /** The number of moves played: the board shows the position after this many moves. */
@@ -22,10 +24,6 @@ data class GameReview(
     val canGoPrevious: Boolean get() = index > 0
 
     val canGoNext: Boolean get() = index < moveCount
-
-    /** "Move 12 of 40", or "Start position" at the first position. */
-    val moveLabel: String
-        get() = if (index == 0) "Start position" else "Move $index of $moveCount"
 }
 
 /**
@@ -44,8 +42,8 @@ internal class GameReviewSource private constructor(
         val position = GameState.fromFen(fen) ?: return null
         return GameReview(
             gameId = game.id,
-            title = game.title ?: "Game",
-            resultText = game.resultText ?: "In progress",
+            title = game.title,
+            resultText = game.resultText,
             board = BoardUiState.fromGame(position, orientation = game.humanColor),
             moves = sans,
             index = index,

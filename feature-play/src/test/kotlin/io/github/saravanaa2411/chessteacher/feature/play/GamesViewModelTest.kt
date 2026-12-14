@@ -79,7 +79,6 @@ class GamesViewModelTest {
         val review = viewModel.uiState.value.review!!
         assertEquals(3, review.moveCount)
         assertEquals(3, review.index)
-        assertEquals("Move 3 of 3", review.moveLabel)
         assertEquals("White wins", review.resultText)
         assertFalse(review.canGoNext)
         assertTrue(review.canGoPrevious)
@@ -101,7 +100,6 @@ class GamesViewModelTest {
         viewModel.previousMove()
         val start = viewModel.uiState.value.review!!
         assertEquals(0, start.index)
-        assertEquals("Start position", start.moveLabel)
         assertEquals(32, start.board.pieces.size)
         assertFalse(start.canGoPrevious)
 
@@ -153,7 +151,7 @@ class GamesViewModelTest {
         viewModel.open(id)
 
         await("the error is shown") { viewModel.uiState.value.error != null }
-        assertTrue(viewModel.uiState.value.error!!.contains("cannot be read"))
+        assertEquals(GamesError.OPEN, viewModel.uiState.value.error)
         assertNull(viewModel.uiState.value.review)
         viewModel.close()
     }

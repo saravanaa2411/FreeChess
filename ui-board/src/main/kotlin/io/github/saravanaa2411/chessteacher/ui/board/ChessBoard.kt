@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,8 @@ private data class DragState(val from: Square, val position: Offset)
  *
  * The board only draws and reports input. [BoardController] or a view model holds the game.
  * [arrows] are drawn over the board and also read out by the screen reader.
+ * [pieceScale] makes the pieces bigger, for Kids mode. [showCoordinates] prints the file and
+ * rank letters in the corners.
  */
 @Composable
 fun ChessBoard(
@@ -70,6 +73,8 @@ fun ChessBoard(
     onPromotionCancel: () -> Unit,
     modifier: Modifier = Modifier,
     arrows: List<BoardArrow> = emptyList(),
+    pieceScale: Float = 1f,
+    showCoordinates: Boolean = true,
 ) {
     var dragState by remember { mutableStateOf<DragState?>(null) }
     var boardPx by remember { mutableStateOf(0f) }
@@ -89,7 +94,7 @@ fun ChessBoard(
 
         val side: Dp = with(density) { sidePx.toDp() }
         val cell: Dp = side / 8
-        val pieceSize = (cell.value * 0.74f).sp
+        val pieceSize = (cell.value * 0.74f * pieceScale).sp
         val labelSize = (cell.value * 0.18f).sp
 
         Box(
@@ -217,7 +222,7 @@ fun ChessBoard(
                                     }
                                 }
 
-                                if (col == 0) {
+                                if (showCoordinates && col == 0) {
                                     Text(
                                         text = "${square.rank + 1}",
                                         modifier = Modifier
@@ -227,7 +232,7 @@ fun ChessBoard(
                                         fontSize = labelSize,
                                     )
                                 }
-                                if (row == 7) {
+                                if (showCoordinates && row == 7) {
                                     Text(
                                         text = "${'a' + square.file}",
                                         modifier = Modifier
@@ -303,7 +308,7 @@ private fun PromotionDialog(
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Promote the pawn") },
+        title = { Text(stringResource(R.string.promote_pawn)) },
         text = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val types = listOf(
@@ -324,7 +329,7 @@ private fun PromotionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
