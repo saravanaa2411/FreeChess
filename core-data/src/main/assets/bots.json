@@ -7,7 +7,10 @@
       "bio": "Just learned the rules. Still mixes up left and right.",
       "style": "aggressive",
       "elo": 400,
-      "level": 1
+      "level": 1,
+      "openings": [
+        ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6"]
+      ]
     },
     {
       "id": "nora",
@@ -16,7 +19,11 @@
       "bio": "Quiet and careful. She likes to keep her pieces close to home.",
       "style": "defensive",
       "elo": 700,
-      "level": 2
+      "level": 2,
+      "openings": [
+        ["e2e4", "e7e6", "d2d4", "d7d5"],
+        ["e2e4", "e7e5", "g1f3", "g8f6"]
+      ]
     },
     {
       "id": "milo",
@@ -34,7 +41,10 @@
       "bio": "Sharp eyes for small traps. She loves a quick fork.",
       "style": "tactical",
       "elo": 1000,
-      "level": 4
+      "level": 4,
+      "openings": [
+        ["e2e4", "e7e5", "f2f4", "e5f4"]
+      ]
     },
     {
       "id": "toby",
@@ -43,7 +53,10 @@
       "bio": "Slow and steady. He waits for you to make the first slip.",
       "style": "defensive",
       "elo": 1100,
-      "level": 5
+      "level": 5,
+      "openings": [
+        ["e2e4", "c7c6", "d2d4", "d7d5"]
+      ]
     },
     {
       "id": "luna",
@@ -52,7 +65,11 @@
       "bio": "Builds a plan from move one and sticks to it.",
       "style": "positional",
       "elo": 1200,
-      "level": 6
+      "level": 6,
+      "openings": [
+        ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"],
+        ["d2d4", "g8f6", "g1f3", "e7e6", "c1f4"]
+      ]
     },
     {
       "id": "bruno",
@@ -61,7 +78,11 @@
       "bio": "Charges at your king and never looks back.",
       "style": "aggressive",
       "elo": 1260,
-      "level": 7
+      "level": 7,
+      "openings": [
+        ["e2e4", "e7e5", "f2f4", "e5f4"],
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4"]
+      ]
     },
     {
       "id": "ivy",
@@ -70,7 +91,10 @@
       "bio": "Jumps from plan to plan and finds odd moves that work.",
       "style": "tactical",
       "elo": 1350,
-      "level": 8
+      "level": 8,
+      "openings": [
+        ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]
+      ]
     },
     {
       "id": "oscar",
@@ -79,7 +103,10 @@
       "bio": "Happy to trade pieces and hold a solid position.",
       "style": "defensive",
       "elo": 1450,
-      "level": 9
+      "level": 9,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "g8f6"]
+      ]
     },
     {
       "id": "hana",
@@ -88,7 +115,11 @@
       "bio": "Attacks in swarms. Her pieces always find the open file.",
       "style": "aggressive",
       "elo": 1550,
-      "level": 10
+      "level": 10,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"],
+        ["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]
+      ]
     },
     {
       "id": "ravi",
@@ -97,7 +128,11 @@
       "bio": "Looks for the sharpest line in every position.",
       "style": "tactical",
       "elo": 1650,
-      "level": 11
+      "level": 11,
+      "openings": [
+        ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
+        ["e2e4", "e7e5", "f2f4", "e5f4"]
+      ]
     },
     {
       "id": "maya",
@@ -106,7 +141,11 @@
       "bio": "Patient and calm. She improves her pieces before she strikes.",
       "style": "positional",
       "elo": 1750,
-      "level": 12
+      "level": 12,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
+        ["d2d4", "g8f6", "c2c4", "e7e6", "g1f3", "d7d5", "g2g3"]
+      ]
     },
     {
       "id": "felix",
@@ -115,7 +154,11 @@
       "bio": "Hunts your king from the first move.",
       "style": "aggressive",
       "elo": 1850,
-      "level": 13
+      "level": 13,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4"],
+        ["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4"]
+      ]
     },
     {
       "id": "sofia",
@@ -133,7 +176,10 @@
       "bio": "Fast and clever. He sees combinations three moves early.",
       "style": "tactical",
       "elo": 2050,
-      "level": 15
+      "level": 15,
+      "openings": [
+        ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]
+      ]
     },
     {
       "id": "amina",
@@ -142,7 +188,11 @@
       "bio": "Controls the board from above and takes her time.",
       "style": "positional",
       "elo": 2200,
-      "level": 16
+      "level": 16,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
+        ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4"]
+      ]
     },
     {
       "id": "dante",
@@ -151,7 +201,11 @@
       "bio": "Bold and fierce. He gives no rest to a weak king.",
       "style": "aggressive",
       "elo": 2350,
-      "level": 17
+      "level": 17,
+      "openings": [
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4"],
+        ["e2e4", "e7e5", "f2f4", "e5f4"]
+      ]
     },
     {
       "id": "celeste",
@@ -160,7 +214,11 @@
       "bio": "A rare talent. She turns small edges into wins.",
       "style": "positional",
       "elo": 2550,
-      "level": 18
+      "level": 18,
+      "openings": [
+        ["d2d4", "g8f6", "c2c4", "e7e6", "g1f3", "d7d5", "g2g3"],
+        ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4"]
+      ]
     },
     {
       "id": "viktor",
@@ -169,7 +227,11 @@
       "bio": "Strong and sharp. Every mistake you make is caught.",
       "style": "tactical",
       "elo": 2800,
-      "level": 19
+      "level": 19,
+      "openings": [
+        ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
+        ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"]
+      ]
     },
     {
       "id": "titan",

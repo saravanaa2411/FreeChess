@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P2.1 is done.
+P2.1 to P2.4 are done.
 
 ---
 
@@ -36,7 +36,7 @@ Done: `bot_id` column, `ChessDatabase.VERSION = 2`, `ChessMigrations.MIGRATION_1
 `saved_games` bot id, bot name and avatar in resume and "My games", bot picker and
 Random color label fixes.
 
-### P2.4 Opening preferences
+### P2.4 Opening preferences (done)
 ```
 In core-data, add opening preferences to the bot JSON file: for some bots, a
 small list of opening move sequences the bot likes, in UCI moves. Add a parser

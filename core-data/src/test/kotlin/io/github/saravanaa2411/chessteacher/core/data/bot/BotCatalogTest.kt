@@ -2,6 +2,7 @@ package io.github.saravanaa2411.chessteacher.core.data.bot
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.saravanaa2411.chessteacher.core.chess.GameState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -62,6 +63,62 @@ class BotCatalogTest {
     @Test
     fun everyStyleIsUsed() {
         assertEquals(BotStyle.entries.toSet(), bots.map { it.style }.toSet())
+    }
+
+    @Test
+    fun someBotsHaveOpeningLinesAndSomeHaveNone() {
+        assertTrue("Expected bots with openings", bots.any { it.openings.isNotEmpty() })
+        assertTrue("Expected bots with no openings", bots.any { it.openings.isEmpty() })
+    }
+
+    @Test
+    fun everyOpeningLineIsLegalAndEndsInAGoodFen() {
+        for (bot in bots) {
+            for ((index, line) in bot.openings.withIndex()) {
+                assertTrue("${bot.id} opening $index is empty", line.isNotEmpty())
+                val state = GameState.startPosition()
+                for (move in line) {
+                    assertTrue("${bot.id} opening $index has a non-UCI move $move", Regex("[a-h][1-8][a-h][1-8][qrbn]?").matches(move))
+                    assertTrue("${bot.id} opening $index has an illegal move $move", state.makeMoveUci(move).isPlayed)
+                }
+                assertTrue("${bot.id} opening $index has a bad FEN", GameState.fromFen(state.toFen()) != null)
+            }
+        }
+    }
+
+    @Test
+    fun parserReadsOpeningLines() {
+        val json = """{"bots":[{"id":"x","name":"X","avatar":"X","bio":"b","style":"balanced","elo":900,"level":3,"openings":[["E2E4","e7e5"]]}]}"""
+        val bot = BotParser.parse(json).single()
+        assertEquals(listOf(listOf("e2e4", "e7e5")), bot.openings)
+    }
+
+    @Test
+    fun parserRejectsABadOpeningMove() {
+        val badText = """{"bots":[{"id":"x","name":"X","avatar":"X","bio":"b","style":"balanced","elo":900,"level":3,"openings":[["e2e4","e7e5","z9z9"]]}]}"""
+        try {
+            BotParser.parse(badText)
+            fail("A bad UCI move must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("bad move"))
+        }
+
+        val illegal = """{"bots":[{"id":"x","name":"X","avatar":"X","bio":"b","style":"balanced","elo":900,"level":3,"openings":[["e2e4","e7e5","e2e4"]]}]}"""
+        try {
+            BotParser.parse(illegal)
+            fail("An illegal opening move must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("bad move"))
+            assertTrue("The error should show the FEN of the position", expected.message!!.contains("in rnbqkbnr"))
+        }
+
+        val emptyLine = """{"bots":[{"id":"x","name":"X","avatar":"X","bio":"b","style":"balanced","elo":900,"level":3,"openings":[[]]}]}"""
+        try {
+            BotParser.parse(emptyLine)
+            fail("An empty opening line must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("empty"))
+        }
     }
 
     @Test
