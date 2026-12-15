@@ -207,6 +207,38 @@ class PlayViewModelTest {
     }
 
     @Test
+    fun aFullGameCanBeFinishedAtSeveralLevels() {
+        // Fool's mate: the human is Black, and the engine is White.
+        for (level in listOf(1, 10, 20)) {
+            val harness = Harness()
+            harness.startEngine()
+            harness.replyWith("f2f3")
+            harness.play(level = level, color = ColorChoice.BLACK)
+            harness.await("the engine opened at level $level") {
+                harness.viewModel.uiState.value.moveHistory.size == 1
+            }
+
+            harness.replyWith("g2g4")
+            harness.viewModel.onSquareTap(square("e7"))
+            harness.viewModel.onSquareTap(square("e5"))
+            harness.await("the engine answered at level $level") {
+                harness.viewModel.uiState.value.moveHistory.size == 3
+            }
+
+            harness.viewModel.onSquareTap(square("d8"))
+            harness.viewModel.onSquareTap(square("h4"))
+
+            val state = harness.viewModel.uiState.value
+            assertEquals("f3 e5 g4 Qh4#", state.moveHistory.joinToString(" "))
+            assertEquals(GameResult.BlackWins, state.result)
+            assertTrue(state.status is PlayStatus.Finished)
+            assertFalse((state.status as PlayStatus.Finished).resigned)
+            assertFalse(state.canResign)
+            harness.viewModel.close()
+        }
+    }
+
+    @Test
     fun newGameAsksForTheColorAndTheLevelAgain() {
         val harness = Harness()
         harness.startEngine()

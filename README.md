@@ -12,9 +12,15 @@ Working name: **ChessTeacher**. The final name is chosen before the release.
 
 ## Status
 
-Milestone M1 (engine) is in progress. The app opens a temporary debug screen
-with a "Run test" button. The button starts Stockfish, asks for depth 10, and
-shows the raw UCI replies. There is no board yet.
+Milestone M1 (board and play vs Stockfish) is done in code. The app has an
+interactive chessboard. You can play a game against Stockfish at Level 1 to 20,
+choose your color, undo a move, start a new game or resign. The app saves the
+game and resumes it when you open it again. It has hints, game sounds, Kids
+mode and Adult mode, and a Settings screen. The temporary engine test screen
+is still there.
+
+The app was not yet tested on a phone. A full game on a device, and the app
+closing the engine when it exits, must be checked on a phone.
 
 The engine binaries are built from source. To rebuild them, run
 `tools/build-stockfish.sh` with `ANDROID_NDK_HOME` set.
