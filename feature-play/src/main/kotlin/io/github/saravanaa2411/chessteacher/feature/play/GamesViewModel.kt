@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.chessteacher.feature.play
 
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,6 +25,8 @@ import kotlinx.coroutines.launch
 class GamesViewModel(
     private val repository: GameRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** The bots, so the screens can show the name and avatar of a game's bot. */
+    private val bots: List<Bot> = emptyList(),
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -150,5 +153,6 @@ class GamesViewModel(
         error = error,
         review = review,
         deleteTarget = deleteTarget,
+        bots = bots,
     )
 }

@@ -221,6 +221,11 @@ class PlayViewModel(
     private fun defaultBot(): Bot? =
         bots.firstOrNull { it.level == LevelMapping.DEFAULT_LEVEL } ?: bots.firstOrNull()
 
+    /** The bot of [game]: by its id first, then by its level for old games without an id. */
+    private fun botFor(game: SavedGame?): Bot? = game?.let { saved ->
+        bots.firstOrNull { it.id == saved.botId } ?: bots.firstOrNull { it.level == saved.level }
+    }
+
     /** Starts the game with the color and level of the dialog. The engine moves first when needed. */
     fun startGame() {
         // A search of the old game must never land in the new one.
@@ -298,11 +303,12 @@ class PlayViewModel(
         controller.restore(game)
         controller.setOrientation(saved.humanColor)
         humanColor = saved.humanColor
-        level = saved.level
+        val bot = botFor(saved)
+        level = bot?.level ?: saved.level
         setup = GameSetup(
             colorChoice = if (saved.humanColor == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
-            level = saved.level,
-            bot = bots.firstOrNull { it.level == saved.level },
+            level = level,
+            bot = bot,
         )
         savedGameId = saved.id
         startedAt = saved.startedAt
@@ -332,6 +338,7 @@ class PlayViewModel(
                 level = saved.level,
                 outcome = GameOutcome.ABANDONED,
                 title = saved.title,
+                botId = saved.botId,
             ),
             saved.id,
         )
@@ -913,6 +920,7 @@ class PlayViewModel(
         humanColor = humanColor,
         level = level,
         outcome = outcome,
+        botId = setup.bot?.id,
     )
 
     /** The result of the game now: a finish, or "abandoned" for a game that is left. */
@@ -988,6 +996,7 @@ class PlayViewModel(
         bots = bots,
         gameStarted = gameStarted,
         resumeGame = resumeGame,
+        resumeBot = botFor(resumeGame),
         humanColor = humanColor,
         level = level,
         thinking = thinking,

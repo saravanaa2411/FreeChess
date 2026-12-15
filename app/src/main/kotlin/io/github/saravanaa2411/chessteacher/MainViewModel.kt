@@ -62,7 +62,7 @@ class MainViewModel(
     )
 
     /** The list of saved games and the review of one game. */
-    val games: GamesViewModel = GamesViewModel(repository = repository)
+    val games: GamesViewModel = GamesViewModel(repository = repository, bots = bots)
 
     /** The Settings screen. */
     val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)

@@ -27,4 +27,6 @@ data class SavedGameEntity(
     val result: String,
     /** The opening or another title for the game list. Null while there is no text. */
     val title: String?,
+    /** The id of the bot the human played, or null for an old game without one. */
+    @ColumnInfo(name = "bot_id") val botId: String? = null,
 )

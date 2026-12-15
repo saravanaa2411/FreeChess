@@ -17,20 +17,24 @@ avatar, bio, style and level, and add unit tests that load and check the file.
 Done: `core-data/src/main/assets/bots.json`, `Bot.kt`, `BotParser.kt`,
 `BotCatalogTest.kt`.
 
-### P2.2 Bot picker
+### P2.2 Bot picker (done)
 ```
 Show the bots from bots.json with avatar, name, bio, style and Elo in the
 start dialog, hide Level, store picker state in the ViewModel, add tests, and
 change nothing else.
 ```
 
-### P2.3 Save the bot with the game
+### P2.3 Save the bot with the game (done)
 ```
 Store the bot id with each saved game, so resume and the "My games" list show
 the bot's name and avatar, not only a level. Keep old saved games that have no
 bot id working. Add a Room migration if the schema changes, and tests for the
 new field and the old rows. Change nothing else.
 ```
+
+Done: `bot_id` column, `ChessDatabase.VERSION = 2`, `ChessMigrations.MIGRATION_1_2`,
+`saved_games` bot id, bot name and avatar in resume and "My games", bot picker and
+Random color label fixes.
 
 ### P2.4 Opening preferences
 ```

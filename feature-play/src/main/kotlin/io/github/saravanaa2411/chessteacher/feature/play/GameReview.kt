@@ -17,6 +17,8 @@ data class GameReview(
     val index: Int,
     val startedAt: Long,
     val level: Int,
+    /** The id of the bot the human played, or null for an old game without one. */
+    val botId: String? = null,
 ) {
 
     val moveCount: Int get() = moves.size
@@ -49,6 +51,7 @@ internal class GameReviewSource private constructor(
             index = index,
             startedAt = game.startedAt,
             level = game.level,
+            botId = game.botId,
         )
     }
 

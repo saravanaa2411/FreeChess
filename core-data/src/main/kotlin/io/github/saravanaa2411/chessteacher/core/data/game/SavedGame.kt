@@ -47,6 +47,8 @@ data class SavedGame(
     val title: String?,
     /** The number of moves in the game, both players together. */
     val moveCount: Int,
+    /** The id of the bot the human played, or null for an old game without one. */
+    val botId: String? = null,
 ) {
 
     /** True when the game is over, by a result or as abandoned. */
@@ -65,4 +67,6 @@ data class GameRecord(
     val level: Int,
     val outcome: GameOutcome,
     val title: String? = null,
+    /** The id of the bot the human played, or null when there is no bot. */
+    val botId: String? = null,
 )

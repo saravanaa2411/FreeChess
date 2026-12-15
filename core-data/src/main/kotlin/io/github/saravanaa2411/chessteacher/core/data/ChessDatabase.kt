@@ -20,13 +20,14 @@ abstract class ChessDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version. Raise it together with a migration. */
-        const val VERSION: Int = 1
+        const val VERSION: Int = 2
 
         private const val NAME = "chessteacher.db"
 
         /** Opens the database of this app. */
         fun create(context: Context): ChessDatabase =
             Room.databaseBuilder(context.applicationContext, ChessDatabase::class.java, NAME)
+                .addMigrations(*ChessMigrations.ALL)
                 .build()
     }
 }

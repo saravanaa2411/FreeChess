@@ -400,6 +400,12 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val saved = state.resumeGame
+                state.resumeBot?.let { bot ->
+                    Text(
+                        text = stringResource(R.string.bot_label, bot.avatar, bot.name),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
                 Text(
                     text = when {
                         saved == null -> stringResource(R.string.resume_unfinished)
@@ -449,7 +455,11 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in ColorChoice.entries) {
                         val label = stringResource(
-                            if (choice == ColorChoice.WHITE) R.string.color_white else R.string.color_black,
+                            when (choice) {
+                                ColorChoice.WHITE -> R.string.color_white
+                                ColorChoice.BLACK -> R.string.color_black
+                                ColorChoice.RANDOM -> R.string.color_random
+                            },
                         )
                         if (choice == state.setup.colorChoice) {
                             Button(onClick = { viewModel.onColorChoice(choice) }) {

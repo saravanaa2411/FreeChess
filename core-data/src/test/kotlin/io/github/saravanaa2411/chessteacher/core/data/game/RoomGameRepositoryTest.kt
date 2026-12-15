@@ -180,6 +180,27 @@ class RoomGameRepositoryTest {
     }
 
     @Test
+    fun aSavedGameKeepsItsBotId() = runBlocking {
+        val id = repository.save(null, record().copy(botId = "toby"))
+
+        assertEquals("toby", repository.game(id)!!.botId)
+        assertEquals("toby", games().single().botId)
+    }
+
+    @Test
+    fun aGameWithoutABotIdHasNoBot() = runBlocking {
+        val id = repository.save(null, record())
+        assertNull(repository.game(id)!!.botId)
+
+        // A blank id counts as no bot.
+        val blank = dao.byId(id)!!.copy(id = 0, botId = "  ", startedAt = 200L)
+        dao.insert(blank)
+
+        assertEquals(2, games().size)
+        assertTrue(games().all { it.botId == null })
+    }
+
+    @Test
     fun aResignedGameIsStoredAsAWinForTheOtherSide() = runBlocking {
         val id = repository.save(null, record())
         val record = record(outcome = GameOutcome.ONGOING.afterResign(Color.WHITE))

@@ -38,6 +38,8 @@ data class PlayUiState(
     val gameStarted: Boolean = false,
     /** The unfinished game from an earlier session, while the screen waits for an answer. */
     val resumeGame: SavedGame? = null,
+    /** The bot of the unfinished game, or null when no bot matches it. */
+    val resumeBot: Bot? = null,
     /** The color the human plays in this game. */
     val humanColor: Color = Color.WHITE,
     /** The level of this game, 1 to 20. */

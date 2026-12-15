@@ -32,6 +32,7 @@ internal object SavedGameMapper {
             outcome = outcome,
             title = entity.title?.takeIf { it.isNotBlank() },
             moveCount = game.uciHistory.size,
+            botId = entity.botId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

@@ -103,6 +103,7 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
             outcome = row.record.outcome,
             title = row.record.title,
             moveCount = moves.uciHistory.size,
+            botId = row.record.botId,
         )
     }
 

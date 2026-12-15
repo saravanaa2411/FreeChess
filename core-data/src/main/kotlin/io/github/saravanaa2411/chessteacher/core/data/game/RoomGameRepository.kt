@@ -25,6 +25,7 @@ class RoomGameRepository(
             level = record.level,
             result = record.outcome.stored,
             title = record.title,
+            botId = record.botId,
         )
         if (id == null) return dao.startNew(entity)
         dao.update(entity)

@@ -70,6 +70,7 @@
     <string name="your_color">Your color</string>
     <string name="color_white">White</string>
     <string name="color_black">Black</string>
+    <string name="color_random">Random</string>
     <string name="level_note">The Elo is about right, not exact.</string>
     <string name="choose_bot">Choose a bot</string>
     <string name="bot_about_elo">about %1$d Elo</string>
@@ -109,6 +110,8 @@
     <string name="back_to_list">Back to list</string>
     <string name="no_saved_games">No saved games yet.</string>
     <string name="game_level_and_moves">Level %1$d · %2$s</string>
+    <string name="bot_label">%1$s %2$s</string>
+    <string name="bot_detail">%1$s · %2$s</string>
     <string name="moves_one">%1$d move</string>
     <string name="moves_many">%1$d moves</string>
     <string name="in_progress">In progress</string>

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 
@@ -58,7 +59,8 @@ fun GamesScreen(
     Box(modifier.fillMaxSize().padding(8.dp)) {
         val review = state.review
         if (review != null) {
-            ReviewArea(review, viewModel, onBack = viewModel::closeReview)
+            val bot = state.bots.firstOrNull { it.id == review.botId }
+            ReviewArea(review, bot, viewModel, onBack = viewModel::closeReview)
         } else {
             GamesList(state, viewModel, onBack, onSettings)
         }
@@ -114,7 +116,12 @@ private fun GamesList(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.games, key = { it.id }) { game ->
-                    GameRow(game, onOpen = { viewModel.open(game.id) }, onDelete = { viewModel.askDelete(game) })
+                    GameRow(
+                        game = game,
+                        bot = state.bots.firstOrNull { it.id == game.botId },
+                        onOpen = { viewModel.open(game.id) },
+                        onDelete = { viewModel.askDelete(game) },
+                    )
                 }
             }
         }
@@ -128,7 +135,7 @@ private fun GamesError.messageRes(): Int = when (this) {
 }
 
 @Composable
-private fun GameRow(game: SavedGame, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun GameRow(game: SavedGame, bot: Bot?, onOpen: () -> Unit, onDelete: () -> Unit) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -143,7 +150,11 @@ private fun GameRow(game: SavedGame, onOpen: () -> Unit, onDelete: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = stringResource(R.string.game_level_and_moves, game.level, moveCount(game.moveCount)),
+                    text = if (bot != null) {
+                        stringResource(R.string.bot_detail, botLabel(bot), moveCount(game.moveCount))
+                    } else {
+                        stringResource(R.string.game_level_and_moves, game.level, moveCount(game.moveCount))
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -158,6 +169,10 @@ private fun GameRow(game: SavedGame, onOpen: () -> Unit, onDelete: () -> Unit) {
     }
 }
 
+/** The avatar and name of one bot, for example "🐢 Toby". */
+@Composable
+private fun botLabel(bot: Bot): String = stringResource(R.string.bot_label, bot.avatar, bot.name)
+
 /** "1 move" or "40 moves". */
 @Composable
 private fun moveCount(count: Int): String =
@@ -168,7 +183,7 @@ private fun moveCount(count: Int): String =
     }
 
 @Composable
-private fun ReviewArea(review: GameReview, viewModel: GamesViewModel, onBack: () -> Unit) {
+private fun ReviewArea(review: GameReview, bot: Bot?, viewModel: GamesViewModel, onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,11 +199,15 @@ private fun ReviewArea(review: GameReview, viewModel: GamesViewModel, onBack: ()
             }
         }
         Text(
-            text = stringResource(
-                R.string.game_level_and_moves,
-                review.level,
-                formatGameDate(review.startedAt),
-            ),
+            text = if (bot != null) {
+                stringResource(R.string.bot_detail, botLabel(bot), formatGameDate(review.startedAt))
+            } else {
+                stringResource(
+                    R.string.game_level_and_moves,
+                    review.level,
+                    formatGameDate(review.startedAt),
+                )
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(

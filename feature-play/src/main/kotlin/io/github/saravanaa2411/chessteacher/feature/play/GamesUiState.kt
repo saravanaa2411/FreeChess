@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.chessteacher.feature.play
 
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,6 +23,8 @@ data class GamesUiState(
     val review: GameReview? = null,
     /** The game the user asked to delete, while the confirmation is open. */
     val deleteTarget: SavedGame? = null,
+    /** The bots, so a game can show the name and avatar of its bot. */
+    val bots: List<Bot> = emptyList(),
 ) {
 
     val isEmpty: Boolean get() = !loading && games.isEmpty() && error == null && review == null
