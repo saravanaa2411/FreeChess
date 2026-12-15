@@ -35,6 +35,7 @@ import io.github.saravanaa2411.chessteacher.core.chess.GameResult
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
+import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
 import kotlin.math.roundToInt
 
 /**
@@ -130,13 +131,14 @@ private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Mo
         onPromotionCancel = viewModel::onPromotionCancel,
         modifier = modifier,
         arrows = state.arrows,
-        pieceScale = pieceScaleOf(state.mode),
+        mode = pieceModeOf(state.mode),
         showCoordinates = state.showCoordinates,
     )
 }
 
 /** Bigger pieces in Kids mode. The full look of each mode comes in M6. */
-internal fun pieceScaleOf(mode: AppMode): Float = if (mode == AppMode.KIDS) 1.15f else 1f
+internal fun pieceModeOf(mode: AppMode): PieceMode =
+    if (mode == AppMode.KIDS) PieceMode.KIDS else PieceMode.ADULT
 
 @Composable
 private fun PlayHeader(

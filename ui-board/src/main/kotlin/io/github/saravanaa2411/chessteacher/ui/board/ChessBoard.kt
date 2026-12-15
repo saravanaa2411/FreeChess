@@ -61,7 +61,7 @@ private data class DragState(val from: Square, val position: Offset)
  *
  * The board only draws and reports input. [BoardController] or a view model holds the game.
  * [arrows] are drawn over the board and also read out by the screen reader.
- * [pieceScale] makes the pieces bigger, for Kids mode. [showCoordinates] prints the file and
+ * [mode] sets the piece size, Adult or Kids. [showCoordinates] prints the file and
  * rank letters in the corners.
  */
 @Composable
@@ -73,7 +73,7 @@ fun ChessBoard(
     onPromotionCancel: () -> Unit,
     modifier: Modifier = Modifier,
     arrows: List<BoardArrow> = emptyList(),
-    pieceScale: Float = 1f,
+    mode: PieceMode = PieceMode.ADULT,
     showCoordinates: Boolean = true,
 ) {
     var dragState by remember { mutableStateOf<DragState?>(null) }
@@ -94,7 +94,6 @@ fun ChessBoard(
 
         val side: Dp = with(density) { sidePx.toDp() }
         val cell: Dp = side / 8
-        val pieceSize = (cell.value * 0.74f * pieceScale).sp
         val labelSize = (cell.value * 0.18f).sp
 
         Box(
@@ -200,7 +199,8 @@ fun ChessBoard(
                                 if (piece != null) {
                                     ChessPiece(
                                         piece = piece,
-                                        fontSize = pieceSize,
+                                        squareSize = cell,
+                                        mode = mode,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -261,7 +261,8 @@ fun ChessBoard(
                 if (piece != null) {
                     ChessPiece(
                         piece = piece,
-                        fontSize = pieceSize,
+                        squareSize = cell,
+                        mode = mode,
                         modifier = Modifier
                             .offset {
                                 IntOffset(
@@ -279,6 +280,7 @@ fun ChessBoard(
     if (promotion != null) {
         PromotionDialog(
             color = promotion.color,
+            mode = mode,
             onChoose = onPromotionChoice,
             onCancel = onPromotionCancel,
         )
@@ -303,6 +305,7 @@ private fun squareDescription(
 @Composable
 private fun PromotionDialog(
     color: ChessColor,
+    mode: PieceMode,
     onChoose: (PieceType) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -317,12 +320,14 @@ private fun PromotionDialog(
                     PieceType.BISHOP,
                     PieceType.KNIGHT,
                 )
+                val pieceSquare = 44.dp
                 for (type in types) {
                     TextButton(onClick = { onChoose(type) }) {
                         ChessPiece(
                             piece = Piece(color, type),
-                            fontSize = 34.sp,
-                            modifier = Modifier.padding(4.dp),
+                            squareSize = pieceSquare,
+                            mode = mode,
+                            modifier = Modifier.size(pieceSquare),
                         )
                     }
                 }

@@ -4,9 +4,9 @@ import io.github.saravanaa2411.chessteacher.core.data.game.FakeGameRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
+import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -23,12 +23,9 @@ class AppModeTest {
     }
 
     @Test
-    fun theKidsBoardHasBiggerPieces() {
-        assertTrue(
-            "Kids mode needs bigger pieces",
-            pieceScaleOf(AppMode.KIDS) > pieceScaleOf(AppMode.ADULT),
-        )
-        assertEquals(1f, pieceScaleOf(AppMode.ADULT), 0.0001f)
+    fun theKidsModeUsesKidsPieces() {
+        assertEquals(PieceMode.KIDS, pieceModeOf(AppMode.KIDS))
+        assertEquals(PieceMode.ADULT, pieceModeOf(AppMode.ADULT))
     }
 
     @Test
