@@ -25,16 +25,22 @@ private val DarkColors = darkColorScheme(
  *
  * [fontScale] multiplies the font scale of the system, so it adds to the size the user
  * already chose in the phone settings. 1 means "as the system says".
+ *
+ * [pieceColors] sets the fill and outline of the pieces on the board.
  */
 @Composable
 fun ChessTeacherTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1f,
+    pieceColors: PieceColors = DefaultPieceColors,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val scaled = Density(density = density.density, fontScale = density.fontScale * fontScale)
-    CompositionLocalProvider(LocalDensity provides scaled) {
+    CompositionLocalProvider(
+        LocalDensity provides scaled,
+        LocalPieceColors provides pieceColors,
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
             content = content,

@@ -85,6 +85,15 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - Adult mode is calmer and cleaner: hints off by default, no extra messages.
 - The full visual themes stay in M6, but every screen must read the mode setting from the start, so M6 only changes how the mode looks.
 
+**P1.12 — piece contrast (outlined pieces)**
+- Every piece is drawn from the solid (filled) Unicode glyph set, for both colors, with the U+FE0E text-variation selector so Android keeps the plain text glyph and does not swap in a colored emoji.
+- White pieces: white fill with a black outline. Black pieces: near-black fill with a thin light outline, so they stand out on dark squares too.
+- The outline is a Compose text stroke pass drawn first, then the fill pass on top, with round joins.
+- Outline width is a pure function of the piece size (about 4-6 percent of the size, never below 1 dp), held in one constants table. It follows the Kids piece scale.
+- The same drawing is used everywhere a piece appears: board, dragged piece, promotion picker, and any later piece icon.
+- Piece fill and outline colors come from the theme, per color, so M6 themes and a high-contrast mode can change them.
+- Highlight colors (last move, selected, check) are checked against the outline.
+
 - **Done when:** a full game can be played and finished at several levels; engine is killed cleanly on app exit.
 
 ### M2 — Bots with personalities
@@ -130,6 +139,7 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - Kids theme (colorful pieces, animations) and Classic theme (calm, clean).
 - Piece sets and board colors selectable.
 - Adjustable text size, large-piece mode, high contrast, color-blind-safe highlights.
+- Note: P1.12 gives the pieces a theme-driven outline, but a full high-contrast piece set (with a high-contrast palette for squares and highlights) is still needed here.
 - Sound and haptics, optional.
 - Screen reader labels for the board.
 - **Done when:** app is usable by a 6-year-old and a 70-year-old without help.

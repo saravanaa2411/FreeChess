@@ -46,11 +46,11 @@ import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.chess.Color as ChessColor
 import kotlin.math.roundToInt
 
-private val LightSquare = Color(0xFFEDE0C8)
-private val DarkSquare = Color(0xFFB58863)
-private val SelectedTint = Color(0x99F5C542)
-private val LastMoveTint = Color(0x66F5C542)
-private val CheckTint = Color(0x99D64545)
+internal val LightSquare = Color(0xFFEDE0C8)
+internal val DarkSquare = Color(0xFFB58863)
+internal val SelectedTint = Color(0x99F5C542)
+internal val LastMoveTint = Color(0x66F5C542)
+internal val CheckTint = Color(0x99D64545)
 
 private data class DragState(val from: Square, val position: Offset)
 

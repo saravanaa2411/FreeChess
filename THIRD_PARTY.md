@@ -17,6 +17,7 @@ GPLv3-compatible license.
 | Jetpack Compose BOM | 2026.12.00 | Apache-2.0 | https://developer.android.com/jetpack/compose | UI toolkit (ui, foundation) |
 
 | Jetpack Compose Material 3 | 1.5.0 (from BOM) | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose-material3 | Design system |
+| Jetpack Compose UI tooling and tooling-preview | from BOM 2026.12.00 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose-ui | `@Preview` of the pieces in `ui-board` and the preview tooling in debug builds of `app`. Build and development only, not shipped in a release APK |
 
 | AndroidX Activity Compose | 1.13.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/activity | `ComponentActivity` and `setContent` |
 
