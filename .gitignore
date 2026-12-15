@@ -26,6 +26,9 @@ keystore.properties
 # Sound previews for listening on a computer, not packaged in the app
 tools/sound-previews/
 
+# Raw dataset downloads, not packaged in the app
+lichess_db_puzzle.csv/
+
 # OS files
 .DS_Store
 Thumbs.db
