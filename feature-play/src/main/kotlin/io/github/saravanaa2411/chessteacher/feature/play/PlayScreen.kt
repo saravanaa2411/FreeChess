@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -17,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,11 +34,12 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
+import io.github.saravanaa2411.chessteacher.core.data.bot.BotStyle
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
-import kotlin.math.roundToInt
 
 /**
  * The human plays against Stockfish.
@@ -429,7 +432,7 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
 }
 
 /**
- * The start dialog: pick a color and a level.
+ * The start dialog: pick a color and a bot.
  *
  * It stays open until the human presses Start, because there is no game to go back to yet.
  */
@@ -460,20 +463,29 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
                     }
                 }
 
-                Text(
-                    text = levelLabel(state.setup.level),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Slider(
-                    value = state.setup.level.toFloat(),
-                    onValueChange = { viewModel.onLevelChange(it.roundToInt()) },
-                    valueRange = 1f..LevelMapping.MAX_LEVEL.toFloat(),
-                    steps = LevelMapping.MAX_LEVEL - 2,
-                )
-                Text(
-                    text = stringResource(R.string.level_note),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(stringResource(R.string.choose_bot), style = MaterialTheme.typography.titleSmall)
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(state.bots, key = { it.id }) { bot ->
+                        if (bot == state.setup.bot) {
+                            Button(
+                                onClick = { viewModel.onBotChoice(bot) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                BotInfo(bot)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { viewModel.onBotChoice(bot) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                BotInfo(bot)
+                            }
+                        }
+                    }
+                }
                 if (!state.engineReady && state.engineError == null) {
                     Text(
                         text = stringResource(R.string.engine_starting),
@@ -489,3 +501,39 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         },
     )
 }
+
+/** The avatar, name, style, Elo and bio of one bot in the picker. */
+@Composable
+private fun BotInfo(bot: Bot) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = bot.avatar, style = MaterialTheme.typography.titleLarge)
+            Text(text = bot.name, style = MaterialTheme.typography.titleSmall)
+        }
+        Text(
+            text = "${botStyleLabel(bot.style)} · ${stringResource(R.string.bot_about_elo, bot.elo)}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text = bot.bio,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun botStyleLabel(style: BotStyle): String = stringResource(
+    when (style) {
+        BotStyle.AGGRESSIVE -> R.string.style_aggressive
+        BotStyle.DEFENSIVE -> R.string.style_defensive
+        BotStyle.BALANCED -> R.string.style_balanced
+        BotStyle.TACTICAL -> R.string.style_tactical
+        BotStyle.POSITIONAL -> R.string.style_positional
+    },
+)

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
@@ -43,6 +44,7 @@ class MainViewModel(
     debugLog: ((String) -> Unit)? = null,
     private val soundPlayer: SoundPlayer = SoundPlayer.None,
     haptics: Haptics = Haptics.None,
+    bots: List<Bot> = emptyList(),
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -56,6 +58,7 @@ class MainViewModel(
         debugLog = debugLog,
         soundPlayer = soundPlayer,
         haptics = haptics,
+        bots = bots,
     )
 
     /** The list of saved games and the review of one game. */

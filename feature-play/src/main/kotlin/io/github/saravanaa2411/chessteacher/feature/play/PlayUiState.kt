@@ -3,6 +3,7 @@ package io.github.saravanaa2411.chessteacher.feature.play
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
 import io.github.saravanaa2411.chessteacher.core.chess.GameResult
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
@@ -29,8 +30,10 @@ data class PlayUiState(
     val moveHistory: List<String>,
     val result: GameResult,
     val canUndo: Boolean,
-    /** The color and level the start dialog shows. */
+    /** The color, bot and level the start dialog shows. */
     val setup: GameSetup = GameSetup(),
+    /** The bots the start dialog lists. */
+    val bots: List<Bot> = emptyList(),
     /** True after the human started or resumed a game. */
     val gameStarted: Boolean = false,
     /** The unfinished game from an earlier session, while the screen waits for an answer. */

@@ -19,6 +19,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.saravanaa2411.chessteacher.core.data.ChessDatabase
+import io.github.saravanaa2411.chessteacher.core.data.bot.BotCatalog
 import io.github.saravanaa2411.chessteacher.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
         // The sounds load once and stay until the view model goes away.
         val soundPlayer = SoundPoolPlayer(applicationContext)
         val haptics = VibratorHaptics(applicationContext)
+        val bots = BotCatalog.load(applicationContext)
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
                     debugLog = debugLog,
                     soundPlayer = soundPlayer,
                     haptics = haptics,
+                    bots = bots,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]

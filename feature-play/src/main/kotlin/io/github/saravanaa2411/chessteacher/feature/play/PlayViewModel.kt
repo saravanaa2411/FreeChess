@@ -7,6 +7,7 @@ import io.github.saravanaa2411.chessteacher.core.chess.Move
 import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
 import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
+import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
@@ -81,6 +82,8 @@ class PlayViewModel(
     private val soundPlayer: SoundPlayer = SoundPlayer.None,
     /** The short vibration on a move. */
     private val haptics: Haptics = Haptics.None,
+    /** The bots the start dialog lists. Empty when no bot list is loaded. */
+    private val bots: List<Bot> = emptyList(),
 ) {
 
     private val controller = BoardController()
@@ -100,7 +103,7 @@ class PlayViewModel(
     private var resigned = false
     private var humanColor = Color.WHITE
     private var level = LevelMapping.DEFAULT_LEVEL
-    private var setup = GameSetup()
+    private var setup = GameSetup(bot = defaultBot())
 
     /** The saved game: its row, when it started, and a token that drops late saves. */
     private var savedGameId: Long? = null
@@ -195,11 +198,28 @@ class PlayViewModel(
         refresh()
     }
 
+    /** Kept for a level caller: picks the bot with that level when there is one. */
     fun onLevelChange(newLevel: Int) {
         if (gameStarted) return
-        setup = setup.withLevel(newLevel)
+        val clamped = newLevel.coerceIn(LevelMapping.MIN_LEVEL, LevelMapping.MAX_LEVEL)
+        setup = setup.withLevel(clamped).let { old ->
+            val bot = bots.firstOrNull { it.level == clamped } ?: old.bot
+            if (bot != null) old.withBot(bot) else old
+        }
         refresh()
     }
+
+    /** Picks [bot] in the start dialog. Its level gives the strength of the game. */
+    fun onBotChoice(bot: Bot) {
+        if (gameStarted) return
+        if (bot !in bots) return
+        setup = setup.withBot(bot)
+        refresh()
+    }
+
+    /** The bot that matches the default level, or the first bot when there is none. */
+    private fun defaultBot(): Bot? =
+        bots.firstOrNull { it.level == LevelMapping.DEFAULT_LEVEL } ?: bots.firstOrNull()
 
     /** Starts the game with the color and level of the dialog. The engine moves first when needed. */
     fun startGame() {
@@ -208,7 +228,7 @@ class PlayViewModel(
         hintJob?.cancel()
         hintJob = null
         humanColor = setup.colorChoice.resolve(random)
-        level = setup.level
+        level = setup.bot?.level ?: setup.level
         gameStarted = true
         resigned = false
         engineError = null
@@ -282,6 +302,7 @@ class PlayViewModel(
         setup = GameSetup(
             colorChoice = if (saved.humanColor == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
             level = saved.level,
+            bot = bots.firstOrNull { it.level == saved.level },
         )
         savedGameId = saved.id
         startedAt = saved.startedAt
@@ -964,6 +985,7 @@ class PlayViewModel(
         result = gameResult(),
         canUndo = gameStarted && !resigned && humanHasMoved(),
         setup = setup,
+        bots = bots,
         gameStarted = gameStarted,
         resumeGame = resumeGame,
         humanColor = humanColor,

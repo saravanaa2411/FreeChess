@@ -71,6 +71,13 @@
     <string name="color_white">White</string>
     <string name="color_black">Black</string>
     <string name="level_note">The Elo is about right, not exact.</string>
+    <string name="choose_bot">Choose a bot</string>
+    <string name="bot_about_elo">about %1$d Elo</string>
+    <string name="style_aggressive">Aggressive</string>
+    <string name="style_defensive">Defensive</string>
+    <string name="style_balanced">Balanced</string>
+    <string name="style_tactical">Tactical</string>
+    <string name="style_positional">Positional</string>
     <string name="start">Start</string>
 
     <!-- Settings -->

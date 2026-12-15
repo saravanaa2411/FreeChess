@@ -1,0 +1,184 @@
+{
+  "bots": [
+    {
+      "id": "pip",
+      "name": "Pip",
+      "avatar": "🐣",
+      "bio": "Just learned the rules. Still mixes up left and right.",
+      "style": "aggressive",
+      "elo": 400,
+      "level": 1
+    },
+    {
+      "id": "nora",
+      "name": "Nora",
+      "avatar": "🐰",
+      "bio": "Quiet and careful. She likes to keep her pieces close to home.",
+      "style": "defensive",
+      "elo": 700,
+      "level": 2
+    },
+    {
+      "id": "milo",
+      "name": "Milo",
+      "avatar": "🐶",
+      "bio": "Plays every game with a smile and takes each move as it comes.",
+      "style": "balanced",
+      "elo": 900,
+      "level": 3
+    },
+    {
+      "id": "zara",
+      "name": "Zara",
+      "avatar": "🦊",
+      "bio": "Sharp eyes for small traps. She loves a quick fork.",
+      "style": "tactical",
+      "elo": 1000,
+      "level": 4
+    },
+    {
+      "id": "toby",
+      "name": "Toby",
+      "avatar": "🐢",
+      "bio": "Slow and steady. He waits for you to make the first slip.",
+      "style": "defensive",
+      "elo": 1100,
+      "level": 5
+    },
+    {
+      "id": "luna",
+      "name": "Luna",
+      "avatar": "🦉",
+      "bio": "Builds a plan from move one and sticks to it.",
+      "style": "positional",
+      "elo": 1200,
+      "level": 6
+    },
+    {
+      "id": "bruno",
+      "name": "Bruno",
+      "avatar": "🐻",
+      "bio": "Charges at your king and never looks back.",
+      "style": "aggressive",
+      "elo": 1260,
+      "level": 7
+    },
+    {
+      "id": "ivy",
+      "name": "Ivy",
+      "avatar": "🐸",
+      "bio": "Jumps from plan to plan and finds odd moves that work.",
+      "style": "tactical",
+      "elo": 1350,
+      "level": 8
+    },
+    {
+      "id": "oscar",
+      "name": "Oscar",
+      "avatar": "🐼",
+      "bio": "Happy to trade pieces and hold a solid position.",
+      "style": "defensive",
+      "elo": 1450,
+      "level": 9
+    },
+    {
+      "id": "hana",
+      "name": "Hana",
+      "avatar": "🐝",
+      "bio": "Attacks in swarms. Her pieces always find the open file.",
+      "style": "aggressive",
+      "elo": 1550,
+      "level": 10
+    },
+    {
+      "id": "ravi",
+      "name": "Ravi",
+      "avatar": "🐯",
+      "bio": "Looks for the sharpest line in every position.",
+      "style": "tactical",
+      "elo": 1650,
+      "level": 11
+    },
+    {
+      "id": "maya",
+      "name": "Maya",
+      "avatar": "🦋",
+      "bio": "Patient and calm. She improves her pieces before she strikes.",
+      "style": "positional",
+      "elo": 1750,
+      "level": 12
+    },
+    {
+      "id": "felix",
+      "name": "Felix",
+      "avatar": "🐺",
+      "bio": "Hunts your king from the first move.",
+      "style": "aggressive",
+      "elo": 1850,
+      "level": 13
+    },
+    {
+      "id": "sofia",
+      "name": "Sofia",
+      "avatar": "🦢",
+      "bio": "Steady play with no weak spots. She makes you earn every point.",
+      "style": "balanced",
+      "elo": 1950,
+      "level": 14
+    },
+    {
+      "id": "kai",
+      "name": "Kai",
+      "avatar": "🐬",
+      "bio": "Fast and clever. He sees combinations three moves early.",
+      "style": "tactical",
+      "elo": 2050,
+      "level": 15
+    },
+    {
+      "id": "amina",
+      "name": "Amina",
+      "avatar": "🦅",
+      "bio": "Controls the board from above and takes her time.",
+      "style": "positional",
+      "elo": 2200,
+      "level": 16
+    },
+    {
+      "id": "dante",
+      "name": "Dante",
+      "avatar": "🐉",
+      "bio": "Bold and fierce. He gives no rest to a weak king.",
+      "style": "aggressive",
+      "elo": 2350,
+      "level": 17
+    },
+    {
+      "id": "celeste",
+      "name": "Celeste",
+      "avatar": "🦄",
+      "bio": "A rare talent. She turns small edges into wins.",
+      "style": "positional",
+      "elo": 2550,
+      "level": 18
+    },
+    {
+      "id": "viktor",
+      "name": "Viktor",
+      "avatar": "🦁",
+      "bio": "Strong and sharp. Every mistake you make is caught.",
+      "style": "tactical",
+      "elo": 2800,
+      "level": 19
+    },
+    {
+      "id": "titan",
+      "name": "Titan",
+      "avatar": "🤖",
+      "bio": "The final boss. Full engine strength, no mercy.",
+      "style": "balanced",
+      "elo": 3000,
+      "level": 20
+    }
+  ]
+}
