@@ -242,4 +242,89 @@ class EngineManagerTest {
         assertIs<IllegalArgumentException>(error)
         assertTrue(error.message!!.contains("at least one"))
     }
+
+    @Test
+    fun candidateMovesReturnsSortedTopLinesAndRestoresMultiPv() = runBlocking {
+        val harness = Harness()
+        harness.fake.infoLines = listOf(
+            "info depth 5 seldepth 5 multipv 1 score cp 20 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv d2d4 d7d5",
+            "info depth 5 seldepth 5 multipv 2 score cp 10 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv g1f3 g8f6",
+            "info depth 5 seldepth 5 multipv 3 score mate 2 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv h5f7 e8f7",
+            "info depth 6 seldepth 6 multipv 1 score cp 25 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4 e7e5",
+            "info depth 6 seldepth 6 multipv 2 score cp 20 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv d2d4 d7d5",
+        )
+        harness.fake.bestMoveLine = "bestmove e2e4"
+        harness.manager.start()
+
+        val moves = withTimeout(2_000) {
+            harness.manager.candidateMoves(startFen, SearchLimits(depth = 6), multiPv = 3)
+        }
+
+        assertEquals(listOf("h5f7", "e2e4", "d2d4"), moves.map { it.uci })
+        val best = moves[0]
+        assertEquals(2, best.mateIn)
+        assertEquals(null, best.scoreCp)
+        assertEquals(5, best.depth)
+        assertEquals(listOf("h5f7", "e8f7"), best.pv)
+        assertEquals(25, moves[1].scoreCp)
+        assertEquals(6, moves[1].depth)
+        assertEquals(20, moves[2].scoreCp)
+        assertEquals(
+            listOf("d2d4", "d7d5"),
+            moves[2].pv,
+        )
+
+        val multiLines = harness.fake.written.filter { it.startsWith("setoption name MultiPV") }
+        assertEquals(
+            listOf(
+                "setoption name MultiPV value 3",
+                "setoption name MultiPV value 1",
+            ),
+            multiLines,
+        )
+        val goIndex = harness.fake.written.indexOf("go depth 6")
+        val restoreIndex = harness.fake.written.indexOfLast { it == "setoption name MultiPV value 1" }
+        assertTrue(goIndex in 0 until restoreIndex)
+        harness.manager.stop()
+    }
+
+    @Test
+    fun cancelCandidateMovesRestoresMultiPv() = runBlocking {
+        val harness = Harness()
+        harness.fake.waitForStop = true
+        harness.manager.start()
+
+        val job = launch(Dispatchers.Default) {
+            runCatching { harness.manager.candidateMoves(startFen, SearchLimits(depth = 20), multiPv = 4) }
+        }
+        withTimeout(2_000) {
+            while (harness.fake.commands("go").isEmpty()) delay(10)
+        }
+        job.cancelAndJoin()
+
+        assertTrue(harness.fake.written.contains("setoption name MultiPV value 4"))
+        assertEquals(
+            "setoption name MultiPV value 1",
+            harness.fake.written.last { it.startsWith("setoption name MultiPV") },
+        )
+        harness.manager.stop()
+    }
+
+    @Test
+    fun failedCandidateMovesRestoresMultiPv() = runBlocking {
+        val harness = Harness(searchTimeoutMillis = 200)
+        harness.fake.waitForStop = true
+        harness.manager.start()
+
+        val error = runCatching {
+            harness.manager.candidateMoves(startFen, SearchLimits(depth = 20), multiPv = 3)
+        }.exceptionOrNull()
+        assertIs<EngineException>(error)
+        assertTrue(harness.fake.written.contains("setoption name MultiPV value 3"))
+        assertEquals(
+            "setoption name MultiPV value 1",
+            harness.fake.written.last { it.startsWith("setoption name MultiPV") },
+        )
+        harness.manager.stop()
+    }
 }

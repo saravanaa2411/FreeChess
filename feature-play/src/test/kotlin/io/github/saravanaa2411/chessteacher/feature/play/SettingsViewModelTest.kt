@@ -4,6 +4,8 @@ import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,37 +62,41 @@ class SettingsViewModelTest {
         viewModel.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aNewSoundVolumeIsStoredAndPlaysOneSampleMove() {
+        val dispatcher = UnconfinedTestDispatcher()
         val settings = FakeSettings()
         val sounds = FakeSoundPlayer()
-        val viewModel = SettingsViewModel(settings, sounds, Dispatchers.Default)
+        val viewModel = SettingsViewModel(settings, sounds, dispatcher)
 
         viewModel.onSoundVolumeChange(SoundVolume.HIGH)
+        dispatcher.scheduler.advanceUntilIdle()
 
-        await("the volume is stored") { settings.storedVolume == SoundVolume.HIGH }
+        assertEquals(SoundVolume.HIGH, settings.storedVolume)
         assertEquals(SoundVolume.HIGH, viewModel.uiState.value.soundVolume)
         assertEquals(listOf(SoundEvent.MOVE), sounds.events)
         assertEquals(listOf(SoundVolumeLevel.HIGH), sounds.volumes)
         viewModel.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theModeAndTheTextSizeAreStored() {
+        val dispatcher = UnconfinedTestDispatcher()
         val settings = FakeSettings()
-        val viewModel = SettingsViewModel(settings, dispatcher = Dispatchers.Default)
+        val viewModel = SettingsViewModel(settings, dispatcher = dispatcher)
 
         viewModel.onModeChange(AppMode.KIDS)
         viewModel.onTextSizeChange(AppTextSize.EXTRA_LARGE)
         viewModel.onSoundEnabledChange(false)
         viewModel.onShowCoordinatesChange(false)
+        dispatcher.scheduler.advanceUntilIdle()
 
-        await("all values are stored") {
-            settings.storedMode == AppMode.KIDS &&
-                settings.storedTextSize == AppTextSize.EXTRA_LARGE &&
-                settings.storedSound == false &&
-                settings.storedCoordinates == false
-        }
+        assertEquals(AppMode.KIDS, settings.storedMode)
+        assertEquals(AppTextSize.EXTRA_LARGE, settings.storedTextSize)
+        assertEquals(false, settings.storedSound)
+        assertEquals(false, settings.storedCoordinates)
         assertEquals(AppMode.KIDS, viewModel.uiState.value.mode)
         viewModel.close()
     }

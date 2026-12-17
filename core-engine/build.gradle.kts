@@ -6,6 +6,8 @@ plugins {
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
+    // api: public move features of a candidate come from core-chess.
+    api(project(":core-chess"))
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit4)

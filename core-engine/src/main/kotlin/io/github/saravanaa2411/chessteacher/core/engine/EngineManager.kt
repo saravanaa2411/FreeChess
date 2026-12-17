@@ -3,6 +3,7 @@ package io.github.saravanaa2411.chessteacher.core.engine
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciInfo
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciMessage
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciParser
+import io.github.saravanaa2411.chessteacher.core.engine.uci.UciScore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +138,76 @@ class EngineManager(
                 searching = false
             }
         }
+    }
+
+    /**
+     * Searches [fen] with [multiPv] top lines and returns them, best first.
+     *
+     * MultiPV goes back to 1 afterwards, also after a cancel or a failure, so the next
+     * search sees the engine as usual. Throws [EngineException] when the search fails.
+     */
+    suspend fun candidateMoves(fen: String, limits: SearchLimits, multiPv: Int): List<CandidateMove> {
+        val running = process ?: throw EngineException(NOT_STARTED)
+        requestStop(running)
+        val lines = sortedMapOf<Int, UciInfo>()
+        try {
+            searchLock.withLock {
+                val engine = process ?: throw EngineException(NOT_STARTED)
+                try {
+                    send(engine, "setoption name $OPTION_MULTI_PV value ${multiPv.coerceAtLeast(1)}")
+                    send(engine, "isready")
+                    awaitMessage(engine, now() + handshakeTimeoutMillis) { it is UciMessage.ReadyOk }
+                        ?: throw EngineException("No \"readyok\" from the engine within $handshakeTimeoutMillis ms")
+                    send(engine, positionCommand(fen))
+                    send(engine, limits.toGoCommand())
+                    searching = true
+
+                    val deadline = now() + searchTimeoutMillis
+                    while (true) {
+                        val line = nextLine(engine, deadline) ?: run {
+                            markDeadIfNeeded(engine)
+                            throw EngineException(failureText(engine, "bestmove", searchTimeoutMillis))
+                        }
+                        when (val message = UciParser.parse(line)) {
+                            is UciMessage.Info -> {
+                                val info = message.info
+                                // The last line for a MultiPV index is the deepest one.
+                                if (info.pv.isNotEmpty()) {
+                                    lines[(info.multipv ?: 1).coerceAtLeast(1)] = info
+                                }
+                            }
+
+                            is UciMessage.BestMove -> break
+                            else -> Unit
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    if (searching) withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
+                    throw e
+                } catch (e: EngineException) {
+                    markDeadIfNeeded(engine)
+                    throw e
+                } finally {
+                    searching = false
+                }
+            }
+        } finally {
+            // The next search must not keep MultiPV, also after a cancel or a failure.
+            withContext(NonCancellable) {
+                runCatching { setOption(OPTION_MULTI_PV, "1") }
+            }
+        }
+        return lines.values.mapNotNull { info ->
+            val uci = info.pv.firstOrNull() ?: return@mapNotNull null
+            val score = info.score
+            CandidateMove(
+                uci = uci,
+                scoreCp = (score as? UciScore.Centipawns)?.value,
+                mateIn = (score as? UciScore.Mate)?.moves,
+                depth = info.depth ?: 0,
+                pv = info.pv,
+            )
+        }.sortedByDescending { it.strength }
     }
 
     /**
@@ -315,5 +386,6 @@ class EngineManager(
         private const val OPTION_ELO = "UCI_Elo"
         private const val OPTION_HASH = "Hash"
         private const val OPTION_THREADS = "Threads"
+        private const val OPTION_MULTI_PV = "MultiPV"
     }
 }

@@ -44,7 +44,7 @@ field with tests that check the file and reject bad moves or bad FENs. Bots
 with no list play any opening. Change nothing else.
 ```
 
-### P2.5 Bot style in move choice
+### P2.5 Bot style in move choice (done)
 ```
 In core-engine, add a pure, tested style step on top of LevelMapping. For an
 aggressive bot, prefer a top MultiPV line that gives check, captures a piece or

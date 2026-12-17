@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":ui-theme"))
 
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
     // The fake engine lives in core-engine test fixtures.
     testImplementation(testFixtures(project(":core-engine")))
 }

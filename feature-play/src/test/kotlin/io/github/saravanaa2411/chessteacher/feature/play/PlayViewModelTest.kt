@@ -14,7 +14,9 @@ import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -685,22 +687,35 @@ class PlayViewModelTest {
         harness.viewModel.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theHintButtonFollowsTheHintsSetting() {
-        val harness = Harness()
-        harness.startEngine()
-        harness.play(level = 10)
+        val dispatcher = UnconfinedTestDispatcher()
+        val settings = FakeSettings()
+        val viewModel = PlayViewModel(
+            createEngine = { error("The test has no engine.") },
+            repository = FakeGameRepository(),
+            settingsRepository = settings,
+            dispatcher = dispatcher,
+        )
+        viewModel.onColorChoice(ColorChoice.WHITE)
+        viewModel.startGame()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canHint)
 
-        harness.viewModel.onHintsEnabledChange(false)
+        viewModel.onHintsEnabledChange(false)
+        dispatcher.scheduler.advanceUntilIdle()
 
-        assertFalse(harness.viewModel.uiState.value.canHint)
-        assertFalse(harness.viewModel.uiState.value.hintsEnabled)
-        harness.await("the setting is stored") { harness.settings.stored == false }
+        assertFalse(viewModel.uiState.value.canHint)
+        assertFalse(viewModel.uiState.value.hintsEnabled)
+        assertEquals(false, settings.stored)
 
-        harness.viewModel.onHintsEnabledChange(true)
+        viewModel.onHintsEnabledChange(true)
+        dispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue(harness.viewModel.uiState.value.canHint)
-        harness.viewModel.close()
+        assertTrue(viewModel.uiState.value.canHint)
+        assertTrue(viewModel.uiState.value.hintsEnabled)
+        viewModel.close()
     }
 
     @Test

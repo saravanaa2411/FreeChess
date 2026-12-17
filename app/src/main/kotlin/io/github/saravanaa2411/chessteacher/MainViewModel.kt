@@ -89,12 +89,21 @@ class MainViewModel(
     /** The screen the Settings screen came from, so Back returns there. */
     private var screenBeforeSettings = AppScreen.PLAY
 
+    /** The mode the user chose, until the store sends it back. Older values stay ignored. */
+    @Volatile private var pendingMode: AppMode? = null
+
     /** True when the app must ask who is playing. It asks once, and never again. */
     val askForMode: Boolean get() = settingsLoaded && mode == null
 
     init {
         scope.launch {
             settings.mode.collect { chosen ->
+                val pending = pendingMode
+                if (pending != null && pending != chosen) {
+                    settingsLoaded = true
+                    return@collect
+                }
+                pendingMode = null
                 mode = chosen
                 settingsLoaded = true
             }
@@ -106,6 +115,7 @@ class MainViewModel(
 
     /** Saves the Kids or Adult choice of the first launch. */
     fun chooseMode(chosen: AppMode) {
+        pendingMode = chosen
         mode = chosen
         settingsScreen.onModeChange(chosen)
     }

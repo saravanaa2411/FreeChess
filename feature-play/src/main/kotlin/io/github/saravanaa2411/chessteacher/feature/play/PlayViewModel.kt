@@ -89,6 +89,7 @@ class PlayViewModel(
     private val controller = BoardController()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val saveMutex = Mutex()
+    private val settingsWrite = Mutex()
 
     // The fields come first: the first snapshot below reads them.
     private var engine: EngineManager? = null
@@ -142,6 +143,11 @@ class PlayViewModel(
     private var soundVolume = SoundVolume.LOW
     private var hapticsEnabled = false
 
+    /** The value the user chose, until the store sends it back. Older values stay ignored. */
+    @Volatile private var pendingHints: Boolean? = null
+    @Volatile private var pendingSound: Boolean? = null
+    @Volatile private var pendingHaptics: Boolean? = null
+
     // The mode and the board look.
     private var mode = AppMode.ADULT
     private var showCoordinates = true
@@ -158,6 +164,9 @@ class PlayViewModel(
     init {
         scope.launch {
             settingsRepository.hintsEnabled.collect { enabled ->
+                val pending = pendingHints
+                if (pending != null && pending != enabled) return@collect
+                pendingHints = null
                 hintsEnabled = enabled
                 if (!enabled) clearHint()
                 refresh()
@@ -165,12 +174,18 @@ class PlayViewModel(
         }
         scope.launch {
             settingsRepository.soundEnabled.collect { enabled ->
+                val pending = pendingSound
+                if (pending != null && pending != enabled) return@collect
+                pendingSound = null
                 soundEnabled = enabled
                 refresh()
             }
         }
         scope.launch {
             settingsRepository.hapticsEnabled.collect { enabled ->
+                val pending = pendingHaptics
+                if (pending != null && pending != enabled) return@collect
+                pendingHaptics = null
                 hapticsEnabled = enabled
                 refresh()
             }
@@ -528,8 +543,9 @@ class PlayViewModel(
     fun onSoundEnabledChange(enabled: Boolean) {
         if (soundEnabled == enabled) return
         soundEnabled = enabled
+        pendingSound = enabled
         refresh()
-        scope.launch { runCatching { settingsRepository.setSoundEnabled(enabled) } }
+        storeSetting { settingsRepository.setSoundEnabled(enabled) }
     }
 
     /** The small mute button of the play screen: turns the sound on or off. */
@@ -541,8 +557,16 @@ class PlayViewModel(
     fun onHapticsEnabledChange(enabled: Boolean) {
         if (hapticsEnabled == enabled) return
         hapticsEnabled = enabled
+        pendingHaptics = enabled
         refresh()
-        scope.launch { runCatching { settingsRepository.setHapticsEnabled(enabled) } }
+        storeSetting { settingsRepository.setHapticsEnabled(enabled) }
+    }
+
+    /** Writes one setting, one write at a time, so quick changes land in order. */
+    private fun storeSetting(write: suspend () -> Unit) {
+        scope.launch {
+            settingsWrite.withLock { runCatching { write() } }
+        }
     }
 
     fun flip() {
@@ -833,9 +857,10 @@ class PlayViewModel(
     fun onHintsEnabledChange(enabled: Boolean) {
         if (hintsEnabled == enabled) return
         hintsEnabled = enabled
+        pendingHints = enabled
         if (!enabled) clearHint()
         refresh()
-        scope.launch { runCatching { settingsRepository.setHintsEnabled(enabled) } }
+        storeSetting { settingsRepository.setHintsEnabled(enabled) }
     }
 
     /** The Hint button works only on the human's turn, when the engine is idle. */

@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the Settings screen shows. */
 data class SettingsUiState(
@@ -39,18 +41,77 @@ class SettingsViewModel(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val settingsWrite = Mutex()
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    /** The value the user chose, until the store sends it back. Older values stay ignored. */
+    @Volatile private var pendingMode: AppMode? = null
+    @Volatile private var pendingSound: Boolean? = null
+    @Volatile private var pendingVolume: SoundVolume? = null
+    @Volatile private var pendingHaptics: Boolean? = null
+    @Volatile private var pendingHints: Boolean? = null
+    @Volatile private var pendingTextSize: AppTextSize? = null
+    @Volatile private var pendingCoordinates: Boolean? = null
+
     init {
-        scope.launch { settings.mode.collect { set { copy(mode = it ?: AppMode.ADULT) } } }
-        scope.launch { settings.soundEnabled.collect { set { copy(soundEnabled = it) } } }
-        scope.launch { settings.soundVolume.collect { set { copy(soundVolume = it) } } }
-        scope.launch { settings.hapticsEnabled.collect { set { copy(hapticsEnabled = it) } } }
-        scope.launch { settings.hintsEnabled.collect { set { copy(hintsEnabled = it) } } }
-        scope.launch { settings.textSize.collect { set { copy(textSize = it) } } }
-        scope.launch { settings.showCoordinates.collect { set { copy(showCoordinates = it) } } }
+        scope.launch {
+            settings.mode.collect { mode ->
+                val pending = pendingMode
+                if (pending != null && pending != mode) return@collect
+                pendingMode = null
+                set { copy(mode = mode ?: AppMode.ADULT) }
+            }
+        }
+        scope.launch {
+            settings.soundEnabled.collect { enabled ->
+                val pending = pendingSound
+                if (pending != null && pending != enabled) return@collect
+                pendingSound = null
+                set { copy(soundEnabled = enabled) }
+            }
+        }
+        scope.launch {
+            settings.soundVolume.collect { volume ->
+                val pending = pendingVolume
+                if (pending != null && pending != volume) return@collect
+                pendingVolume = null
+                set { copy(soundVolume = volume) }
+            }
+        }
+        scope.launch {
+            settings.hapticsEnabled.collect { enabled ->
+                val pending = pendingHaptics
+                if (pending != null && pending != enabled) return@collect
+                pendingHaptics = null
+                set { copy(hapticsEnabled = enabled) }
+            }
+        }
+        scope.launch {
+            settings.hintsEnabled.collect { enabled ->
+                val pending = pendingHints
+                if (pending != null && pending != enabled) return@collect
+                pendingHints = null
+                set { copy(hintsEnabled = enabled) }
+            }
+        }
+        scope.launch {
+            settings.textSize.collect { size ->
+                val pending = pendingTextSize
+                if (pending != null && pending != size) return@collect
+                pendingTextSize = null
+                set { copy(textSize = size) }
+            }
+        }
+        scope.launch {
+            settings.showCoordinates.collect { show ->
+                val pending = pendingCoordinates
+                if (pending != null && pending != show) return@collect
+                pendingCoordinates = null
+                set { copy(showCoordinates = show) }
+            }
+        }
     }
 
     /** Frees the collectors. Call this when the view model is cleared. */
@@ -59,38 +120,45 @@ class SettingsViewModel(
     }
 
     fun onModeChange(mode: AppMode) {
+        pendingMode = mode
         set { copy(mode = mode) }
         store { settings.setMode(mode) }
     }
 
     fun onSoundEnabledChange(enabled: Boolean) {
+        pendingSound = enabled
         set { copy(soundEnabled = enabled) }
         store { settings.setSoundEnabled(enabled) }
     }
 
     /** Stores the new volume and plays one sample move sound at it. */
     fun onSoundVolumeChange(volume: SoundVolume) {
+        pendingVolume = volume
         set { copy(soundVolume = volume) }
         store { settings.setSoundVolume(volume) }
         soundPlayer.play(SoundEvent.MOVE, SoundVolumeLevel.of(volume))
     }
 
     fun onHapticsEnabledChange(enabled: Boolean) {
+        pendingHaptics = enabled
         set { copy(hapticsEnabled = enabled) }
         store { settings.setHapticsEnabled(enabled) }
     }
 
     fun onHintsEnabledChange(enabled: Boolean) {
+        pendingHints = enabled
         set { copy(hintsEnabled = enabled) }
         store { settings.setHintsEnabled(enabled) }
     }
 
     fun onTextSizeChange(size: AppTextSize) {
+        pendingTextSize = size
         set { copy(textSize = size) }
         store { settings.setTextSize(size) }
     }
 
     fun onShowCoordinatesChange(show: Boolean) {
+        pendingCoordinates = show
         set { copy(showCoordinates = show) }
         store { settings.setShowCoordinates(show) }
     }
@@ -100,7 +168,10 @@ class SettingsViewModel(
         _uiState.update { it.change() }
     }
 
+    /** Writes one setting, one write at a time, so quick changes land in order. */
     private fun store(save: suspend () -> Unit) {
-        scope.launch { runCatching { save() } }
+        scope.launch {
+            settingsWrite.withLock { runCatching { save() } }
+        }
     }
 }

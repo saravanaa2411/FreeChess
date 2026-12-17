@@ -8,8 +8,11 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +48,7 @@ class PlayViewModelSoundTest {
     private class Harness(
         private val initialSound: Boolean = true,
         initialHaptics: Boolean = false,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ) {
         val fake = FakeEngineProcess()
         val repository = FakeGameRepository()
@@ -60,7 +64,7 @@ class PlayViewModelSoundTest {
             createEngine = { manager },
             repository = repository,
             settingsRepository = settings,
-            dispatcher = Dispatchers.Default,
+            dispatcher = dispatcher,
             soundPlayer = sounds,
             haptics = haptics,
         )
@@ -159,15 +163,18 @@ class PlayViewModelSoundTest {
         harness.viewModel.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theMuteSwitchStopsTheSoundAndIsStored() {
-        val harness = Harness()
+        val dispatcher = UnconfinedTestDispatcher()
+        val harness = Harness(dispatcher = dispatcher)
         harness.startEngine()
         harness.play()
 
         harness.viewModel.onSoundEnabledChange(false)
+        dispatcher.scheduler.advanceUntilIdle()
 
-        harness.await("the choice is stored") { harness.settings.storedSound == false }
+        assertEquals(false, harness.settings.storedSound)
         assertFalse(harness.viewModel.uiState.value.soundEnabled)
 
         harness.viewModel.onSquareTap(square("e2"))
@@ -217,9 +224,11 @@ class PlayViewModelSoundTest {
         harness.viewModel.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theVibrationIsOffUntilTheSettingIsOn() {
-        val harness = Harness()
+        val dispatcher = UnconfinedTestDispatcher()
+        val harness = Harness(dispatcher = dispatcher)
         harness.startEngine()
         harness.play()
 
@@ -231,7 +240,8 @@ class PlayViewModelSoundTest {
         assertEquals("The vibration is off by default", 0, harness.haptics.ticks)
 
         harness.viewModel.onHapticsEnabledChange(true)
-        harness.await("the choice is stored") { harness.settings.storedHaptics == true }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(true, harness.settings.storedHaptics)
 
         harness.viewModel.onSquareTap(square("g1"))
         harness.viewModel.onSquareTap(square("f3"))
