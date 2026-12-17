@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P2.1 to P2.4 are done.
+P2.1 to P2.6 are done.
 
 ---
 
@@ -53,7 +53,7 @@ small and put all numbers in one constants table. A bot with style "balanced"
 plays as before. Add unit tests for each style. Do not connect it to the UI yet.
 ```
 
-### P2.6 Use the style and openings in a game
+### P2.6 Use the style and openings in a game (done)
 ```
 Connect the bot's style and opening preferences to PlayViewModel. While the
 game follows a known opening line, the bot plays that line. After the opening,

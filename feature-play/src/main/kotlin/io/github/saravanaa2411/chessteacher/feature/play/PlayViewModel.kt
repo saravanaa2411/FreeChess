@@ -614,7 +614,10 @@ class PlayViewModel(
     private fun engineTurn() {
         val manager = engine ?: return
         val settings = LevelMapping.settingsFor(level)
+        val bot = setup.bot
         val fen = controller.game.toFen()
+        val position = GameState.fromFen(fen)
+        val history = controller.game.uciHistory.toList()
         thinking = true
         searchToken++
         val token = searchToken
@@ -627,10 +630,27 @@ class PlayViewModel(
                 while (true) {
                     // Every step of the search can fail when the process is gone, so the
                     // restart below covers the options too.
+                    var botPick: Pair<Bot, PickedMove>? = null
                     val result = try {
                         applyEngineOptions(manager)
                         applyStrength(manager, settings)
-                        askForMove(manager, fen, settings)
+                        if (bot == null || position == null) {
+                            askForMove(manager, fen, settings)
+                        } else {
+                            val picked = BotMovePicker.pick(
+                                game = position,
+                                bot = bot,
+                                history = history,
+                                engine = botEngineAccess(manager),
+                                rng = random,
+                            )
+                            if (picked == null) {
+                                BestMoveResult.NoMove
+                            } else {
+                                botPick = bot to picked
+                                BestMoveResult.Move(picked.move, null)
+                            }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -639,7 +659,10 @@ class PlayViewModel(
                     when (result) {
                         // A cancelled search may still bring a move back. Drop it.
                         is BestMoveResult.Move -> {
-                            if (token == searchToken) playEngineMove(result.move)
+                            if (token == searchToken) {
+                                botPick?.let { (chosenBot, picked) -> logBotMove(chosenBot, picked) }
+                                playEngineMove(result.move)
+                            }
                             break
                         }
 
@@ -672,6 +695,20 @@ class PlayViewModel(
                 }
             }
         }
+    }
+
+    /** The engine as the bot move picker sees it. */
+    private fun botEngineAccess(manager: EngineManager): BotEngineAccess = object : BotEngineAccess {
+        override suspend fun candidateMoves(fen: String, limits: SearchLimits, multiPv: Int) =
+            manager.candidateMoves(fen, limits, multiPv)
+
+        override suspend fun plainMove(fen: String, settings: LevelSettings) =
+            askForMove(manager, fen, settings)
+    }
+
+    /** Writes the bot move and its source to the debug log, never in a release build. */
+    private fun logBotMove(bot: Bot, picked: PickedMove) {
+        debugLog?.invoke("Bot ${bot.name}: ${picked.move} from ${picked.source.label}")
     }
 
     /** Sends the Hash and Threads options once for the current process. */
