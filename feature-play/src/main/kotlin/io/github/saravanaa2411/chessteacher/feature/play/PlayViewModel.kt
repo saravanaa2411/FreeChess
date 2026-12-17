@@ -105,8 +105,14 @@ class PlayViewModel(
     private var level = LevelMapping.DEFAULT_LEVEL
     private var setup = GameSetup(bot = defaultBot())
 
-    /** The saved game: its row, when it started, and a token that drops late saves. */
-    private var savedGameId: Long? = null
+    /** The saved row id of each game token, while that game can still be saved. */
+    private val savedIds = mutableMapOf<Int, Long>()
+
+    /** The saves that are queued or running, so a test can wait for them. */
+    private val saveJobs = mutableListOf<Job>()
+    private val saveJobsLock = Any()
+
+    /** When the game started, and a token that drops late saves. */
     private var startedAt = 0L
     private var gameToken = 0
     private var resumeGame: SavedGame? = null
@@ -241,7 +247,6 @@ class PlayViewModel(
         clearHint()
         hintsUsed = 0
         startedAt = clock()
-        savedGameId = null
         resumeGame = null
         gameToken++
         controller.newGame()
@@ -255,19 +260,19 @@ class PlayViewModel(
         cancelSearch()
         clearHint()
         hintsUsed = 0
-        val leaving = if (gameStarted && (savedGameId != null || controller.game.moveHistory.isNotEmpty())) {
-            currentRecord(abandonedOutcome()) to savedGameId
+        val leavingToken = gameToken
+        val leaving = if (gameStarted && (savedId(leavingToken) != null || controller.game.moveHistory.isNotEmpty())) {
+            currentRecord(abandonedOutcome())
         } else {
             null
         }
         gameToken++
         gameStarted = false
         resigned = false
-        savedGameId = null
         startedAt = 0L
         resumeGame = null
         controller.newGame()
-        leaving?.let { (record, id) -> persist(record, id) }
+        leaving?.let { record -> persistLeaving(record, leavingToken) }
         refresh()
     }
 
@@ -310,7 +315,6 @@ class PlayViewModel(
             level = level,
             bot = bot,
         )
-        savedGameId = saved.id
         startedAt = saved.startedAt
         gameStarted = true
         resigned = false
@@ -319,6 +323,7 @@ class PlayViewModel(
         clearHint()
         hintsUsed = 0
         gameToken++
+        setSavedId(gameToken, saved.id)
         refresh()
         startSession()
         autosave()
@@ -937,39 +942,76 @@ class PlayViewModel(
         }
     }
 
+    private fun savedId(token: Int): Long? = synchronized(savedIds) { savedIds[token] }
+
+    private fun setSavedId(token: Int, id: Long) {
+        synchronized(savedIds) { savedIds[token] = id }
+    }
+
+    private fun dropSavedId(token: Int) {
+        synchronized(savedIds) { savedIds.remove(token) }
+    }
+
     /** Saves the game after a change. A save that comes too late for its game is dropped. */
     private fun autosave() {
         if (!gameStarted) return
         val token = gameToken
         val record = currentRecord(outcomeOf())
-        scope.launch {
-            saveMutex.withLock {
-                if (token != gameToken) return@withLock
-                val id = savedGameId
-                val saved = runCatching { repository.save(id, record) }.getOrNull()
-                if (saved == null) {
-                    saveError = SAVE_FAILED
-                    refresh()
-                    return@withLock
-                }
-                if (id == null && savedGameId == null) savedGameId = saved
-                if (saveError != null) {
-                    saveError = null
-                    refresh()
-                }
+        launchSave {
+            if (token != gameToken) return@launchSave
+            val saved = runCatching { repository.save(savedId(token), record) }.getOrNull()
+            if (saved == null) {
+                saveError = SAVE_FAILED
+                refresh()
+                return@launchSave
+            }
+            setSavedId(token, saved)
+            if (saveError != null) {
+                saveError = null
+                refresh()
             }
         }
     }
 
     /** Saves one record, also when its game is no longer the current one. */
     private fun persist(record: GameRecord, id: Long?) {
-        scope.launch {
-            saveMutex.withLock {
-                if (runCatching { repository.save(id, record) }.isFailure) {
-                    saveError = SAVE_FAILED
-                    refresh()
-                }
+        launchSave {
+            if (runCatching { repository.save(id, record) }.isFailure) {
+                saveError = SAVE_FAILED
+                refresh()
             }
+        }
+    }
+
+    /**
+     * Saves the game that was left, under the token it had. A save of the new game that runs
+     * first must not make it a second row.
+     */
+    private fun persistLeaving(record: GameRecord, token: Int) {
+        launchSave {
+            if (runCatching { repository.save(savedId(token), record) }.isFailure) {
+                saveError = SAVE_FAILED
+                refresh()
+            }
+            dropSavedId(token)
+        }
+    }
+
+    /** Starts one save on the save chain and remembers it, so a test can wait for it. */
+    private fun launchSave(block: suspend () -> Unit) {
+        val job = scope.launch {
+            saveMutex.withLock { block() }
+        }
+        synchronized(saveJobsLock) { saveJobs += job }
+        job.invokeOnCompletion { synchronized(saveJobsLock) { saveJobs.remove(job) } }
+    }
+
+    /** For tests: waits until every save that was started so far is done. */
+    internal suspend fun awaitSaves() {
+        while (true) {
+            val jobs = synchronized(saveJobsLock) { saveJobs.toList() }
+            if (jobs.isEmpty()) return
+            jobs.forEach { it.join() }
         }
     }
 

@@ -12,6 +12,7 @@ import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,6 +76,9 @@ class PlayViewModelTest {
             }
             fail("Timed out waiting until $what")
         }
+
+        /** Waits until every save that was started is done. */
+        fun awaitSaves() = runBlocking { viewModel.awaitSaves() }
     }
 
     @Test
@@ -436,11 +440,13 @@ class PlayViewModelTest {
 
         harness.viewModel.onSquareTap(square("e2"))
         harness.viewModel.onSquareTap(square("e4"))
-
-        harness.await("the game is saved with both moves") {
-            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 2
+        harness.await("the engine answered") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
         }
+        harness.awaitSaves()
+
         val saved = runBlocking { harness.repository.games() }.single()
+        assertEquals(2, saved.moveCount)
         assertEquals(GameOutcome.ONGOING, saved.outcome)
         assertEquals(10, saved.level)
         assertEquals(Color.WHITE, saved.humanColor)
@@ -454,15 +460,16 @@ class PlayViewModelTest {
         harness.play(level = 10)
         harness.viewModel.onSquareTap(square("e2"))
         harness.viewModel.onSquareTap(square("e4"))
-        harness.await("two moves are saved") {
-            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 2
+        harness.await("the engine answered") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
         }
+        harness.awaitSaves()
+        assertEquals(2, runBlocking { harness.repository.games() }.single().moveCount)
 
         harness.viewModel.undo()
+        harness.awaitSaves()
 
-        harness.await("the undo is saved") {
-            runBlocking { harness.repository.games() }.singleOrNull()?.moveCount == 0
-        }
+        assertEquals(0, runBlocking { harness.repository.games() }.single().moveCount)
         harness.viewModel.close()
     }
 
@@ -473,10 +480,12 @@ class PlayViewModelTest {
         harness.play(level = 10)
 
         harness.viewModel.resign()
+        harness.awaitSaves()
 
-        harness.await("the resigned game is saved") {
-            runBlocking { harness.repository.games() }.singleOrNull()?.outcome == GameOutcome.BLACK_WINS
-        }
+        assertEquals(
+            GameOutcome.BLACK_WINS,
+            runBlocking { harness.repository.games() }.single().outcome,
+        )
         harness.viewModel.close()
     }
 
@@ -488,18 +497,51 @@ class PlayViewModelTest {
         harness.viewModel.onSquareTap(square("e2"))
         harness.viewModel.onSquareTap(square("e4"))
         harness.await("the first game is saved") {
-            runBlocking { harness.repository.games() }.size == 1
+            harness.viewModel.uiState.value.moveHistory.size == 2
         }
+        harness.awaitSaves()
+        assertEquals(1, runBlocking { harness.repository.games() }.size)
 
         harness.viewModel.newGame()
         harness.play(level = 10)
         harness.viewModel.onSquareTap(square("d2"))
         harness.viewModel.onSquareTap(square("d4"))
         harness.await("the second game is saved") {
-            runBlocking { harness.repository.games() }.size == 2
+            harness.viewModel.uiState.value.moveHistory.size == 2
         }
+        harness.awaitSaves()
 
         val games = runBlocking { harness.repository.games() }
+        assertEquals(2, games.size)
+        assertEquals(1, games.count { it.outcome == GameOutcome.ONGOING })
+        assertEquals(1, games.count { it.outcome == GameOutcome.ABANDONED })
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun aNewGameDuringTheFirstSaveKeepsOneOldGame() {
+        val harness = Harness()
+        val gate = CountDownLatch(1)
+        harness.repository.saveGate = gate
+        harness.startEngine()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        harness.await("the first save waits at the gate") { harness.repository.saveStarted >= 1 }
+
+        // The new game starts before the first save of the old game has its row id.
+        harness.viewModel.newGame()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("d2"))
+        harness.viewModel.onSquareTap(square("d4"))
+        gate.countDown()
+        harness.await("the new game has two moves") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
+        }
+        harness.awaitSaves()
+
+        val games = runBlocking { harness.repository.games() }
+        assertEquals("The old game must stay one row", 2, games.size)
         assertEquals(1, games.count { it.outcome == GameOutcome.ONGOING })
         assertEquals(1, games.count { it.outcome == GameOutcome.ABANDONED })
         harness.viewModel.close()
@@ -548,11 +590,10 @@ class PlayViewModelTest {
         assertEquals(Color.WHITE, state.board.orientation)
         assertFalse(state.showSetup)
         // The save of the engine answer runs on a background thread.
-        await("the resumed game is saved with both moves") {
-            runBlocking { repository.games() }.singleOrNull()?.moveCount == 2
-        }
+        runBlocking { viewModel.awaitSaves() }
         val games = runBlocking { repository.games() }
         assertEquals("The resumed game must stay one game", 1, games.size)
+        assertEquals(2, games.single().moveCount)
         viewModel.close()
     }
 
@@ -568,9 +609,11 @@ class PlayViewModelTest {
 
         assertNull(viewModel.uiState.value.resumeGame)
         assertTrue(viewModel.uiState.value.showSetup)
-        await("the old game is abandoned") {
-            runBlocking { repository.games() }.singleOrNull()?.outcome == GameOutcome.ABANDONED
-        }
+        runBlocking { viewModel.awaitSaves() }
+        assertEquals(
+            GameOutcome.ABANDONED,
+            runBlocking { repository.games() }.single().outcome,
+        )
         viewModel.close()
     }
 
@@ -597,15 +640,16 @@ class PlayViewModelTest {
     fun aSaveFailureIsShownAndTheGameGoesOn() {
         val harness = Harness()
         harness.repository.saveFailures = 1
+        // The engine waits, so the next save cannot clear the message before the check.
+        harness.fake.waitForStop = true
         harness.startEngine()
         harness.play(level = 10)
 
         harness.viewModel.onSquareTap(square("e2"))
         harness.viewModel.onSquareTap(square("e4"))
+        harness.awaitSaves()
 
-        harness.await("the save error is shown") {
-            harness.viewModel.uiState.value.saveError != null
-        }
+        assertNotNull(harness.viewModel.uiState.value.saveError)
         assertEquals(1, harness.viewModel.uiState.value.moveHistory.size)
         harness.viewModel.close()
     }

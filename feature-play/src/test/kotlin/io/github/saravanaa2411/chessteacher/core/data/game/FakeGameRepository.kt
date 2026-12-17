@@ -1,6 +1,7 @@
 package io.github.saravanaa2411.chessteacher.core.data.game
 
 import io.github.saravanaa2411.chessteacher.core.chess.GameState
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,7 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
 
     private val rows = linkedMapOf<Long, Row>()
     private var nextId = 1L
+    private val lock = Any()
     private val state = MutableStateFlow<List<SavedGame>>(emptyList())
 
     /** The number of saves that reached the repository. */
@@ -29,7 +31,21 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
     /** When true, reading the games fails. */
     var readFails: Boolean = false
 
+    /** When set, saves wait for this gate before they run. For tests of slow saves. */
+    var saveGate: CountDownLatch? = null
+
+    /** The number of saves that reached the repository, also the ones that wait at the gate. */
+    @Volatile
+    var saveStarted: Int = 0
+        private set
+
     override suspend fun save(id: Long?, record: GameRecord): Long {
+        saveStarted++
+        saveGate?.await()
+        return saveNow(id, record)
+    }
+
+    private fun saveNow(id: Long?, record: GameRecord): Long = synchronized(lock) {
         saveCount++
         if (saveFailures > 0) {
             saveFailures--
@@ -39,7 +55,7 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
         if (id != null) {
             rows[id] = Row(id, now, record)
             publish()
-            return id
+            return@synchronized id
         }
         val abandoned = rows.values.map { row ->
             if (row.record.outcome == GameOutcome.ONGOING) {
@@ -53,7 +69,7 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
         val newId = nextId++
         rows[newId] = Row(newId, now, record)
         publish()
-        return newId
+        newId
     }
 
     override suspend fun discard(id: Long) {
@@ -71,24 +87,29 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
     override suspend fun game(id: Long): SavedGame? = games().firstOrNull { it.id == id }
 
     override suspend fun delete(id: Long) {
-        rows.remove(id)
-        publish()
+        synchronized(lock) {
+            rows.remove(id)
+            publish()
+        }
     }
 
     override suspend fun abandonUnfinished() {
-        for ((key, row) in rows.toList()) {
-            if (row.record.outcome == GameOutcome.ONGOING) {
-                rows[key] = row.copy(record = row.record.copy(outcome = GameOutcome.ABANDONED))
+        synchronized(lock) {
+            for ((key, row) in rows.toList()) {
+                if (row.record.outcome == GameOutcome.ONGOING) {
+                    rows[key] = row.copy(record = row.record.copy(outcome = GameOutcome.ABANDONED))
+                }
             }
+            publish()
         }
-        publish()
     }
 
     /** The games now, newest first, as the screens see them. */
-    suspend fun games(): List<SavedGame> =
+    suspend fun games(): List<SavedGame> = synchronized(lock) {
         rows.values
             .sortedWith(compareByDescending<Row> { it.record.startedAt }.thenByDescending { it.id })
             .mapNotNull { toSavedGame(it) }
+    }
 
     private fun toSavedGame(row: Row): SavedGame? {
         val moves = GameState.fromPgn(row.record.pgn) ?: return null
@@ -108,8 +129,10 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
     }
 
     private fun publish() {
-        state.value = rows.values
-            .sortedWith(compareByDescending<Row> { it.record.startedAt }.thenByDescending { it.id })
-            .mapNotNull { toSavedGame(it) }
+        synchronized(lock) {
+            state.value = rows.values
+                .sortedWith(compareByDescending<Row> { it.record.startedAt }.thenByDescending { it.id })
+                .mapNotNull { toSavedGame(it) }
+        }
     }
 }

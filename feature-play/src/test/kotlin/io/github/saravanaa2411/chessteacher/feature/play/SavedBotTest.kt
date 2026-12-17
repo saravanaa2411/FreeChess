@@ -91,10 +91,10 @@ class SavedBotTest {
         vm.onSquareTap(Square.of("e2")!!)
         vm.onSquareTap(Square.of("e4")!!)
 
-        await("the game is saved with both moves") {
-            runBlocking { repository.games() }.singleOrNull()?.moveCount == 2
-        }
+        await("the engine answered") { vm.uiState.value.moveHistory.size == 2 }
+        runBlocking { vm.awaitSaves() }
         val saved = runBlocking { repository.games() }.single()
+        assertEquals(2, saved.moveCount)
         assertEquals("nora", saved.botId)
         assertEquals(2, saved.level)
         vm.close()
@@ -131,10 +131,10 @@ class SavedBotTest {
         val state = vm.uiState.value
         assertEquals(nora, state.setup.bot)
         assertEquals(2, state.level)
-        await("the resumed game is saved") {
-            runBlocking { repository.games() }.singleOrNull()?.moveCount == 2
-        }
-        assertEquals("nora", runBlocking { repository.games() }.single().botId)
+        runBlocking { vm.awaitSaves() }
+        val saved = runBlocking { repository.games() }.single()
+        assertEquals(2, saved.moveCount)
+        assertEquals("nora", saved.botId)
         vm.close()
     }
 
@@ -156,9 +156,8 @@ class SavedBotTest {
         await("the engine answered") { vm.uiState.value.moveHistory.size == 2 }
         assertEquals(toby, vm.uiState.value.setup.bot)
         assertEquals(5, vm.uiState.value.level)
-        await("the resumed game is saved with the bot") {
-            runBlocking { repository.games() }.singleOrNull()?.botId == "toby"
-        }
+        runBlocking { vm.awaitSaves() }
+        assertEquals("toby", runBlocking { repository.games() }.single().botId)
         vm.close()
     }
 
