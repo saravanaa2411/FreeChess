@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P2.1 to P2.6 are done.
+P2.1 to P2.7 are done.
 
 ---
 
@@ -61,7 +61,7 @@ the engine move choice uses the bot's style. Keep the Level behavior for bots
 with style "balanced". Add tests with the fake engine. Change nothing else.
 ```
 
-### P2.7 Deliberate beginner mistakes
+### P2.7 Deliberate beginner mistakes (done)
 ```
 Add "oops" mistakes for weak bots: with a small chance, a bot below about
 1000 Elo picks a clearly weaker move from the top MultiPV lines, even when the

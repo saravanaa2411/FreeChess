@@ -8,6 +8,10 @@ import io.github.saravanaa2411.chessteacher.core.engine.CandidateMove
 import io.github.saravanaa2411.chessteacher.core.engine.EngineException
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.core.engine.LevelSettings
+import io.github.saravanaa2411.chessteacher.core.engine.MercyTracker
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeChooser
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeKind
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeProfiles
 import io.github.saravanaa2411.chessteacher.core.engine.PlayStyle
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
 import io.github.saravanaa2411.chessteacher.core.engine.StyleMoveChooser
@@ -20,10 +24,28 @@ enum class MoveSource(val label: String) {
     BOOK("Book"),
     STYLE("Style"),
     ENGINE("Engine"),
+    MISTAKE("Mistake"),
 }
 
-/** One move the bot chose, and where it came from. */
-data class PickedMove(val move: String, val source: MoveSource)
+/**
+ * One move the bot chose, and where it came from.
+ *
+ * [wasMistake] and [kind] are for the debug log and for the reaction messages of P2.8/P2.9.
+ * They are never saved with the game.
+ */
+data class PickedMove(
+    val move: String,
+    val source: MoveSource,
+    val wasMistake: Boolean = false,
+    val kind: MistakeKind? = null,
+) {
+    /** The source text of the debug log: Book, Style, Engine or Mistake(<kind>). */
+    val sourceText: String
+        get() = when (source) {
+            MoveSource.MISTAKE -> "Mistake(${kind?.label ?: "Unknown"})"
+            else -> source.label
+        }
+}
 
 /** One opening line of a bot, with a weight for the random line choice. */
 data class BookLine(val moves: List<String>, val weight: Double = 1.0) {
@@ -59,6 +81,9 @@ object BotMovePicker {
     /** How many top lines the style step looks at. */
     const val STYLE_MULTI_PV: Int = 4
 
+    /** How many top lines a bot with a mistake profile looks at. */
+    const val MISTAKE_MULTI_PV: Int = MistakeProfiles.MISTAKE_MULTI_PV
+
     /** The small extra time for a multi-line search, on top of the Level move time. */
     const val SEARCH_EXTRA_MS: Long = 200L
 
@@ -79,31 +104,84 @@ object BotMovePicker {
         bookLines: List<BookLine> = bot.openings.map { BookLine(it) },
         bookChance: Double = DEFAULT_BOOK_CHANCE,
         maxBookPlies: Int = MAX_BOOK_PLIES,
+        mercyEnabled: Boolean = false,
+        mercyTracker: MercyTracker? = null,
     ): PickedMove? {
         val fen = game.toFen()
         val bookMove = bookMove(game, history, bookLines, bookChance, maxBookPlies, rng)
         if (bookMove != null) return PickedMove(bookMove, MoveSource.BOOK)
 
         val settings = LevelMapping.settingsFor(bot.level)
+        val style = PlayStyle.fromId(bot.style.id) ?: PlayStyle.BALANCED
+        val styleWeights = StyleWeightsTable.forStyle(style)
+        val profile = MistakeProfiles.forLevel(bot.level)
+
+        // A balanced bot with no mistake profile plays the plain best move: no multi-line search.
+        if (profile == null && style == PlayStyle.BALANCED && styleWeights.maxLossCp == 0) {
+            return plainMove(engine, fen, settings)
+        }
+
         val limits = SearchLimits(moveTimeMs = settings.moveTimeMs + SEARCH_EXTRA_MS)
+        val multiPv = if (profile != null) MISTAKE_MULTI_PV else STYLE_MULTI_PV
         val candidates = try {
-            engine.candidateMoves(fen, limits, STYLE_MULTI_PV)
+            engine.candidateMoves(fen, limits, multiPv)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             emptyList()
         }
         if (candidates.isNotEmpty()) {
-            val style = PlayStyle.fromId(bot.style.id) ?: PlayStyle.BALANCED
-            val maxLossCp = StyleWeightsTable.forStyle(style).maxLossCp
-            val features = candidates.mapNotNull { candidate ->
-                MoveFeatures.of(fen, candidate.uci)?.let { candidate.uci to it }
-            }.toMap()
+            val features: Map<String, MoveFeatures>
+            val styleCandidates: List<CandidateMove>
+            if (profile != null) {
+                val legalUcis = game.legalMoves().map { it.toUci() }.toSet()
+                val map = mutableMapOf<String, MoveFeatures>()
+                for (uci in legalUcis) {
+                    map[uci] = MoveFeatures.of(fen, uci) ?: MoveFeatures()
+                }
+                for (candidate in candidates) {
+                    if (candidate.uci in legalUcis) {
+                        MoveFeatures.of(fen, candidate.uci, withTactics = true)?.let {
+                            map[candidate.uci] = it
+                        }
+                    }
+                }
+                features = map
+                styleCandidates = candidates.filter { it.uci in legalUcis }
+                val best = styleCandidates.maxByOrNull { it.strength }
+                if (best != null) {
+                    mercyTracker?.record(if (best.isMated) -1_000_000 else best.strength)
+                    val effective = if (mercyEnabled && mercyTracker?.isActive == true) {
+                        profile.copy(mistakeChance = MistakeProfiles.mercyChance(profile.mistakeChance))
+                    } else {
+                        profile
+                    }
+                    val chosen = MistakeChooser.choose(
+                        candidates = candidates,
+                        features = features,
+                        profile = effective,
+                        rng = rng,
+                    )
+                    if (chosen != null && chosen.wasMistake && chosen.move in legalUcis) {
+                        return PickedMove(
+                            move = chosen.move,
+                            source = MoveSource.MISTAKE,
+                            wasMistake = true,
+                            kind = chosen.kind,
+                        )
+                    }
+                }
+            } else {
+                features = candidates.mapNotNull { candidate ->
+                    MoveFeatures.of(fen, candidate.uci)?.let { candidate.uci to it }
+                }.toMap()
+                styleCandidates = candidates
+            }
             val chosen = StyleMoveChooser.choose(
-                candidates = candidates,
+                candidates = styleCandidates,
                 features = features,
                 style = style,
-                maxLossCp = maxLossCp,
+                maxLossCp = styleWeights.maxLossCp,
                 rng = rng,
             )
             if (chosen != null) return PickedMove(chosen, MoveSource.STYLE)

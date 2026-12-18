@@ -8,7 +8,11 @@ import io.github.saravanaa2411.chessteacher.core.engine.CandidateMove
 import io.github.saravanaa2411.chessteacher.core.engine.EngineException
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.core.engine.LevelSettings
+import io.github.saravanaa2411.chessteacher.core.engine.MercyTracker
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeKind
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeProfiles
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -151,7 +155,7 @@ class BotMovePickerTest {
     fun anIllegalBookMoveIsNeverPlayed() = runBlocking {
         // The second e2e4 is in the line but is not legal after e7e5.
         val bot = bot(openings = listOf(listOf("e2e4", "e7e5", "e2e4")))
-        val access = FakeAccess(candidates = listOf(CandidateMove("b8c6", scoreCp = 20)))
+        val access = FakeAccess(candidates = listOf(CandidateMove("g1f3", scoreCp = 20)))
 
         val picked = BotMovePicker.pick(
             game = stateAfter("e2e4", "e7e5"),
@@ -161,7 +165,7 @@ class BotMovePickerTest {
             rng = Random(1),
             bookChance = 1.0,
         )
-        assertEquals(PickedMove("b8c6", MoveSource.STYLE), picked)
+        assertEquals(PickedMove("g1f3", MoveSource.STYLE), picked)
         assertNotEquals("e2e4", picked?.move)
     }
 
@@ -237,7 +241,7 @@ class BotMovePickerTest {
 
     @Test
     fun aCandidateSearchFailureFallsBackToThePlainMove() = runBlocking {
-        val bot = bot(level = 10)
+        val bot = bot(style = BotStyle.AGGRESSIVE, level = 10)
         val access = FakeAccess(
             failCandidates = true,
             plain = BestMoveResult.Move("e7e5", null),
@@ -258,7 +262,7 @@ class BotMovePickerTest {
 
     @Test
     fun emptyCandidatesFallBackToThePlainMove() = runBlocking {
-        val bot = bot(level = 10)
+        val bot = bot(style = BotStyle.AGGRESSIVE, level = 10)
         val access = FakeAccess(
             candidates = emptyList(),
             plain = BestMoveResult.Move("e7e5", null),
@@ -274,5 +278,167 @@ class BotMovePickerTest {
 
         assertEquals(PickedMove("e7e5", MoveSource.ENGINE), picked)
         assertEquals(1, access.plainCalls)
+    }
+
+    // P2.7: beginner mistakes.
+
+    private val mistakesGame = stateAfter("e2e4", "e7e5")
+    private val mistakesHistory = listOf("e2e4", "e7e5")
+
+    private val weakCandidates = listOf(
+        CandidateMove("g1f3", scoreCp = 30),
+        CandidateMove("b1c3", scoreCp = 0),
+        CandidateMove("a2a3", scoreCp = -50),
+    )
+
+    @Test
+    fun aWeakBotAsksForFiveLinesAndReturnsMistakesWithKind() = runBlocking {
+        val bot = bot(level = 1)
+        val access = FakeAccess(candidates = weakCandidates)
+        val rng = Random(3)
+        var mistakes = 0
+        var styles = 0
+        repeat(200) {
+            val picked = BotMovePicker.pick(
+                game = mistakesGame,
+                bot = bot,
+                history = mistakesHistory,
+                engine = access,
+                rng = rng,
+            )!!
+            if (picked.wasMistake) {
+                mistakes++
+                assertEquals(MoveSource.MISTAKE, picked.source)
+                assertTrue("A mistake needs a kind", picked.kind != null)
+                assertTrue("Bad log text: ${picked.sourceText}", picked.sourceText.startsWith("Mistake("))
+                assertNotEquals("The best move is not a mistake", "g1f3", picked.move)
+            } else {
+                styles++
+                assertEquals(MoveSource.STYLE, picked.source)
+                assertEquals(null, picked.kind)
+            }
+        }
+        assertTrue("Level 1 must make mistakes", mistakes > 0)
+        assertTrue("Level 1 must also play normal style moves", styles > 0)
+        assertEquals(BotMovePicker.MISTAKE_MULTI_PV, access.lastMultiPv)
+    }
+
+    @Test
+    fun aStrongBotNeverMakesAMistakeAndUsesTheStylePathAsBefore() = runBlocking {
+        val bot = bot(style = BotStyle.AGGRESSIVE, level = 10)
+        val access = FakeAccess(candidates = weakCandidates)
+        val rng = Random(5)
+        repeat(100) {
+            val picked = BotMovePicker.pick(
+                game = mistakesGame,
+                bot = bot,
+                history = mistakesHistory,
+                engine = access,
+                rng = rng,
+            )!!
+            assertEquals(MoveSource.STYLE, picked.source)
+            assertTrue(!picked.wasMistake)
+            assertEquals(null, picked.kind)
+            assertEquals("g1f3", picked.move)
+        }
+        assertEquals(BotMovePicker.STYLE_MULTI_PV, access.lastMultiPv)
+    }
+
+    @Test
+    fun aBalancedStrongBotUsesPlainBestMoveWithoutMultiLineSearch() = runBlocking {
+        val bot = bot(style = BotStyle.BALANCED, level = 10)
+        val access = FakeAccess(candidates = weakCandidates, plain = BestMoveResult.Move("g1f3", null))
+        val picked = BotMovePicker.pick(
+            game = mistakesGame,
+            bot = bot,
+            history = mistakesHistory,
+            engine = access,
+            rng = Random(1),
+        )
+        assertEquals(PickedMove("g1f3", MoveSource.ENGINE), picked)
+        assertEquals(0, access.candidateCalls)
+        assertEquals(1, access.plainCalls)
+    }
+
+    @Test
+    fun aWeakBotMakesNoMistakeInTheBookPhase() = runBlocking {
+        val bot = bot(level = 1, openings = listOf(listOf("e2e4", "e7e5", "g1f3")))
+        val access = FakeAccess(candidates = weakCandidates)
+        val game = stateAfter("e2e4")
+        val rng = Random(9)
+        repeat(100) {
+            val picked = BotMovePicker.pick(
+                game = game,
+                bot = bot,
+                history = listOf("e2e4"),
+                engine = access,
+                rng = rng,
+                bookChance = 1.0,
+            )
+            assertEquals(PickedMove("e7e5", MoveSource.BOOK), picked)
+        }
+        assertEquals(0, access.candidateCalls)
+    }
+
+    @Test
+    fun mercyRaisesTheMistakeRateOnlyWhenTheBotIsFarAheadAndEnabled() = runBlocking {
+        val bot = bot(level = 5)
+        val aheadCandidates = listOf(
+            CandidateMove("g1f3", scoreCp = 900),
+            CandidateMove("b1c3", scoreCp = 780),
+            CandidateMove("a2a3", scoreCp = 760),
+            CandidateMove("h2h3", scoreCp = 750),
+        )
+        val nearCandidates = listOf(
+            CandidateMove("g1f3", scoreCp = 100),
+            CandidateMove("b1c3", scoreCp = 0),
+            CandidateMove("a2a3", scoreCp = -20),
+            CandidateMove("h2h3", scoreCp = -30),
+        )
+
+        suspend fun count(candidates: List<CandidateMove>, mercyEnabled: Boolean): Double {
+            val access = FakeAccess(candidates = candidates)
+            val tracker = MercyTracker()
+            val rng = Random(17)
+            var mistakes = 0
+            repeat(800) {
+                val picked = BotMovePicker.pick(
+                    game = mistakesGame,
+                    bot = bot,
+                    history = mistakesHistory,
+                    engine = access,
+                    rng = rng,
+                    mercyEnabled = mercyEnabled,
+                    mercyTracker = tracker,
+                )
+                if (picked?.wasMistake == true) mistakes++
+            }
+            return mistakes / 800.0
+        }
+
+        val base = MistakeProfiles.forLevel(5)!!.mistakeChance
+        val aheadOff = count(aheadCandidates, mercyEnabled = false)
+        val aheadOn = count(aheadCandidates, mercyEnabled = true)
+        val nearOn = count(nearCandidates, mercyEnabled = true)
+
+        assertTrue("Mercy off must keep the base rate: $aheadOff", abs(aheadOff - base) <= 0.06)
+        assertTrue(
+            "Mercy on must raise the rate: off=$aheadOff on=$aheadOn",
+            aheadOn > aheadOff + 0.05,
+        )
+        assertTrue(
+            "Mercy on rate $aheadOn must be near ${MistakeProfiles.mercyChance(base)}",
+            abs(aheadOn - MistakeProfiles.mercyChance(base)) <= 0.07,
+        )
+        assertTrue("Mercy must not raise the rate when not ahead: $nearOn", abs(nearOn - base) <= 0.06)
+    }
+
+    @Test
+    fun theDebugSourceTextShowsTheMistakeKind() {
+        val picked = PickedMove("d2d4", MoveSource.MISTAKE, wasMistake = true, kind = MistakeKind.HUNG_A_PIECE)
+        assertEquals("Mistake(Hung a piece)", picked.sourceText)
+        assertEquals("Book", PickedMove("e2e4", MoveSource.BOOK).sourceText)
+        assertEquals("Style", PickedMove("e2e4", MoveSource.STYLE).sourceText)
+        assertEquals("Engine", PickedMove("e2e4", MoveSource.ENGINE).sourceText)
     }
 }

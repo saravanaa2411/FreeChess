@@ -18,10 +18,21 @@ data class MoveFeatures(
     val tradesQueens: Boolean = false,
     /** A piece other than a pawn or the king moves back toward its own back rank. */
     val retreatsPiece: Boolean = false,
+    /** After this move the opponent can mate in 1. Only computed with tactics on. */
+    val allowsMateInOne: Boolean = false,
+    /** Our queen can be taken after this move without winning the enemy queen. Tactics only. */
+    val hangsQueen: Boolean = false,
+    /** After this move the opponent can win one of our pieces worth a minor piece or more. Tactics only. */
+    val leavesHangingPiece: Boolean = false,
 ) {
     companion object {
-        /** The features of [move] in [state]. The move is expected to be legal. */
-        fun of(state: GameState, move: Move): MoveFeatures {
+        /**
+         * The features of [move] in [state]. The move is expected to be legal.
+         *
+         * With [withTactics] true the slow tactical flags (mate in 1, hanging queen, hanging
+         * piece) are filled too. They look one move deeper, so use them only for a few moves.
+         */
+        fun of(state: GameState, move: Move, withTactics: Boolean = false): MoveFeatures {
             val piece = state.pieceAt(move.from)
                 ?: return MoveFeatures()
             val target = state.pieceAt(move.to)
@@ -40,6 +51,15 @@ data class MoveFeatures(
             } else {
                 false
             }
+            val tactics = if (withTactics && after != null) {
+                Tactics(
+                    allowsMateInOne = allowsMateInOne(after),
+                    hangsQueen = hangsQueen(piece, move, captured, after),
+                    leavesHangingPiece = leavesHangingPiece(after),
+                )
+            } else {
+                null
+            }
             return MoveFeatures(
                 isCapture = isCapture,
                 givesCheck = givesCheck,
@@ -50,18 +70,72 @@ data class MoveFeatures(
                 movesPieceTowardEnemyKing = towardKing,
                 tradesQueens = tradesQueens(piece, move, captured, after),
                 retreatsPiece = retreats(piece, move),
+                allowsMateInOne = tactics?.allowsMateInOne ?: false,
+                hangsQueen = tactics?.hangsQueen ?: false,
+                leavesHangingPiece = tactics?.leavesHangingPiece ?: false,
             )
         }
 
-        /** The features of a UCI move in [fen], or null when the FEN or the move is bad. */
-        fun of(fen: String, uci: String): MoveFeatures? {
+        /**
+         * The features of a UCI move in [fen], or null when the FEN or the move is bad.
+         * See [of] for [withTactics].
+         */
+        fun of(fen: String, uci: String, withTactics: Boolean = false): MoveFeatures? {
             val state = GameState.fromFen(fen) ?: return null
             val text = uci.trim().lowercase()
             if (text.length !in 4..5) return null
             val from = Square.of(text.substring(0, 2)) ?: return null
             val to = Square.of(text.substring(2, 4)) ?: return null
             val promotion = if (text.length == 5) PieceType.fromLetter(text[4]) ?: return null else null
-            return of(state, Move(from, to, promotion))
+            return of(state, Move(from, to, promotion), withTactics)
+        }
+
+        private data class Tactics(
+            val allowsMateInOne: Boolean,
+            val hangsQueen: Boolean,
+            val leavesHangingPiece: Boolean,
+        )
+
+        private fun allowsMateInOne(after: GameState): Boolean =
+            after.legalMoves().any { reply ->
+                val next = copyAndPlay(after, reply) ?: return@any false
+                next.isCheck && next.legalMoves().isEmpty()
+            }
+
+        private fun hangsQueen(
+            piece: Piece,
+            move: Move,
+            captured: Piece?,
+            after: GameState,
+        ): Boolean {
+            if (piece.type != PieceType.QUEEN) return false
+            if (captured?.type == PieceType.QUEEN) return false
+            return after.legalMoves().any { reply -> reply.to == move.to }
+        }
+
+        private fun leavesHangingPiece(after: GameState): Boolean {
+            val opponent = after.sideToMove
+            for (reply in after.legalMoves()) {
+                val target = after.pieceAt(reply.to) ?: continue
+                if (target.color == opponent) continue
+                val capturedValue = valueOf(target.type)
+                if (capturedValue < 3) continue
+                val attacker = after.pieceAt(reply.from) ?: continue
+                val attackerValue = valueOf(attacker.type)
+                if (capturedValue > attackerValue) return true
+                val next = copyAndPlay(after, reply) ?: continue
+                val canRecapture = next.legalMoves().any { it.to == reply.to }
+                if (!canRecapture) return true
+            }
+            return false
+        }
+
+        private fun valueOf(type: PieceType): Int = when (type) {
+            PieceType.PAWN -> 1
+            PieceType.KNIGHT, PieceType.BISHOP -> 3
+            PieceType.ROOK -> 5
+            PieceType.QUEEN -> 9
+            PieceType.KING -> 0
         }
 
         private fun copyAndPlay(state: GameState, move: Move): GameState? {

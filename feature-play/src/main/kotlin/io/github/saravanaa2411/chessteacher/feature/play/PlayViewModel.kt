@@ -21,6 +21,8 @@ import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.core.engine.LevelSettings
+import io.github.saravanaa2411.chessteacher.core.engine.MercyTracker
+import io.github.saravanaa2411.chessteacher.core.engine.MistakeProfiles
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciInfo
 import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
@@ -155,6 +157,9 @@ class PlayViewModel(
     /** The stop of the last engine process, so a new start waits until it is gone. */
     private var stopJob: Job? = null
 
+    /** Counts bot moves in a row with the bot far ahead, for the Kids mercy rule. */
+    private val mercyTracker = MercyTracker()
+
     /** Guards the writes to [_uiState]; see [refresh]. */
     private val stateLock = Any()
 
@@ -263,6 +268,7 @@ class PlayViewModel(
         hintsUsed = 0
         startedAt = clock()
         resumeGame = null
+        mercyTracker.reset()
         gameToken++
         controller.newGame()
         controller.setOrientation(humanColor)
@@ -286,6 +292,7 @@ class PlayViewModel(
         resigned = false
         startedAt = 0L
         resumeGame = null
+        mercyTracker.reset()
         controller.newGame()
         leaving?.let { record -> persistLeaving(record, leavingToken) }
         refresh()
@@ -337,6 +344,7 @@ class PlayViewModel(
         saveError = null
         clearHint()
         hintsUsed = 0
+        mercyTracker.reset()
         gameToken++
         setSavedId(gameToken, saved.id)
         refresh()
@@ -643,6 +651,8 @@ class PlayViewModel(
                                 history = history,
                                 engine = botEngineAccess(manager),
                                 rng = random,
+                                mercyEnabled = MistakeProfiles.MERCY_IN_KIDS_ENABLED && mode == AppMode.KIDS,
+                                mercyTracker = mercyTracker,
                             )
                             if (picked == null) {
                                 BestMoveResult.NoMove
@@ -708,7 +718,7 @@ class PlayViewModel(
 
     /** Writes the bot move and its source to the debug log, never in a release build. */
     private fun logBotMove(bot: Bot, picked: PickedMove) {
-        debugLog?.invoke("Bot ${bot.name}: ${picked.move} from ${picked.source.label}")
+        debugLog?.invoke("Bot ${bot.name}: ${picked.move} from ${picked.sourceText}")
     }
 
     /** Sends the Hash and Threads options once for the current process. */

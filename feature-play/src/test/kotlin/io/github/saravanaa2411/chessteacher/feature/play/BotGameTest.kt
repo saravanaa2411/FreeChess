@@ -193,7 +193,8 @@ class BotGameTest {
 
     @Test
     fun undoBackIntoTheOpeningUsesTheBookAgain() {
-        val harness = Harness(bots = listOf(bookBot))
+        // Seed 6 keeps all three book rolls inside the default book chance after undo.
+        val harness = Harness(bots = listOf(bookBot), seed = 6)
         // The bot's style move after the human leaves the line.
         harness.reply(listOf("d7d5"))
         harness.startEngine()
@@ -323,6 +324,56 @@ class BotGameTest {
         assertFalse(harness.engine.written.contains("setoption name MultiPV value ${BotMovePicker.STYLE_MULTI_PV}"))
         assertFalse(harness.logs.any { it.startsWith("Bot ") })
         assertTrue(harness.engine.written.contains("go movetime ${LevelMapping.settingsFor(10).moveTimeMs}"))
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun aWeakBotAsksFiveLinesLogsTheSourceAndRestoresMultiPv() {
+        val bot = Bot("pip", "Pip", "🐣", "Just learned the rules.", BotStyle.BALANCED, 400, 1)
+        val harness = Harness(bots = listOf(bot), seed = 4)
+        harness.reply(listOf("e2e4", "d2d4", "g1f3", "b1c3", "a2a3"), scores = listOf(20, 10, 0, -10, -20))
+        harness.startEngine()
+        harness.viewModel.onBotChoice(bot)
+        harness.viewModel.onColorChoice(ColorChoice.BLACK)
+        harness.viewModel.startGame()
+
+        harness.await("the weak bot moved first") { it.moveHistory.size == 1 && !it.thinking }
+
+        val multiPv = harness.engine.written.filter { it.startsWith("setoption name MultiPV") }
+        assertEquals(
+            listOf(
+                "setoption name MultiPV value ${BotMovePicker.MISTAKE_MULTI_PV}",
+                "setoption name MultiPV value 1",
+            ),
+            multiPv,
+        )
+        val log = harness.logs.last { it.startsWith("Bot Pip: ") }
+        assertTrue(
+            "A weak bot logs Style or Mistake, not random moves: $log",
+            Regex("^Bot Pip: [a-h][1-8][a-h][1-8][qrbn]? from (Style|Mistake\\(.+\\))$").matches(log),
+        )
+        harness.viewModel.close()
+    }
+
+    @Test
+    fun aBalancedStrongBotUsesPlainBestMoveWithoutMultiPv() {
+        val bot = Bot("sofia", "Sofia", "🦢", "Steady play.", BotStyle.BALANCED, 1950, 14)
+        val harness = Harness(bots = listOf(bot), seed = 4)
+        harness.reply(listOf("e2e4"))
+        harness.startEngine()
+        harness.viewModel.onBotChoice(bot)
+        harness.viewModel.onColorChoice(ColorChoice.BLACK)
+        harness.viewModel.startGame()
+
+        harness.await("the balanced bot moved first") { it.moveHistory.size == 1 && !it.thinking }
+
+        assertEquals(listOf("e2e4"), uciHistoryOf(harness))
+        assertTrue(harness.logs.any { it == "Bot Sofia: e2e4 from Engine" })
+        assertFalse(
+            "A balanced strong bot needs no multi-line search",
+            harness.engine.written.any { it.startsWith("setoption name MultiPV") },
+        )
+        assertTrue(harness.engine.written.contains("go movetime ${LevelMapping.settingsFor(14).moveTimeMs}"))
         harness.viewModel.close()
     }
 
