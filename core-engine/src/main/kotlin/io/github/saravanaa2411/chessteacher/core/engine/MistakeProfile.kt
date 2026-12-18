@@ -3,13 +3,15 @@ package io.github.saravanaa2411.chessteacher.core.engine
 /**
  * How a weak bot makes beginner mistakes.
  *
- * [mistakeChance] is the chance per move to make a mistake. [allowedLossCp] is the most a
- * mistake may lose against the best line. [missMateInOneChance] is the chance to miss its
+ * [mistakeChance] is the chance per move to make a mistake. A mistake must lose between
+ * [minLossCp] and [allowedLossCp] against the best line: the minimum makes the mistake
+ * visible, the maximum keeps it plausible. [missMateInOneChance] is the chance to miss its
  * own mate in 1. [missFreeCaptureChance] is the chance to ignore a free capture.
  */
 data class MistakeProfile(
     val level: Int,
     val mistakeChance: Double,
+    val minLossCp: Int,
     val allowedLossCp: Int,
     val missMateInOneChance: Double,
     val missFreeCaptureChance: Double,
@@ -31,8 +33,11 @@ object MistakeProfiles {
     /** Below this score the bot fights on and makes no deliberate mistake. */
     const val NO_MISTAKE_BELOW_SCORE_CP: Int = -600
 
-    /** The top lines the engine reports for a bot with a mistake profile. */
-    const val MISTAKE_MULTI_PV: Int = 5
+    /** The most lines the engine reports for a bot with a mistake profile. */
+    const val MISTAKE_MULTI_PV: Int = 20
+
+    /** The depth cap of the wider mistake search. Short, so the bot still moves fast. */
+    const val MISTAKE_SEARCH_DEPTH: Int = 6
 
     /** A capture counts as a free piece when it gains this much over the next best line. */
     const val FREE_CAPTURE_MIN_GAIN_CP: Int = 150
@@ -60,17 +65,25 @@ object MistakeProfiles {
     const val MISTAKE_RETREAT_BONUS: Double = 0.5
     const val MISTAKE_CAPTURE_BONUS: Double = 0.2
     const val MISTAKE_CHECK_BONUS: Double = 0.2
+    /** A quiet move when the best move was a capture: the bot misses a free capture. */
+    const val MISTAKE_MISSED_CAPTURE_BONUS: Double = 0.8
+    /** A quiet move when the best move gave check: the bot misses a threat. */
+    const val MISTAKE_MISSED_THREAT_BONUS: Double = 0.8
 
-    /** The profile per level. Levels 9 and 10 have no profile on purpose. */
+    /**
+     * The profile per level. Levels 9 and 10 have no profile on purpose.
+     * The chance aims at about 1 visible mistake in 3 moves for level 1 and 1 in 12 for
+     * level 8. A position without a move inside the loss band makes no mistake.
+     */
     private val TABLE: Map<Int, MistakeProfile> = mapOf(
-        1 to MistakeProfile(1, mistakeChance = 0.35, allowedLossCp = 400, missMateInOneChance = 0.25, missFreeCaptureChance = 0.35),
-        2 to MistakeProfile(2, mistakeChance = 0.30, allowedLossCp = 350, missMateInOneChance = 0.20, missFreeCaptureChance = 0.30),
-        3 to MistakeProfile(3, mistakeChance = 0.26, allowedLossCp = 300, missMateInOneChance = 0.18, missFreeCaptureChance = 0.25),
-        4 to MistakeProfile(4, mistakeChance = 0.22, allowedLossCp = 260, missMateInOneChance = 0.12, missFreeCaptureChance = 0.20),
-        5 to MistakeProfile(5, mistakeChance = 0.18, allowedLossCp = 220, missMateInOneChance = 0.0, missFreeCaptureChance = 0.15),
-        6 to MistakeProfile(6, mistakeChance = 0.15, allowedLossCp = 180, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
-        7 to MistakeProfile(7, mistakeChance = 0.11, allowedLossCp = 150, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
-        8 to MistakeProfile(8, mistakeChance = 0.08, allowedLossCp = 120, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
+        1 to MistakeProfile(1, mistakeChance = 0.38, minLossCp = 150, allowedLossCp = 400, missMateInOneChance = 0.25, missFreeCaptureChance = 0.35),
+        2 to MistakeProfile(2, mistakeChance = 0.32, minLossCp = 130, allowedLossCp = 350, missMateInOneChance = 0.20, missFreeCaptureChance = 0.30),
+        3 to MistakeProfile(3, mistakeChance = 0.27, minLossCp = 110, allowedLossCp = 300, missMateInOneChance = 0.18, missFreeCaptureChance = 0.25),
+        4 to MistakeProfile(4, mistakeChance = 0.23, minLossCp = 95, allowedLossCp = 260, missMateInOneChance = 0.12, missFreeCaptureChance = 0.20),
+        5 to MistakeProfile(5, mistakeChance = 0.18, minLossCp = 80, allowedLossCp = 220, missMateInOneChance = 0.0, missFreeCaptureChance = 0.15),
+        6 to MistakeProfile(6, mistakeChance = 0.15, minLossCp = 60, allowedLossCp = 180, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
+        7 to MistakeProfile(7, mistakeChance = 0.11, minLossCp = 50, allowedLossCp = 150, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
+        8 to MistakeProfile(8, mistakeChance = 0.085, minLossCp = 40, allowedLossCp = 120, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0),
     )
 
     /** The profile of [level], or null for a strong bot that makes no deliberate mistakes. */

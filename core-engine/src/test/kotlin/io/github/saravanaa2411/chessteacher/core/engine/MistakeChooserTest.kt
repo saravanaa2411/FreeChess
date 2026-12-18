@@ -38,7 +38,7 @@ class MistakeChooserTest {
             "a2a3" to MoveFeatures(isPawnPush = true),
             "h2h3" to MoveFeatures(isPawnPush = true),
         )
-        for (level in listOf(1, 5, 8)) {
+        for (level in 1..8) {
             val p = profile(level)
             val measured = rate(p, candidates, features)
             assertTrue(
@@ -75,8 +75,30 @@ class MistakeChooserTest {
                     bestScore - score <= p.allowedLossCp,
                     "Level $level chose a loss of ${bestScore - score}",
                 )
-                if (chosen.wasMistake) assertNotNull(chosen.kind)
+                if (chosen.wasMistake) {
+                    assertNotNull(chosen.kind)
+                    assertTrue(
+                        bestScore - score >= p.minLossCp,
+                        "Level $level chose a loss of ${bestScore - score} below ${p.minLossCp}",
+                    )
+                }
             }
+        }
+    }
+
+    @Test
+    fun aMoveBelowMinLossIsNeverPickedAsAMistake() {
+        // Losses of 10 and 90: inside allowedLossCp of level 1 (400), below minLossCp (150).
+        val candidates = listOf(cp("e2e4", 100), cp("a2a3", 90), cp("h2h3", 10))
+        val features = features(
+            "e2e4" to MoveFeatures(),
+            "a2a3" to MoveFeatures(isPawnPush = true),
+            "h2h3" to MoveFeatures(isPawnPush = true),
+        )
+        val rng = Random(3)
+        repeat(1000) {
+            val chosen = MistakeChooser.choose(candidates, features, profile(1), rng)
+            assertEquals(ChosenMove("e2e4", wasMistake = false), chosen)
         }
     }
 
@@ -95,33 +117,48 @@ class MistakeChooserTest {
 
     @Test
     fun neverHangsTheQueenForNothing() {
-        val candidates = listOf(cp("e2e4", 100), cp("d1h5", 90), cp("a2a3", 80))
         val features = features(
             "e2e4" to MoveFeatures(),
             "d1h5" to MoveFeatures(hangsQueen = true),
             "a2a3" to MoveFeatures(isPawnPush = true),
         )
-        for (level in listOf(1, 5, 8)) {
+        for (level in 1..8) {
+            val p = profile(level)
+            val loss = (p.minLossCp + p.allowedLossCp) / 2
+            val candidates = listOf(
+                cp("e2e4", 100),
+                cp("d1h5", 100 - loss),
+                cp("a2a3", 100 - loss),
+            )
             val rng = Random(11)
+            var mistakes = 0
             repeat(1000) {
-                val chosen = MistakeChooser.choose(candidates, features, profile(level), rng)
+                val chosen = MistakeChooser.choose(candidates, features, p, rng)
                 assertTrue(chosen?.move != "d1h5", "Level $level threw the queen away")
+                if (chosen?.wasMistake == true) mistakes++
             }
+            assertTrue(mistakes > 0, "Level $level needs a real mistake pool")
         }
     }
 
     @Test
     fun neverAllowsMateInOneBelowTheTopTier() {
-        val candidates = listOf(cp("e2e4", 100), cp("f2f3", 80), cp("a2a3", 70))
         val features = features(
             "e2e4" to MoveFeatures(),
             "f2f3" to MoveFeatures(isPawnPush = true, allowsMateInOne = true),
             "a2a3" to MoveFeatures(isPawnPush = true),
         )
-        for (level in listOf(5, 8)) {
+        for (level in 2..8) {
+            val p = profile(level)
+            val loss = (p.minLossCp + p.allowedLossCp) / 2
+            val candidates = listOf(
+                cp("e2e4", 100),
+                cp("f2f3", 100 - loss),
+                cp("a2a3", 100 - loss),
+            )
             val rng = Random(13)
             repeat(1000) {
-                val chosen = MistakeChooser.choose(candidates, features, profile(level), rng)
+                val chosen = MistakeChooser.choose(candidates, features, p, rng)
                 assertTrue(chosen?.move != "f2f3", "Level $level allowed a mate in 1")
             }
         }
@@ -129,7 +166,8 @@ class MistakeChooserTest {
 
     @Test
     fun theTopTierMayAllowMateInOneNowAndThen() {
-        val candidates = listOf(cp("e2e4", 100), cp("f2f3", 80))
+        // Loss 200: inside the level 1 band 150 to 400.
+        val candidates = listOf(cp("e2e4", 100), cp("f2f3", -100))
         val features = features(
             "e2e4" to MoveFeatures(),
             "f2f3" to MoveFeatures(isPawnPush = true, allowsMateInOne = true),
@@ -234,7 +272,14 @@ class MistakeChooserTest {
 
     @Test
     fun theKindMatchesTheChosenMistake() {
-        val always = MistakeProfile(5, mistakeChance = 1.0, allowedLossCp = 220, missMateInOneChance = 0.0, missFreeCaptureChance = 0.0)
+        val always = MistakeProfile(
+            5,
+            mistakeChance = 1.0,
+            minLossCp = 80,
+            allowedLossCp = 220,
+            missMateInOneChance = 0.0,
+            missFreeCaptureChance = 0.0,
+        )
         val best = cp("e2e4", 100)
 
         val hanging = features(
@@ -243,7 +288,7 @@ class MistakeChooserTest {
         )
         assertEquals(
             MistakeKind.HUNG_A_PIECE,
-            MistakeChooser.choose(listOf(best, cp("b2b4", 50)), hanging, always, Random(1))?.kind,
+            MistakeChooser.choose(listOf(best, cp("b2b4", 0)), hanging, always, Random(1))?.kind,
         )
 
         val passive = features(
@@ -252,7 +297,7 @@ class MistakeChooserTest {
         )
         assertEquals(
             MistakeKind.PASSIVE_MOVE,
-            MistakeChooser.choose(listOf(best, cp("a2a3", 50)), passive, always, Random(1))?.kind,
+            MistakeChooser.choose(listOf(best, cp("a2a3", 0)), passive, always, Random(1))?.kind,
         )
 
         val tactic = features(
@@ -261,13 +306,13 @@ class MistakeChooserTest {
         )
         assertEquals(
             MistakeKind.MISSED_TACTIC,
-            MistakeChooser.choose(listOf(best, cp("d2d4", 50)), tactic, always, Random(1))?.kind,
+            MistakeChooser.choose(listOf(best, cp("d2d4", 0)), tactic, always, Random(1))?.kind,
         )
     }
 
     @Test
     fun sameSeedGivesSameResultAndDifferentSeedsDiffer() {
-        val candidates = listOf(cp("e2e4", 100), cp("a2a3", 20), cp("h2h3", 0))
+        val candidates = listOf(cp("e2e4", 100), cp("a2a3", -100), cp("h2h3", -250))
         val features = features(
             "e2e4" to MoveFeatures(),
             "a2a3" to MoveFeatures(isPawnPush = true),
@@ -329,9 +374,13 @@ class MistakeChooserTest {
         for (level in 9..20) assertNull(MistakeProfiles.forLevel(level), "Level $level must have no profile")
         for (level in 1..8) {
             val p = profile(level)
+            assertTrue(p.minLossCp in 1 until p.allowedLossCp)
             assertTrue(p.allowedLossCp in 1..MistakeProfiles.MAX_ALLOWED_LOSS_CP)
             if (level >= 5) assertEquals(0.0, p.missMateInOneChance)
             if (level >= 6) assertEquals(0.0, p.missFreeCaptureChance)
         }
+        // The target rates: about 1 visible mistake in 3 moves for level 1 and in 12 for level 8.
+        assertTrue(abs(profile(1).mistakeChance - 1.0 / 3.0) <= 0.06)
+        assertTrue(abs(profile(8).mistakeChance - 1.0 / 12.0) <= 0.02)
     }
 }

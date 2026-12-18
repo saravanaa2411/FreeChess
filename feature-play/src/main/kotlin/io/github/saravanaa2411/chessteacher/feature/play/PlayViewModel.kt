@@ -160,6 +160,9 @@ class PlayViewModel(
     /** Counts bot moves in a row with the bot far ahead, for the Kids mercy rule. */
     private val mercyTracker = MercyTracker()
 
+    /** Bot moves of this game, for the debug-only line. Never saved. */
+    private val botMoveDebug = mutableListOf<PickedMove>()
+
     /** Guards the writes to [_uiState]; see [refresh]. */
     private val stateLock = Any()
 
@@ -269,6 +272,7 @@ class PlayViewModel(
         startedAt = clock()
         resumeGame = null
         mercyTracker.reset()
+        synchronized(stateLock) { botMoveDebug.clear() }
         gameToken++
         controller.newGame()
         controller.setOrientation(humanColor)
@@ -293,6 +297,7 @@ class PlayViewModel(
         startedAt = 0L
         resumeGame = null
         mercyTracker.reset()
+        synchronized(stateLock) { botMoveDebug.clear() }
         controller.newGame()
         leaving?.let { record -> persistLeaving(record, leavingToken) }
         refresh()
@@ -345,6 +350,7 @@ class PlayViewModel(
         clearHint()
         hintsUsed = 0
         mercyTracker.reset()
+        synchronized(stateLock) { botMoveDebug.clear() }
         gameToken++
         setSavedId(gameToken, saved.id)
         refresh()
@@ -531,8 +537,10 @@ class PlayViewModel(
             refresh()
             return
         }
-        if (controller.game.sideToMove == humanColor) controller.undo()
+        val botMoveUndone = controller.game.sideToMove == humanColor
+        if (botMoveUndone) controller.undo()
         controller.undo()
+        if (botMoveUndone) synchronized(stateLock) { botMoveDebug.removeLastOrNull() }
         refresh()
         autosave()
     }
@@ -670,7 +678,10 @@ class PlayViewModel(
                         // A cancelled search may still bring a move back. Drop it.
                         is BestMoveResult.Move -> {
                             if (token == searchToken) {
-                                botPick?.let { (chosenBot, picked) -> logBotMove(chosenBot, picked) }
+                                botPick?.let { (chosenBot, picked) ->
+                                    logBotMove(chosenBot, picked)
+                                    synchronized(stateLock) { botMoveDebug += picked }
+                                }
                                 playEngineMove(result.move)
                             }
                             break
@@ -1130,6 +1141,22 @@ class PlayViewModel(
         mode = mode,
         soundVolume = soundVolume,
         showCoordinates = showCoordinates,
+        botDebug = if (debugLog != null) {
+            val last = synchronized(stateLock) { botMoveDebug.lastOrNull() }
+            if (last == null) {
+                null
+            } else {
+                val moves = synchronized(stateLock) { botMoveDebug.toList() }
+                BotDebugInfo(
+                    sourceText = last.sourceText,
+                    scoreLossCp = last.scoreLossCp,
+                    mistakes = moves.count { it.wasMistake },
+                    botMoves = moves.size,
+                )
+            }
+        } else {
+            null
+        },
     )
 
     /** The rules result, or the loss of a human who resigned. */

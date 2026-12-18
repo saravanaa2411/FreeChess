@@ -108,7 +108,7 @@ class BotMovePickerTest {
             rng = Random(1),
             bookChance = 1.0,
         )
-        assertEquals(PickedMove("d7d5", MoveSource.STYLE), picked)
+        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0), picked)
         assertTrue("The engine must be asked after the deviation", access.candidateCalls == 1)
 
         val later = BotMovePicker.pick(
@@ -136,7 +136,7 @@ class BotMovePickerTest {
             bookChance = 1.0,
             maxBookPlies = 3,
         )
-        assertEquals(PickedMove("d7d5", MoveSource.STYLE), atLimit)
+        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0), atLimit)
         assertEquals(1, access.candidateCalls)
 
         val beforeLimit = BotMovePicker.pick(
@@ -165,7 +165,7 @@ class BotMovePickerTest {
             rng = Random(1),
             bookChance = 1.0,
         )
-        assertEquals(PickedMove("g1f3", MoveSource.STYLE), picked)
+        assertEquals(PickedMove("g1f3", MoveSource.STYLE, scoreLossCp = 0), picked)
         assertNotEquals("e2e4", picked?.move)
     }
 
@@ -228,8 +228,8 @@ class BotMovePickerTest {
             rng = Random(1),
         )
 
-        assertEquals(PickedMove("c4f7", MoveSource.STYLE), aggressivePick)
-        assertEquals(PickedMove("e1g1", MoveSource.STYLE), defensivePick)
+        assertEquals(PickedMove("c4f7", MoveSource.STYLE, scoreLossCp = 5), aggressivePick)
+        assertEquals(PickedMove("e1g1", MoveSource.STYLE, scoreLossCp = 0), defensivePick)
         assertNotEquals(aggressivePick, defensivePick)
         val settings = LevelMapping.settingsFor(10)
         assertEquals(BotMovePicker.STYLE_MULTI_PV, access.lastMultiPv)
@@ -285,14 +285,15 @@ class BotMovePickerTest {
     private val mistakesGame = stateAfter("e2e4", "e7e5")
     private val mistakesHistory = listOf("e2e4", "e7e5")
 
+    // `a2a3` loses 200 cp against the best line: inside the level 1 band 150 to 400.
     private val weakCandidates = listOf(
         CandidateMove("g1f3", scoreCp = 30),
         CandidateMove("b1c3", scoreCp = 0),
-        CandidateMove("a2a3", scoreCp = -50),
+        CandidateMove("a2a3", scoreCp = -170),
     )
 
     @Test
-    fun aWeakBotAsksForFiveLinesAndReturnsMistakesWithKind() = runBlocking {
+    fun aWeakBotAsksForManyLinesAndReturnsMistakesWithKind() = runBlocking {
         val bot = bot(level = 1)
         val access = FakeAccess(candidates = weakCandidates)
         val rng = Random(3)
@@ -312,6 +313,8 @@ class BotMovePickerTest {
                 assertTrue("A mistake needs a kind", picked.kind != null)
                 assertTrue("Bad log text: ${picked.sourceText}", picked.sourceText.startsWith("Mistake("))
                 assertNotEquals("The best move is not a mistake", "g1f3", picked.move)
+                assertEquals("a2a3", picked.move)
+                assertEquals(200, picked.scoreLossCp)
             } else {
                 styles++
                 assertEquals(MoveSource.STYLE, picked.source)
@@ -321,6 +324,28 @@ class BotMovePickerTest {
         assertTrue("Level 1 must make mistakes", mistakes > 0)
         assertTrue("Level 1 must also play normal style moves", styles > 0)
         assertEquals(BotMovePicker.MISTAKE_MULTI_PV, access.lastMultiPv)
+        assertEquals(MistakeProfiles.MISTAKE_SEARCH_DEPTH, access.lastLimits?.depth)
+        assertEquals(
+            LevelMapping.settingsFor(1).moveTimeMs + BotMovePicker.SEARCH_EXTRA_MS,
+            access.lastLimits?.moveTimeMs,
+        )
+    }
+
+    @Test
+    fun theMistakeSearchAsksForAtMostTheLegalMoveCount() = runBlocking {
+        // Six legal moves: four king moves and two pawn moves. MultiPV must be 6, not 20.
+        val fen = "7k/8/8/8/8/8/7P/6K1 w - - 0 1"
+        val game = GameState.fromFen(fen)!!
+        assertEquals(6, game.legalMoves().size)
+        val access = FakeAccess(candidates = listOf(CandidateMove("g1f2", scoreCp = 0)))
+        BotMovePicker.pick(
+            game = game,
+            bot = bot(level = 1),
+            history = emptyList(),
+            engine = access,
+            rng = Random(1),
+        )
+        assertEquals(6, access.lastMultiPv)
     }
 
     @Test

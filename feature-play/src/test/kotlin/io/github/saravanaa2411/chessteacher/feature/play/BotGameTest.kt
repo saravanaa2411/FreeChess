@@ -80,6 +80,7 @@ class BotGameTest {
         private val bots: List<Bot>,
         seed: Int = 1,
         searchTimeoutMillis: Long = 5_000,
+        debug: Boolean = true,
     ) {
         val engine = ObservedEngine()
         val repository = FakeGameRepository()
@@ -96,7 +97,7 @@ class BotGameTest {
             settingsRepository = settings,
             dispatcher = kotlinx.coroutines.Dispatchers.Default,
             random = Random(seed),
-            debugLog = { logs += it },
+            debugLog = if (debug) { { logs += it } } else null,
             bots = bots,
         )
 
@@ -375,6 +376,60 @@ class BotGameTest {
         )
         assertTrue(harness.engine.written.contains("go movetime ${LevelMapping.settingsFor(14).moveTimeMs}"))
         harness.viewModel.close()
+    }
+
+    @Test
+    fun botDebugShowsTheBookMoveAndIsHiddenWithoutDebugLog() {
+        val harness = Harness(bots = listOf(bookBot))
+        harness.reply(listOf("d2d4"))
+        harness.startEngine()
+        harness.viewModel.onBotChoice(bookBot)
+        harness.viewModel.onColorChoice(ColorChoice.BLACK)
+        harness.viewModel.startGame()
+        harness.await("the bot opened from the book") { it.moveHistory.size == 1 && !it.thinking }
+        assertEquals(BotDebugInfo("Book", null, 0, 1), harness.viewModel.uiState.value.botDebug)
+        harness.viewModel.close()
+
+        val plainHarness = Harness(bots = listOf(bookBot), debug = false)
+        plainHarness.reply(listOf("d2d4"))
+        plainHarness.startEngine()
+        plainHarness.viewModel.onBotChoice(bookBot)
+        plainHarness.viewModel.onColorChoice(ColorChoice.BLACK)
+        plainHarness.viewModel.startGame()
+        plainHarness.await("the bot opened from the book") { it.moveHistory.size == 1 && !it.thinking }
+        assertEquals(null, plainHarness.viewModel.uiState.value.botDebug)
+        plainHarness.viewModel.close()
+    }
+
+    @Test
+    fun botDebugShowsTheMistakeCountAndTheBandLoss() {
+        val bot = Bot("pip", "Pip", "🐣", "Just learned the rules.", BotStyle.BALANCED, 400, 1)
+        var found = false
+        for (seed in 1..80) {
+            val harness = Harness(bots = listOf(bot), seed = seed)
+            harness.reply(
+                listOf("e2e4", "d2d4", "g1f3", "b1c3", "a2a3"),
+                scores = listOf(20, -150, -200, -250, -300),
+            )
+            harness.startEngine()
+            harness.viewModel.onBotChoice(bot)
+            harness.viewModel.onColorChoice(ColorChoice.BLACK)
+            harness.viewModel.startGame()
+            harness.await("the weak bot moved first") { it.moveHistory.size == 1 && !it.thinking }
+            val debug = harness.viewModel.uiState.value.botDebug
+            assertNotNull(debug)
+            if (debug!!.mistakes == 1) {
+                assertEquals(1, debug.botMoves)
+                assertTrue("Source must show the kind: ${debug.sourceText}", debug.sourceText.startsWith("Mistake("))
+                val loss = debug.scoreLossCp
+                assertTrue("Loss must be in the band: $loss", loss != null && loss in 150..400)
+                found = true
+                harness.viewModel.close()
+                break
+            }
+            harness.viewModel.close()
+        }
+        assertTrue("Need a seed that makes a visible mistake", found)
     }
 
     private fun uciHistoryOf(harness: Harness): List<String> {

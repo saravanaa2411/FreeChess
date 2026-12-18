@@ -24,6 +24,14 @@ sealed interface PlayStatus {
     data class Finished(val result: GameResult, val resigned: Boolean) : PlayStatus
 }
 
+/** Debug-only data of the last bot move. Null in release builds. */
+data class BotDebugInfo(
+    val sourceText: String,
+    val scoreLossCp: Int?,
+    val mistakes: Int,
+    val botMoves: Int,
+)
+
 /** What the play screen shows. The board snapshot holds the position and the highlights. */
 data class PlayUiState(
     val board: BoardUiState,
@@ -78,6 +86,8 @@ data class PlayUiState(
     val soundVolume: SoundVolume = SoundVolume.LOW,
     /** True when the board shows the file and rank letters. */
     val showCoordinates: Boolean = true,
+    /** Debug-only line of the last bot move. Null in release builds. */
+    val botDebug: BotDebugInfo? = null,
 ) {
 
     /** True when the first hint step is done and the arrow is next. */

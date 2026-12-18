@@ -39,6 +39,7 @@
     <string name="resign">Resign</string>
     <string name="hints_label">Hints</string>
     <string name="hints_used">Hints used: %1$d</string>
+    <string name="bot_debug_line">Bot debug: %1$s, loss %2$s cp, mistakes this game: %3$d of %4$d moves</string>
     <string name="sound_on">Sound on</string>
     <string name="sound_off">Sound off</string>
     <string name="moves">Moves</string>

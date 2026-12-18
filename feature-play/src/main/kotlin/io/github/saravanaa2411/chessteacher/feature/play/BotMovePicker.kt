@@ -38,6 +38,8 @@ data class PickedMove(
     val source: MoveSource,
     val wasMistake: Boolean = false,
     val kind: MistakeKind? = null,
+    /** How much the move loses against the best line, in centipawns. Null when unknown. */
+    val scoreLossCp: Int? = null,
 ) {
     /** The source text of the debug log: Book, Style, Engine or Mistake(<kind>). */
     val sourceText: String
@@ -86,7 +88,6 @@ object BotMovePicker {
 
     /** The small extra time for a multi-line search, on top of the Level move time. */
     const val SEARCH_EXTRA_MS: Long = 200L
-
     /**
      * Picks the move of [bot] for [game] with the moves [history] played so far.
      *
@@ -121,8 +122,21 @@ object BotMovePicker {
             return plainMove(engine, fen, settings)
         }
 
-        val limits = SearchLimits(moveTimeMs = settings.moveTimeMs + SEARCH_EXTRA_MS)
-        val multiPv = if (profile != null) MISTAKE_MULTI_PV else STYLE_MULTI_PV
+        val legalUcis = game.legalMoves().map { it.toUci() }.toSet()
+        val multiPv = if (profile != null) {
+            // Score many moves, so the mistake pool has visible beginner mistakes too.
+            minOf(legalUcis.size, MISTAKE_MULTI_PV).coerceAtLeast(1)
+        } else {
+            STYLE_MULTI_PV
+        }
+        val limits = if (profile != null) {
+            SearchLimits(
+                depth = MistakeProfiles.MISTAKE_SEARCH_DEPTH,
+                moveTimeMs = settings.moveTimeMs + SEARCH_EXTRA_MS,
+            )
+        } else {
+            SearchLimits(moveTimeMs = settings.moveTimeMs + SEARCH_EXTRA_MS)
+        }
         val candidates = try {
             engine.candidateMoves(fen, limits, multiPv)
         } catch (e: CancellationException) {
@@ -134,7 +148,6 @@ object BotMovePicker {
             val features: Map<String, MoveFeatures>
             val styleCandidates: List<CandidateMove>
             if (profile != null) {
-                val legalUcis = game.legalMoves().map { it.toUci() }.toSet()
                 val map = mutableMapOf<String, MoveFeatures>()
                 for (uci in legalUcis) {
                     map[uci] = MoveFeatures.of(fen, uci) ?: MoveFeatures()
@@ -163,11 +176,13 @@ object BotMovePicker {
                         rng = rng,
                     )
                     if (chosen != null && chosen.wasMistake && chosen.move in legalUcis) {
+                        val chosenCandidate = styleCandidates.firstOrNull { it.uci == chosen.move }
                         return PickedMove(
                             move = chosen.move,
                             source = MoveSource.MISTAKE,
                             wasMistake = true,
                             kind = chosen.kind,
+                            scoreLossCp = chosenCandidate?.let { lossAgainstBest(best, it) },
                         )
                     }
                 }
@@ -184,9 +199,29 @@ object BotMovePicker {
                 maxLossCp = styleWeights.maxLossCp,
                 rng = rng,
             )
-            if (chosen != null) return PickedMove(chosen, MoveSource.STYLE)
+            if (chosen != null) {
+                val best = styleCandidates.maxByOrNull { it.strength }
+                val chosenCandidate = styleCandidates.firstOrNull { it.uci == chosen }
+                return PickedMove(
+                    move = chosen,
+                    source = MoveSource.STYLE,
+                    scoreLossCp = if (best != null && chosenCandidate != null) {
+                        lossAgainstBest(best, chosenCandidate)
+                    } else {
+                        null
+                    },
+                )
+            }
         }
         return plainMove(engine, fen, settings)
+    }
+
+    /** The loss of [chosen] against [best], in centipawns. Null for mate scores or no score. */
+    private fun lossAgainstBest(best: CandidateMove, chosen: CandidateMove): Int? {
+        if (best.mateIn != null || chosen.mateIn != null) return null
+        val bestCp = best.scoreCp ?: return null
+        val chosenCp = chosen.scoreCp ?: return null
+        return (bestCp - chosenCp).coerceAtLeast(0)
     }
 
     /** The next move of the opening book, or null when the bot leaves the book now. */

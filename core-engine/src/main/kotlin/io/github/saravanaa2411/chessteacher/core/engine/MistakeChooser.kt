@@ -26,10 +26,13 @@ data class ChosenMove(
  * move, the profile and the random source. [features] must contain an entry for every legal
  * move: a candidate without an entry counts as illegal and is never chosen.
  *
+ * A mistake must lose between [MistakeProfile.minLossCp] and [MistakeProfile.allowedLossCp]
+ * against the best line, so the mistake is visible but still plausible.
+ *
  * Guards (always): no illegal move, no queen thrown away for nothing, no mate in 1 against
  * us below the top allowed-loss tier, no mistake when the bot is already losing by more
- * than [MistakeProfiles.NO_MISTAKE_BELOW_SCORE_CP], no mistake when there is no weaker
- * legal candidate inside [MistakeProfile.allowedLossCp].
+ * than [MistakeProfiles.NO_MISTAKE_BELOW_SCORE_CP], no mistake with one legal move, no
+ * mistake when there is no legal candidate inside the loss band.
  */
 object MistakeChooser {
 
@@ -52,6 +55,8 @@ object MistakeChooser {
         )
         val best = sorted.first()
         val normal = ChosenMove(best.uci, wasMistake = false, kind = null)
+        if (sorted.size == 1) return normal
+        val bestFeatures = features[best.uci] ?: MoveFeatures()
 
         // Miss our own mate in 1.
         val mateInOneExists = sorted.any { it.mateIn == 1 }
@@ -67,7 +72,7 @@ object MistakeChooser {
                     bestNonMate.strength - candidate.strength <= profile.allowedLossCp
             }
             val guarded = guardFilter(pool, features, profile, rng)
-            val pick = weightedPick(guarded, features, rng) ?: return normal
+            val pick = weightedPick(guarded, features, rng, bestFeatures) ?: return normal
             return ChosenMove(pick.uci, wasMistake = true, kind = MistakeKind.MISSED_MATE)
         }
 
@@ -83,7 +88,7 @@ object MistakeChooser {
             if (rng.nextDouble() >= profile.missFreeCaptureChance) return normal
             val pool = weakenWithin(sorted, best, profile)
             val guarded = guardFilter(pool, features, profile, rng)
-            val pick = weightedPick(guarded, features, rng) ?: return normal
+            val pick = weightedPick(guarded, features, rng, bestFeatures) ?: return normal
             return ChosenMove(pick.uci, wasMistake = true, kind = MistakeKind.MISSED_FREE_CAPTURE)
         }
 
@@ -94,11 +99,14 @@ object MistakeChooser {
         if (profile.allowedLossCp <= 0) return normal
         val pool = weakenWithin(sorted, best, profile)
         val guarded = guardFilter(pool, features, profile, rng)
-        val pick = weightedPick(guarded, features, rng) ?: return normal
+        val pick = weightedPick(guarded, features, rng, bestFeatures) ?: return normal
         return ChosenMove(pick.uci, wasMistake = true, kind = classify(pick, features))
     }
 
-    /** Weaker legal lines than [best] within [MistakeProfile.allowedLossCp], best first. */
+    /**
+     * Weaker legal lines than [best] whose loss is inside the band
+     * [MistakeProfile.minLossCp] to [MistakeProfile.allowedLossCp], best first.
+     */
     private fun weakenWithin(
         sorted: List<CandidateMove>,
         best: CandidateMove,
@@ -110,7 +118,7 @@ object MistakeChooser {
             if (candidate.uci == best.uci) return@filter false
             if (candidate.isMated && !bestIsMated) return@filter false
             val loss = bestStrength - candidate.strength
-            loss > 0 && loss <= profile.allowedLossCp
+            loss >= profile.minLossCp && loss <= profile.allowedLossCp
         }
     }
 
@@ -143,28 +151,32 @@ object MistakeChooser {
         pool: List<CandidateMove>,
         features: Map<String, MoveFeatures>,
         rng: Random,
+        bestFeatures: MoveFeatures = MoveFeatures(),
     ): CandidateMove? {
         if (pool.isEmpty()) return null
         val ordered = pool.sortedWith(
             compareByDescending<CandidateMove> { it.strength }.thenBy { it.uci },
         )
-        val total = ordered.sumOf { weight(it, features[it.uci] ?: MoveFeatures()) }
+        val total = ordered.sumOf { weight(it, features[it.uci] ?: MoveFeatures(), bestFeatures) }
         if (total <= 0.0) return ordered.first()
         var roll = rng.nextDouble() * total
         for (candidate in ordered) {
-            roll -= weight(candidate, features[candidate.uci] ?: MoveFeatures())
+            roll -= weight(candidate, features[candidate.uci] ?: MoveFeatures(), bestFeatures)
             if (roll < 0.0) return candidate
         }
         return ordered.last()
     }
 
-    private fun weight(candidate: CandidateMove, f: MoveFeatures): Double {
+    private fun weight(candidate: CandidateMove, f: MoveFeatures, bestFeatures: MoveFeatures): Double {
         var w = MistakeProfiles.MISTAKE_BASE_WEIGHT
-        if (!f.isCapture && !f.givesCheck && !f.isPromotion) w += MistakeProfiles.MISTAKE_QUIET_BONUS
+        val quiet = !f.isCapture && !f.givesCheck && !f.isPromotion
+        if (quiet) w += MistakeProfiles.MISTAKE_QUIET_BONUS
         if (f.leavesHangingPiece) w += MistakeProfiles.MISTAKE_HANGING_PIECE_BONUS
         if (f.retreatsPiece) w += MistakeProfiles.MISTAKE_RETREAT_BONUS
         if (f.isCapture) w += MistakeProfiles.MISTAKE_CAPTURE_BONUS
         if (f.givesCheck) w += MistakeProfiles.MISTAKE_CHECK_BONUS
+        if (bestFeatures.isCapture && !f.isCapture) w += MistakeProfiles.MISTAKE_MISSED_CAPTURE_BONUS
+        if (bestFeatures.givesCheck && !f.givesCheck) w += MistakeProfiles.MISTAKE_MISSED_THREAT_BONUS
         return w
     }
 

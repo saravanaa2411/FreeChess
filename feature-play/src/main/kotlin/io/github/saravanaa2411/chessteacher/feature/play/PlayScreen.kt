@@ -210,6 +210,19 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
             style = MaterialTheme.typography.titleMedium,
         )
 
+        state.botDebug?.let { debug ->
+            Text(
+                text = stringResource(
+                    R.string.bot_debug_line,
+                    debug.sourceText,
+                    debug.scoreLossCp?.toString() ?: "?",
+                    debug.mistakes,
+                    debug.botMoves,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
         if (state.thinking) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
