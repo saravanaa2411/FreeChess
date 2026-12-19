@@ -64,6 +64,9 @@ class MainViewModel(
         botMessages = botMessages,
     )
 
+    /** The bots loaded from bots.json, also used by the debug engine smoke test. */
+    val bots: List<Bot> = bots
+
     /** The list of saved games and the review of one game. */
     val games: GamesViewModel = GamesViewModel(repository = repository, bots = bots)
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.engine.StrengthLabels
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 
 /**
@@ -149,14 +150,32 @@ private fun GameRow(game: SavedGame, bot: Bot?, onOpen: () -> Unit, onDelete: ()
                     text = formatGameDate(game.startedAt),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(
-                    text = if (bot != null) {
-                        stringResource(R.string.bot_detail, botLabel(bot), moveCount(game.moveCount))
-                    } else {
-                        stringResource(R.string.game_level_and_moves, game.level, moveCount(game.moveCount))
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (bot != null) {
+                        BotAvatar(bot.avatar, size = 24.dp)
+                    }
+                    Text(
+                        text = if (bot != null) {
+                            stringResource(
+                                R.string.bot_game_detail,
+                                bot.name,
+                                botEloLabel(bot),
+                                moveCount(game.moveCount),
+                            )
+                        } else {
+                            stringResource(
+                                R.string.level_game_detail,
+                                game.level,
+                                eloLabel(StrengthLabels.levelElo(game.level)),
+                                moveCount(game.moveCount),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 Text(
                     text = game.resultText ?: stringResource(R.string.in_progress),
                     style = MaterialTheme.typography.bodyMedium,
@@ -168,10 +187,6 @@ private fun GameRow(game: SavedGame, bot: Bot?, onOpen: () -> Unit, onDelete: ()
         }
     }
 }
-
-/** The avatar and name of one bot, for example "🐢 Toby". */
-@Composable
-private fun botLabel(bot: Bot): String = stringResource(R.string.bot_label, bot.avatar, bot.name)
 
 /** "1 move" or "40 moves". */
 @Composable
@@ -189,22 +204,41 @@ private fun ReviewArea(review: GameReview, bot: Bot?, viewModel: GamesViewModel,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = review.title ?: stringResource(R.string.game_default_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
+            if (bot != null) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BotAvatar(bot.avatar, size = 32.dp)
+                    Text(
+                        text = stringResource(R.string.bot_name_elo, bot.name, botEloLabel(bot)),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+            } else {
+                Text(
+                    text = review.title ?: stringResource(R.string.game_default_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             TextButton(onClick = onBack) {
                 Text(stringResource(R.string.back_to_list))
             }
         }
         Text(
             text = if (bot != null) {
-                stringResource(R.string.bot_detail, botLabel(bot), formatGameDate(review.startedAt))
+                stringResource(
+                    R.string.bot_detail,
+                    formatGameDate(review.startedAt),
+                    moveCount(review.moveCount),
+                )
             } else {
                 stringResource(
-                    R.string.game_level_and_moves,
+                    R.string.level_game_detail,
                     review.level,
+                    eloLabel(StrengthLabels.levelElo(review.level)),
                     formatGameDate(review.startedAt),
                 )
             },

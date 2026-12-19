@@ -58,12 +58,6 @@ object LevelMapping {
     /** The strongest Elo the engine accepts. */
     const val MAX_ELO: Int = EngineManager.MAX_ELO
 
-    /** The approximate Elo of each level, from level 1 to level 20. */
-    private val ELO_BY_LEVEL = intArrayOf(
-        600, 750, 900, 1000, 1100, 1200, 1260, 1320, 1400, 1500,
-        1600, 1700, 1800, 1900, 2000, 2150, 2300, 2500, 2750, 3190,
-    )
-
     /** Engine Skill Level for levels 1 to 7, the levels below the Elo limit. */
     private val SKILL_BY_LEVEL = intArrayOf(0, 1, 2, 2, 3, 4, 5)
 
@@ -85,7 +79,7 @@ object LevelMapping {
     /** The settings for [level]. A level outside 1 to 20 is pulled into that range. */
     fun settingsFor(level: Int): LevelSettings {
         val clamped = level.coerceIn(MIN_LEVEL, MAX_LEVEL)
-        val elo = ELO_BY_LEVEL[clamped - 1]
+        val elo = StrengthLabels.levelElo(clamped)
         if (clamped == MAX_LEVEL) {
             return LevelSettings(
                 level = clamped,

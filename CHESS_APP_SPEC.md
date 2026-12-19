@@ -96,12 +96,21 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 
 - **Done when:** a full game can be played and finished at several levels; engine is killed cleanly on app exit.
 
-### M2 — Bots with personalities
+### M2 — Bots with personalities (done, P2.10)
 - 15-20 bots from ~400 to 3000 Elo, each with name, avatar, short bio, and playing style.
 - Style via engine settings: aggressive/defensive can be approximated with move choice among top MultiPV lines and opening preferences.
 - Beginner bots make deliberate "oops" mistakes and react with short messages (cheer, tease, encourage).
 - Bots defined in a data file (JSON), so adding bots needs no code.
 - **Done when:** user picks a bot, plays, and sees reaction messages.
+- **Known limits (M2):**
+  - Opening lines have no per-line weights in the data yet; every line has equal weight.
+  - A bot can skip its book now and then (10% chance per move) even when a line matches.
+  - Mistake detection is a simple one-move check; it does not search deeper.
+  - Only levels 1-8 have a mistake profile; strong levels make no deliberate mistakes.
+  - Reaction messages exist only in English and are never saved with the game.
+  - Avatars are simple original vectors drawn in code; there are no illustration assets yet.
+  - Elo labels are approximate, not true ratings. One table in `StrengthLabels` holds every bot and Level label.
+  - On-device real-engine timing and the bot smoke test need a phone or emulator run.
 
 ### M3 — Review and analysis
 - Analysis board: eval bar, top 3 engine lines, move list with variations, jump to any move.

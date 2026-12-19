@@ -39,8 +39,12 @@
     <string name="resign">Resign</string>
     <string name="hints_label">Hints</string>
     <string name="hints_used">Hints used: %1$d</string>
-    <string name="bot_debug_line">Bot debug: %1$s, loss %2$s, mistakes this game: %3$d of %4$d moves</string>
+    <string name="bot_debug_line">Bot debug: %1$s (%2$s), %3$s, loss %4$s, mistakes this game: %5$d of %6$d moves</string>
     <string name="bot_says">%1$s says: %2$s</string>
+    <string name="bot_smoke_button">Bot smoke test (debug)</string>
+    <string name="bot_smoke_running">Bot smoke test running…</string>
+    <string name="bot_smoke_title">Bot smoke test</string>
+    <string name="bot_smoke_hint">Plays 6 bot moves from the start position against the real Stockfish. Debug builds only.</string>
     <string name="sound_on">Sound on</string>
     <string name="sound_off">Sound off</string>
     <string name="moves">Moves</string>
@@ -75,12 +79,26 @@
     <string name="color_random">Random</string>
     <string name="level_note">The Elo is about right, not exact.</string>
     <string name="choose_bot">Choose a bot</string>
-    <string name="bot_about_elo">about %1$d Elo</string>
-    <string name="style_aggressive">Aggressive</string>
-    <string name="style_defensive">Defensive</string>
-    <string name="style_balanced">Balanced</string>
-    <string name="style_tactical">Tactical</string>
-    <string name="style_positional">Positional</string>
+    <string name="elo_about">about %1$d Elo</string>
+    <string name="elo_unknown">rating unknown</string>
+    <string name="bot_name_elo">%1$s · %2$s</string>
+    <string name="bot_game_detail">%1$s · %2$s · %3$s</string>
+    <string name="level_game_detail">Level %1$d · %2$s · %3$s</string>
+    <string name="style_aggressive_kids">Bold</string>
+    <string name="style_aggressive_adult">Aggressive</string>
+    <string name="style_defensive_kids">Calm</string>
+    <string name="style_defensive_adult">Defensive</string>
+    <string name="style_balanced_kids">Steady</string>
+    <string name="style_balanced_adult">Balanced</string>
+    <string name="style_tactical_kids">Tricky</string>
+    <string name="style_tactical_adult">Tactical</string>
+    <string name="style_positional_kids">Patient</string>
+    <string name="style_positional_adult">Positional</string>
+    <string name="random_bot">Random bot</string>
+    <string name="choose_level_without_bot">Choose level without a bot</string>
+    <string name="level_plain">Level %1$d</string>
+    <string name="decrease_level">Decrease level</string>
+    <string name="increase_level">Increase level</string>
     <string name="start">Start</string>
 
     <!-- Settings -->

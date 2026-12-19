@@ -300,6 +300,31 @@ class PlayViewModelTest {
     }
 
     @Test
+    fun aStrongLevelAfterAWeakLevelResetsTheSkillLevel() {
+        val harness = Harness()
+        harness.startEngine()
+        harness.play(level = 1)
+        harness.viewModel.onSquareTap(square("e2"))
+        harness.viewModel.onSquareTap(square("e4"))
+        harness.await("the weak bot answered") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
+        }
+        assertTrue(harness.fake.written.contains("setoption name Skill Level value 0"))
+
+        harness.viewModel.newGame()
+        harness.play(level = 10)
+        harness.viewModel.onSquareTap(square("d2"))
+        harness.viewModel.onSquareTap(square("d4"))
+        harness.await("the strong bot answered") {
+            harness.viewModel.uiState.value.moveHistory.size == 2
+        }
+        val weakSkill = harness.fake.written.indexOf("setoption name Skill Level value 0")
+        val resetSkill = harness.fake.written.indexOfLast { it == "setoption name Skill Level value 20" }
+        assertTrue("The Skill Level of the weak game must be reset", resetSkill > weakSkill)
+        harness.viewModel.close()
+    }
+
+    @Test
     fun aStrongLevelLimitsTheEloAndPlaysTheBestMove() {
         val harness = Harness()
         harness.replyWith("e7e5", alternatives = listOf("c7c5", "d7d5"))

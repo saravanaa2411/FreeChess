@@ -36,7 +36,7 @@ class BotMovePickerTest {
         style: BotStyle = BotStyle.BALANCED,
         level: Int = 5,
         openings: List<List<String>> = emptyList(),
-    ): Bot = Bot("bot", "Bot", "?", "Test bot", style, 1000, level, openings)
+    ): Bot = Bot("bot", "Bot", "robot", "Test bot", style, level, openings)
 
     private class FakeAccess(
         private val candidates: List<CandidateMove> = emptyList(),

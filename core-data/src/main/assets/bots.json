@@ -3,10 +3,9 @@
     {
       "id": "pip",
       "name": "Pip",
-      "avatar": "🐣",
+      "avatar": "chick",
       "bio": "Just learned the rules. Still mixes up left and right.",
       "style": "aggressive",
-      "elo": 400,
       "level": 1,
       "openings": [
         ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6"]
@@ -15,10 +14,9 @@
     {
       "id": "nora",
       "name": "Nora",
-      "avatar": "🐰",
+      "avatar": "bunny",
       "bio": "Quiet and careful. She likes to keep her pieces close to home.",
       "style": "defensive",
-      "elo": 700,
       "level": 2,
       "openings": [
         ["e2e4", "e7e6", "d2d4", "d7d5"],
@@ -28,19 +26,18 @@
     {
       "id": "milo",
       "name": "Milo",
-      "avatar": "🐶",
+      "avatar": "dog",
       "bio": "Plays every game with a smile and takes each move as it comes.",
       "style": "balanced",
-      "elo": 900,
-      "level": 3
+      "level": 3,
+      "noBook": true
     },
     {
       "id": "zara",
       "name": "Zara",
-      "avatar": "🦊",
+      "avatar": "fox",
       "bio": "Sharp eyes for small traps. She loves a quick fork.",
       "style": "tactical",
-      "elo": 1000,
       "level": 4,
       "openings": [
         ["e2e4", "e7e5", "f2f4", "e5f4"]
@@ -49,10 +46,9 @@
     {
       "id": "toby",
       "name": "Toby",
-      "avatar": "🐢",
+      "avatar": "turtle",
       "bio": "Slow and steady. He waits for you to make the first slip.",
       "style": "defensive",
-      "elo": 1100,
       "level": 5,
       "openings": [
         ["e2e4", "c7c6", "d2d4", "d7d5"]
@@ -61,10 +57,9 @@
     {
       "id": "luna",
       "name": "Luna",
-      "avatar": "🦉",
+      "avatar": "owl",
       "bio": "Builds a plan from move one and sticks to it.",
       "style": "positional",
-      "elo": 1200,
       "level": 6,
       "openings": [
         ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"],
@@ -74,10 +69,9 @@
     {
       "id": "bruno",
       "name": "Bruno",
-      "avatar": "🐻",
+      "avatar": "bear",
       "bio": "Charges at your king and never looks back.",
       "style": "aggressive",
-      "elo": 1260,
       "level": 7,
       "openings": [
         ["e2e4", "e7e5", "f2f4", "e5f4"],
@@ -87,10 +81,9 @@
     {
       "id": "ivy",
       "name": "Ivy",
-      "avatar": "🐸",
+      "avatar": "frog",
       "bio": "Jumps from plan to plan and finds odd moves that work.",
       "style": "tactical",
-      "elo": 1350,
       "level": 8,
       "openings": [
         ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]
@@ -99,10 +92,9 @@
     {
       "id": "oscar",
       "name": "Oscar",
-      "avatar": "🐼",
+      "avatar": "panda",
       "bio": "Happy to trade pieces and hold a solid position.",
       "style": "defensive",
-      "elo": 1450,
       "level": 9,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "g8f6"]
@@ -111,10 +103,9 @@
     {
       "id": "hana",
       "name": "Hana",
-      "avatar": "🐝",
+      "avatar": "bee",
       "bio": "Attacks in swarms. Her pieces always find the open file.",
       "style": "aggressive",
-      "elo": 1550,
       "level": 10,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"],
@@ -124,10 +115,9 @@
     {
       "id": "ravi",
       "name": "Ravi",
-      "avatar": "🐯",
+      "avatar": "tiger",
       "bio": "Looks for the sharpest line in every position.",
       "style": "tactical",
-      "elo": 1650,
       "level": 11,
       "openings": [
         ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
@@ -137,10 +127,9 @@
     {
       "id": "maya",
       "name": "Maya",
-      "avatar": "🦋",
+      "avatar": "butterfly",
       "bio": "Patient and calm. She improves her pieces before she strikes.",
       "style": "positional",
-      "elo": 1750,
       "level": 12,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
@@ -150,10 +139,9 @@
     {
       "id": "felix",
       "name": "Felix",
-      "avatar": "🐺",
+      "avatar": "wolf",
       "bio": "Hunts your king from the first move.",
       "style": "aggressive",
-      "elo": 1850,
       "level": 13,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4"],
@@ -163,19 +151,18 @@
     {
       "id": "sofia",
       "name": "Sofia",
-      "avatar": "🦢",
+      "avatar": "swan",
       "bio": "Steady play with no weak spots. She makes you earn every point.",
       "style": "balanced",
-      "elo": 1950,
-      "level": 14
+      "level": 14,
+      "noBook": true
     },
     {
       "id": "kai",
       "name": "Kai",
-      "avatar": "🐬",
+      "avatar": "dolphin",
       "bio": "Fast and clever. He sees combinations three moves early.",
       "style": "tactical",
-      "elo": 2050,
       "level": 15,
       "openings": [
         ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]
@@ -184,10 +171,9 @@
     {
       "id": "amina",
       "name": "Amina",
-      "avatar": "🦅",
+      "avatar": "eagle",
       "bio": "Controls the board from above and takes her time.",
       "style": "positional",
-      "elo": 2200,
       "level": 16,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
@@ -197,10 +183,9 @@
     {
       "id": "dante",
       "name": "Dante",
-      "avatar": "🐉",
+      "avatar": "dragon",
       "bio": "Bold and fierce. He gives no rest to a weak king.",
       "style": "aggressive",
-      "elo": 2350,
       "level": 17,
       "openings": [
         ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4"],
@@ -210,10 +195,9 @@
     {
       "id": "celeste",
       "name": "Celeste",
-      "avatar": "🦄",
+      "avatar": "unicorn",
       "bio": "A rare talent. She turns small edges into wins.",
       "style": "positional",
-      "elo": 2550,
       "level": 18,
       "openings": [
         ["d2d4", "g8f6", "c2c4", "e7e6", "g1f3", "d7d5", "g2g3"],
@@ -223,10 +207,9 @@
     {
       "id": "viktor",
       "name": "Viktor",
-      "avatar": "🦁",
+      "avatar": "lion",
       "bio": "Strong and sharp. Every mistake you make is caught.",
       "style": "tactical",
-      "elo": 2800,
       "level": 19,
       "openings": [
         ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
@@ -236,11 +219,11 @@
     {
       "id": "titan",
       "name": "Titan",
-      "avatar": "🤖",
+      "avatar": "robot",
       "bio": "The final boss. Full engine strength, no mercy.",
       "style": "balanced",
-      "elo": 3000,
-      "level": 20
+      "level": 20,
+      "noBook": true
     }
   ]
 }

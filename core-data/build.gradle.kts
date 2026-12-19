@@ -58,4 +58,6 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    // Test only: the bot audit checks the bot labels against the one StrengthLabels table.
+    testImplementation(project(":core-engine"))
 }

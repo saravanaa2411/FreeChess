@@ -2,9 +2,12 @@ package io.github.saravanaa2411.chessteacher.core.data.bot
 
 import io.github.saravanaa2411.chessteacher.core.chess.GameState
 import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
-import org.json.JSONObject
+import io.github.saravanaa2411.chessteacher.core.data.messages.MessageJson
 
-/** Reads the bot list from its JSON data file. Uses the JSON support of Android, no extra library. */
+/**
+ * Reads the bot list from its JSON data file. Pure Kotlin, no Android imports, so the JVM
+ * tests can load the real data file too.
+ */
 object BotParser {
 
     /** The file name of the bot list in the app assets. */
@@ -12,51 +15,79 @@ object BotParser {
 
     const val MIN_LEVEL: Int = 1
     const val MAX_LEVEL: Int = 20
-    const val MIN_ELO: Int = 400
-    const val MAX_ELO: Int = 3000
+
+    /** The longest bio the parser accepts, so a bio stays one short line. */
+    const val MAX_BIO_LENGTH: Int = 120
 
     /** Reads the bots in file order. Throws [IllegalArgumentException] when a field is missing or bad. */
     fun parse(json: String): List<Bot> {
         val root = try {
-            JSONObject(json)
+            MessageJson.parse(json)
         } catch (error: Exception) {
             throw IllegalArgumentException("Bot file is not valid JSON", error)
         }
-        val array = root.optJSONArray("bots")
+        val rootObject = root as? Map<*, *>
+            ?: throw IllegalArgumentException("Bot file must be a JSON object")
+        val array = rootObject["bots"] as? List<*>
             ?: throw IllegalArgumentException("Bot file has no bots list")
-        return List(array.length()) { index -> bot(array.getJSONObject(index), index) }
+        return array.mapIndexed { index, value ->
+            val botObject = value as? Map<*, *>
+                ?: throw IllegalArgumentException("Bot $index must be a JSON object")
+            bot(botObject, index)
+        }
     }
 
-    private fun bot(json: JSONObject, index: Int): Bot {
+    private fun bot(json: Map<*, *>, index: Int): Bot {
         val id = text(json, "id", index)
         val name = text(json, "name", index)
         val avatar = text(json, "avatar", index)
+        if (!BotAvatars.exists(avatar)) {
+            throw IllegalArgumentException("Bot $id has an unknown avatar: $avatar")
+        }
         val bio = text(json, "bio", index)
+        if (bio.length > MAX_BIO_LENGTH) {
+            throw IllegalArgumentException("Bot $id has a bio longer than $MAX_BIO_LENGTH")
+        }
+        if ('\n' in bio || '\r' in bio) {
+            throw IllegalArgumentException("Bot $id has a bio with more than one line")
+        }
         val styleId = text(json, "style", index)
         val style = BotStyle.fromId(styleId)
             ?: throw IllegalArgumentException("Bot $id has an unknown style: $styleId")
-        val elo = json.optInt("elo", -1)
-        if (elo !in MIN_ELO..MAX_ELO) {
-            throw IllegalArgumentException("Bot $id has an elo outside $MIN_ELO to $MAX_ELO: $elo")
-        }
-        val level = json.optInt("level", -1)
+        val level = integer(json["level"]) ?: -1
         if (level !in MIN_LEVEL..MAX_LEVEL) {
             throw IllegalArgumentException("Bot $id has a level outside $MIN_LEVEL to $MAX_LEVEL: $level")
         }
-        return Bot(id, name, avatar, bio, style, elo, level, openings(json, id))
+        return Bot(id, name, avatar, bio, style, level, openings(json, id))
     }
 
-    /** Reads the optional opening list of bot [botId]. No list means an empty list. */
-    private fun openings(json: JSONObject, botId: String): List<List<String>> {
-        val array = json.optJSONArray("openings") ?: return emptyList()
-        return List(array.length()) { index ->
-            val line = array.optJSONArray(index)
+    /**
+     * Reads the opening list of bot [botId]. A bot must either have at least one opening
+     * line or an explicit "noBook": true, so a missing field is never taken as no book.
+     */
+    private fun openings(json: Map<*, *>, botId: String): List<List<String>> {
+        val hasKey = json.containsKey("openings")
+        val noBook = json["noBook"] == true
+        if (!hasKey && !noBook) {
+            throw IllegalArgumentException("Bot $botId has no openings and no explicit noBook")
+        }
+        if (hasKey && noBook) {
+            throw IllegalArgumentException("Bot $botId has both openings and noBook")
+        }
+        if (!hasKey) return emptyList()
+        val array = json["openings"] as? List<*>
+            ?: throw IllegalArgumentException("Bot $botId openings must be a list")
+        if (array.isEmpty()) {
+            throw IllegalArgumentException("Bot $botId openings is empty; use noBook for no book")
+        }
+        return array.mapIndexed { index, value ->
+            val lineValue = value as? List<*>
                 ?: throw IllegalArgumentException("Bot $botId opening $index is not a move list")
-            if (line.length() == 0) {
+            if (lineValue.isEmpty()) {
                 throw IllegalArgumentException("Bot $botId opening $index is empty")
             }
-            val moves = List(line.length()) { moveIndex ->
-                val move = line.optString(moveIndex, "").trim().lowercase()
+            val moves = lineValue.mapIndexed { moveIndex, item ->
+                val move = (item as? String)?.trim()?.lowercase().orEmpty()
                 if (move.isEmpty()) {
                     throw IllegalArgumentException("Bot $botId opening $index has an empty move")
                 }
@@ -83,9 +114,16 @@ object BotParser {
         }
     }
 
-    private fun text(json: JSONObject, key: String, index: Int): String {
-        val value = json.optString(key, "").trim()
+    private fun text(json: Map<*, *>, key: String, index: Int): String {
+        val value = (json[key] as? String)?.trim().orEmpty()
         if (value.isEmpty()) throw IllegalArgumentException("Bot $index has no $key")
         return value
+    }
+
+    private fun integer(value: Any?): Int? = when (value) {
+        is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else null
+        is Int -> value
+        is Double -> if (value == value.toLong().toDouble()) value.toInt() else null
+        else -> null
     }
 }

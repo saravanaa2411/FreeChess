@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                             }
                             EngineTestScreen(
                                 manager = viewModel.engineTestManager,
+                                bots = viewModel.bots,
                                 modifier = Modifier.weight(1f),
                             )
                         }

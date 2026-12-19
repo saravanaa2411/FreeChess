@@ -27,6 +27,50 @@ The engine binaries are built from source. To rebuild them, run
 
 See [CHESS_APP_SPEC.md](CHESS_APP_SPEC.md) for the scope and the milestones.
 
+## How bots work
+
+The bots are data, not code. Two files in `core-data/src/main/assets` define them:
+
+- `bots.json`: id, name, avatar key, one-line bio, style, level (1-20), and opening
+  lines in UCI moves. A bot with no book says `"noBook": true`.
+- `bot_messages.json`: short reaction lines for each event. Every bot has at least
+  three variants per event in both tones: `friendly` (Kids mode) and `plain`
+  (Adult mode), in English. A `default` section is the fallback.
+
+A bot move is chosen in this order: its opening book first (lines from `bots.json`,
+up to 16 plies, 90% chance to follow a matching line), then its style
+(aggressive, defensive, tactical, positional or balanced chooses among the top
+MultiPV lines), then a deliberate beginner mistake for levels 1-8, and finally the
+plain Level engine move. Balanced strong bots play the plain Level best move.
+
+Reaction messages depend on the moment: bot mistake, human blunder, capture, check,
+score swing, hint, takeback, resign and game end. They use a cooldown of 3 plies,
+a token bucket with about one message per 4 full moves, no repeated event within
+6 plies and no repeated last line. Messages are never saved and never leave the
+phone. The "Bot chat" setting turns them off.
+
+Approximate Elo labels live in one table in
+`core-engine/src/main/kotlin/.../engine/StrengthLabels.kt`. Every bot and every
+plain Level gets its label there; no screen computes or hard-codes its own number.
+Bot avatars are simple original vectors drawn in code in
+`feature-play/src/main/kotlin/.../feature/play/BotAvatar.kt`; the app ships no
+avatar images.
+
+### Add a bot in 5 steps
+
+1. Add one entry to `core-data/src/main/assets/bots.json` with a unique id and
+   name, an avatar key from `BotAvatars` (`core-data/.../bot/BotAvatars.kt`), a
+   one-line bio, a style, a level 1-20, and `openings` or `"noBook": true`.
+2. Add its approximate Elo to `BOT_ELO` in `StrengthLabels.kt`.
+3. Add its reaction lines to `bot_messages.json` under `"bots"` -> its id, with
+   at least 3 variants per event in `friendly` and `plain` English.
+4. If you use a new avatar key, add it to `BotAvatars` and add its color and
+   shape to `BotAvatarSpecs` in `BotAvatar.kt`.
+5. Run the tests that must pass: `./gradlew test` (the bot audit is in
+   `BotCatalogTest`, `BotMessagesFileTest`, `StrengthLabelsTest`, `BotAvatarTest`,
+   `BotPickerTest`, `BotMovePickerTest`, `BotGameTest`, `BotChatTest` and
+   `BotsEndToEndTest`).
+
 ## Build
 
 You need:

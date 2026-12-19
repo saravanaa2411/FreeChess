@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P2.1 to P2.8 are done.
+P2.1 to P2.10 are done. See "Known limits of M2" at the end.
 
 ---
 
@@ -79,7 +79,7 @@ messages originally. Add a parser and unit tests that load and check the file.
 Do not show messages in the UI yet.
 ```
 
-### P2.9 Show reaction messages
+### P2.9 Show reaction messages (done)
 ```
 Show one bot reaction message in the play screen after the matching moment:
 a bot oops, a human blunder, a human good move or a bot win. Pick the message
@@ -88,8 +88,10 @@ mode when the mode says no extra messages, and keep them short. Messages never
 go into the saved game and never leave the device. Add tests for the message
 choice and the screen state. Change nothing else.
 ```
+Done: `ReactionEvents`, `ReactionCoordinator`, play screen bubble, "Bot chat"
+setting, cooldown and priority rules, tests. Messages stay in memory only.
 
-### P2.10 Bots end to end
+### P2.10 Bots end to end (done)
 ```
 Add a test that picks a bot, plays a full game with the fake engine and checks
 that the bot's style, level and reaction messages show in the state. Then list
@@ -97,6 +99,21 @@ what must be checked by hand on a phone: pick a bot, see its bio and avatar,
 play a game, see reaction messages, resume the game with the same bot. Run
 ./gradlew assembleDebug and ./gradlew test and summarize.
 ```
+Done: one `StrengthLabels` table for all bot and Level approximate Elo labels,
+data audit tests, code-drawn vector avatars, per-bot end-to-end tests with the
+real data files, debug-only real Stockfish bot smoke action on the Engine test
+screen, picker polish (Random bot, level without a bot, scroll-safe dialog) and
+this documentation.
+
+### Known limits of M2
+- Opening lines have no per-line weights in the data yet; every line has equal weight.
+- A bot can skip its book now and then (10% chance per move) even when a line matches.
+- Mistake detection is a simple one-move check; it does not search deeper.
+- Only levels 1-8 have a mistake profile; strong levels make no deliberate mistakes.
+- Reaction messages exist only in English and are never saved with the game.
+- Avatars are simple original vectors drawn in code; there are no illustration assets yet.
+- Elo labels are approximate, not true ratings, and live in one table (`StrengthLabels`).
+- Real-engine timing and the bot smoke test must be checked on a phone or emulator.
 
 ---
 

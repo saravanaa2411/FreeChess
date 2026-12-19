@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,9 +46,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
@@ -56,6 +59,7 @@ import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.bot.BotStyle
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
+import io.github.saravanaa2411.chessteacher.core.engine.StrengthLabels
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
 
@@ -165,7 +169,7 @@ private fun BotChatArea(state: PlayUiState, viewModel: PlayViewModel, modifier: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text = bot.avatar, style = MaterialTheme.typography.headlineSmall)
+        BotAvatar(bot.avatar, size = 40.dp)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = bot.name,
@@ -282,8 +286,14 @@ private fun PlayHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val bot = state.setup.bot
+        val strength = if (bot != null) {
+            stringResource(R.string.bot_name_elo, bot.name, botEloLabel(bot))
+        } else {
+            levelLabel(state.level)
+        }
         Text(
-            text = "${colorLabel(state.humanColor)} · ${levelLabel(state.level)}",
+            text = "${colorLabel(state.humanColor)} · $strength",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
@@ -311,6 +321,17 @@ private fun levelLabel(level: Int): String {
     }
 }
 
+/** The one approximate words for a strength label from the single table. */
+@Composable
+internal fun eloLabel(elo: Int): String = stringResource(R.string.elo_about, elo)
+
+/** The approximate Elo of [bot] from the single table. */
+@Composable
+internal fun botEloLabel(bot: Bot): String {
+    val elo = StrengthLabels.botElo(bot.id)
+    return if (elo != null) eloLabel(elo) else stringResource(R.string.elo_unknown)
+}
+
 @Composable
 private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -320,9 +341,12 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
         )
 
         state.botDebug?.let { debug ->
+            val bot = state.setup.bot
             Text(
                 text = stringResource(
                     R.string.bot_debug_line,
+                    bot?.name.orEmpty(),
+                    bot?.let { botEloLabel(it) }.orEmpty(),
                     debug.sourceText,
                     botDebugLossText(debug),
                     debug.mistakes,
@@ -523,10 +547,16 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val saved = state.resumeGame
                 state.resumeBot?.let { bot ->
-                    Text(
-                        text = stringResource(R.string.bot_label, bot.avatar, bot.name),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BotAvatar(bot.avatar, size = 32.dp)
+                        Text(
+                            text = stringResource(R.string.bot_name_elo, bot.name, botEloLabel(bot)),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
                 }
                 Text(
                     text = when {
@@ -566,77 +596,175 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
  */
 @Composable
 private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
-    AlertDialog(
+    Dialog(
         onDismissRequest = {},
         // Back on the play screen leaves the app, as it does on the board.
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.new_game)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.your_color), style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (choice in ColorChoice.entries) {
-                        val label = stringResource(
-                            when (choice) {
-                                ColorChoice.WHITE -> R.string.color_white
-                                ColorChoice.BLACK -> R.string.color_black
-                                ColorChoice.RANDOM -> R.string.color_random
-                            },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val maxDialogHeight = maxHeight
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogHeight),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "title") {
+                        Text(
+                            text = stringResource(R.string.new_game),
+                            style = MaterialTheme.typography.headlineSmall,
                         )
-                        if (choice == state.setup.colorChoice) {
-                            Button(onClick = { viewModel.onColorChoice(choice) }) {
-                                Text(label)
-                            }
-                        } else {
-                            OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
-                                Text(label)
+                    }
+                    item(key = "color-title") {
+                        Text(stringResource(R.string.your_color), style = MaterialTheme.typography.titleSmall)
+                    }
+                    item(key = "colors") {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (choice in ColorChoice.entries) {
+                                val label = stringResource(
+                                    when (choice) {
+                                        ColorChoice.WHITE -> R.string.color_white
+                                        ColorChoice.BLACK -> R.string.color_black
+                                        ColorChoice.RANDOM -> R.string.color_random
+                                    },
+                                )
+                                if (choice == state.setup.colorChoice) {
+                                    Button(onClick = { viewModel.onColorChoice(choice) }) {
+                                        Text(label)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
+                                        Text(label)
+                                    }
+                                }
                             }
                         }
                     }
-                }
-
-                Text(stringResource(R.string.choose_bot), style = MaterialTheme.typography.titleSmall)
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                    item(key = "bot-title") {
+                        Text(stringResource(R.string.choose_bot), style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (state.setup.bot == null) {
+                        item(key = "level") { LevelRow(state, viewModel) }
+                    }
+                    item(key = "random") {
+                        OutlinedButton(
+                            onClick = viewModel::onRandomBotChoice,
+                            enabled = state.bots.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.random_bot))
+                        }
+                    }
+                    item(key = "no-bot") {
+                        if (state.setup.bot == null) {
+                            Button(
+                                onClick = viewModel::onNoBotChoice,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.choose_level_without_bot))
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = viewModel::onNoBotChoice,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.choose_level_without_bot))
+                            }
+                        }
+                    }
                     items(state.bots, key = { it.id }) { bot ->
                         if (bot == state.setup.bot) {
                             Button(
                                 onClick = { viewModel.onBotChoice(bot) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                BotInfo(bot)
+                                BotInfo(bot, state.mode)
                             }
                         } else {
                             OutlinedButton(
                                 onClick = { viewModel.onBotChoice(bot) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                BotInfo(bot)
+                                BotInfo(bot, state.mode)
+                            }
+                        }
+                    }
+                    if (!state.engineReady && state.engineError == null) {
+                        item(key = "engine") {
+                            Text(
+                                text = stringResource(R.string.engine_starting),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    item(key = "start") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Button(onClick = viewModel::startGame) {
+                                Text(stringResource(R.string.start))
                             }
                         }
                     }
                 }
-                if (!state.engineReady && state.engineError == null) {
-                    Text(
-                        text = stringResource(R.string.engine_starting),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             }
-        },
-        confirmButton = {
-            Button(onClick = viewModel::startGame) {
-                Text(stringResource(R.string.start))
-            }
-        },
-    )
+        }
+    }
 }
 
-/** The avatar, name, style, Elo and bio of one bot in the picker. */
+/** The plain Level row for a game without a bot. */
 @Composable
-private fun BotInfo(bot: Bot) {
+private fun LevelRow(state: PlayUiState, viewModel: PlayViewModel) {
+    val level = state.setup.level
+    val decrease = stringResource(R.string.decrease_level)
+    val increase = stringResource(R.string.increase_level)
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = { viewModel.onLevelChange(level - 1) },
+            enabled = level > LevelMapping.MIN_LEVEL,
+            modifier = Modifier.semantics { contentDescription = decrease },
+        ) {
+            Text("−")
+        }
+        Text(
+            text = levelLabel(level),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(
+            onClick = { viewModel.onLevelChange(level + 1) },
+            enabled = level < LevelMapping.MAX_LEVEL,
+            modifier = Modifier.semantics { contentDescription = increase },
+        ) {
+            Text("+")
+        }
+    }
+}
+
+/** The avatar, name, style, approximate Elo and bio of one bot in the picker. */
+@Composable
+private fun BotInfo(bot: Bot, mode: AppMode) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -645,11 +773,11 @@ private fun BotInfo(bot: Bot) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = bot.avatar, style = MaterialTheme.typography.titleLarge)
+            BotAvatar(bot.avatar, size = 32.dp)
             Text(text = bot.name, style = MaterialTheme.typography.titleSmall)
         }
         Text(
-            text = "${botStyleLabel(bot.style)} · ${stringResource(R.string.bot_about_elo, bot.elo)}",
+            text = "${botStyleLabel(bot.style, mode)} · ${botEloLabel(bot)}",
             style = MaterialTheme.typography.bodySmall,
         )
         Text(
@@ -660,12 +788,20 @@ private fun BotInfo(bot: Bot) {
 }
 
 @Composable
-private fun botStyleLabel(style: BotStyle): String = stringResource(
-    when (style) {
-        BotStyle.AGGRESSIVE -> R.string.style_aggressive
-        BotStyle.DEFENSIVE -> R.string.style_defensive
-        BotStyle.BALANCED -> R.string.style_balanced
-        BotStyle.TACTICAL -> R.string.style_tactical
-        BotStyle.POSITIONAL -> R.string.style_positional
+private fun botStyleLabel(style: BotStyle, mode: AppMode): String = modeString(
+    mode,
+    kids = when (style) {
+        BotStyle.AGGRESSIVE -> R.string.style_aggressive_kids
+        BotStyle.DEFENSIVE -> R.string.style_defensive_kids
+        BotStyle.BALANCED -> R.string.style_balanced_kids
+        BotStyle.TACTICAL -> R.string.style_tactical_kids
+        BotStyle.POSITIONAL -> R.string.style_positional_kids
+    },
+    adult = when (style) {
+        BotStyle.AGGRESSIVE -> R.string.style_aggressive_adult
+        BotStyle.DEFENSIVE -> R.string.style_defensive_adult
+        BotStyle.BALANCED -> R.string.style_balanced_adult
+        BotStyle.TACTICAL -> R.string.style_tactical_adult
+        BotStyle.POSITIONAL -> R.string.style_positional_adult
     },
 )

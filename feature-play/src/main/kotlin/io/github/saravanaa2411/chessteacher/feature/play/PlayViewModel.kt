@@ -270,6 +270,21 @@ class PlayViewModel(
         refresh()
     }
 
+    /** Picks the "Random bot" option: one of the bots, with equal chance. */
+    fun onRandomBotChoice() {
+        if (gameStarted || bots.isEmpty()) return
+        val bot = bots[random.nextInt(bots.size)]
+        setup = setup.withBot(bot)
+        refresh()
+    }
+
+    /** Picks the "Choose level without a bot" option: a plain Level game. */
+    fun onNoBotChoice() {
+        if (gameStarted) return
+        setup = setup.copy(bot = null)
+        refresh()
+    }
+
     /** The bot that matches the default level, or the first bot when there is none. */
     private fun defaultBot(): Bot? =
         bots.firstOrNull { it.level == LevelMapping.DEFAULT_LEVEL } ?: bots.firstOrNull()
@@ -830,8 +845,15 @@ class PlayViewModel(
     ) {
         if (!force && appliedSettings == settings) return
         when {
-            settings.usesEloLimit -> manager.setStrength(settings.eloLimit)
-            settings.fullStrength -> manager.setStrength(null)
+            settings.usesEloLimit -> {
+                manager.setStrength(settings.eloLimit)
+                // The Skill Level of an earlier weak game must not stay on the engine.
+                manager.setOption(SKILL_LEVEL_OPTION, FULL_SKILL_LEVEL)
+            }
+            settings.fullStrength -> {
+                manager.setStrength(null)
+                manager.setOption(SKILL_LEVEL_OPTION, FULL_SKILL_LEVEL)
+            }
             else -> {
                 manager.setStrength(null)
                 manager.setOption(SKILL_LEVEL_OPTION, settings.skillLevel?.toString())

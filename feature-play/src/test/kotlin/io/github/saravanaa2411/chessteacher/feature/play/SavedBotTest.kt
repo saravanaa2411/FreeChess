@@ -21,9 +21,9 @@ import org.junit.Test
 /** The bot of a game is saved with it and comes back on resume and in "My games". */
 class SavedBotTest {
 
-    private val pip = Bot("pip", "Pip", "🐣", "Learns the rules.", BotStyle.AGGRESSIVE, 400, 1)
-    private val nora = Bot("nora", "Nora", "🐰", "Plays safe.", BotStyle.DEFENSIVE, 700, 2)
-    private val toby = Bot("toby", "Toby", "🐢", "Waits for a slip.", BotStyle.DEFENSIVE, 1100, 5)
+    private val pip = Bot("pip", "Pip", "chick", "Learns the rules.", BotStyle.AGGRESSIVE, 1)
+    private val nora = Bot("nora", "Nora", "bunny", "Plays safe.", BotStyle.DEFENSIVE, 2)
+    private val toby = Bot("toby", "Toby", "turtle", "Waits for a slip.", BotStyle.DEFENSIVE, 5)
     private val bots = listOf(pip, nora, toby)
 
     private fun viewModel(

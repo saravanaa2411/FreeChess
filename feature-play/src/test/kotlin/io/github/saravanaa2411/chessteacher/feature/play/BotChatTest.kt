@@ -34,8 +34,8 @@ class BotChatTest {
 
     private fun square(name: String) = Square.of(name)!!
 
-    private val pip = Bot("pip", "Pip", "🐣", "Just learned the rules.", BotStyle.BALANCED, 1950, 14)
-    private val aggro = Bot("pip", "Pip", "🐣", "Attacks.", BotStyle.AGGRESSIVE, 1500, 10)
+    private val pip = Bot("pip", "Pip", "chick", "Just learned the rules.", BotStyle.BALANCED, 14)
+    private val aggro = Bot("pip", "Pip", "chick", "Attacks.", BotStyle.AGGRESSIVE, 10)
 
     /** A fake engine that wakes a waiting test when a command is written, without sleeps. */
     private class ObservedEngine : EngineProcess {

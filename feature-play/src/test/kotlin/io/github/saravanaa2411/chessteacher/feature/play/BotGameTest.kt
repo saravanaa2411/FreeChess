@@ -146,10 +146,9 @@ class BotGameTest {
     private val bookBot = Bot(
         "booky",
         "Booky",
-        "📘",
+        "robot",
         "Likes one opening line.",
         BotStyle.DEFENSIVE,
-        1100,
         5,
         listOf(listOf("e2e4", "e7e5", "g1f3", "b8c6")),
     )
@@ -234,7 +233,7 @@ class BotGameTest {
 
     @Test
     fun aStyleMoveRestoresMultiPvAfterSuccess() {
-        val bot = Bot("aggro", "Aggro", "⚔️", "Attacks.", BotStyle.AGGRESSIVE, 1000, 10)
+        val bot = Bot("aggro", "Aggro", "dragon", "Attacks.", BotStyle.AGGRESSIVE, 10)
         val harness = Harness(bots = listOf(bot))
         harness.reply(listOf("e2e4"))
         harness.startEngine()
@@ -261,7 +260,7 @@ class BotGameTest {
 
     @Test
     fun aCancelledBotSearchRestoresMultiPv() {
-        val bot = Bot("aggro", "Aggro", "⚔️", "Attacks.", BotStyle.AGGRESSIVE, 1000, 10)
+        val bot = Bot("aggro", "Aggro", "dragon", "Attacks.", BotStyle.AGGRESSIVE, 10)
         val harness = Harness(bots = listOf(bot))
         harness.engine.fake.waitForStop = true
         harness.reply(listOf("e2e4"))
@@ -286,7 +285,7 @@ class BotGameTest {
 
     @Test
     fun aFailedBotSearchRestoresMultiPv() {
-        val bot = Bot("aggro", "Aggro", "⚔️", "Attacks.", BotStyle.AGGRESSIVE, 1000, 10)
+        val bot = Bot("aggro", "Aggro", "dragon", "Attacks.", BotStyle.AGGRESSIVE, 10)
         val harness = Harness(bots = listOf(bot), searchTimeoutMillis = 150)
         harness.engine.fake.waitForStop = true
         harness.reply(listOf("e2e4"))
@@ -330,7 +329,7 @@ class BotGameTest {
 
     @Test
     fun aWeakBotAsksFiveLinesLogsTheSourceAndRestoresMultiPv() {
-        val bot = Bot("pip", "Pip", "🐣", "Just learned the rules.", BotStyle.BALANCED, 400, 1)
+        val bot = Bot("pip", "Pip", "chick", "Just learned the rules.", BotStyle.BALANCED, 1)
         val harness = Harness(bots = listOf(bot), seed = 4)
         harness.reply(listOf("e2e4", "d2d4", "g1f3", "b1c3", "a2a3"), scores = listOf(20, 10, 0, -10, -20))
         harness.startEngine()
@@ -358,7 +357,7 @@ class BotGameTest {
 
     @Test
     fun aBalancedStrongBotUsesPlainBestMoveWithoutMultiPv() {
-        val bot = Bot("sofia", "Sofia", "🦢", "Steady play.", BotStyle.BALANCED, 1950, 14)
+        val bot = Bot("sofia", "Sofia", "swan", "Steady play.", BotStyle.BALANCED, 14)
         val harness = Harness(bots = listOf(bot), seed = 4)
         harness.reply(listOf("e2e4"))
         harness.startEngine()
@@ -403,7 +402,7 @@ class BotGameTest {
 
     @Test
     fun botDebugShowsTheMistakeCountAndTheBandLoss() {
-        val bot = Bot("pip", "Pip", "🐣", "Just learned the rules.", BotStyle.BALANCED, 400, 1)
+        val bot = Bot("pip", "Pip", "chick", "Just learned the rules.", BotStyle.BALANCED, 1)
         var found = false
         for (seed in 1..80) {
             val harness = Harness(bots = listOf(bot), seed = seed)
