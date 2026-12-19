@@ -91,12 +91,14 @@ class SettingsViewModelTest {
         viewModel.onTextSizeChange(AppTextSize.EXTRA_LARGE)
         viewModel.onSoundEnabledChange(false)
         viewModel.onShowCoordinatesChange(false)
+        viewModel.onBotChatEnabledChange(false)
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(AppMode.KIDS, settings.storedMode)
         assertEquals(AppTextSize.EXTRA_LARGE, settings.storedTextSize)
         assertEquals(false, settings.storedSound)
         assertEquals(false, settings.storedCoordinates)
+        assertEquals(false, settings.storedBotChat)
         assertEquals(AppMode.KIDS, viewModel.uiState.value.mode)
         viewModel.close()
     }

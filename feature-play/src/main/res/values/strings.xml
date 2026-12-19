@@ -39,7 +39,8 @@
     <string name="resign">Resign</string>
     <string name="hints_label">Hints</string>
     <string name="hints_used">Hints used: %1$d</string>
-    <string name="bot_debug_line">Bot debug: %1$s, loss %2$s cp, mistakes this game: %3$d of %4$d moves</string>
+    <string name="bot_debug_line">Bot debug: %1$s, loss %2$s, mistakes this game: %3$d of %4$d moves</string>
+    <string name="bot_says">%1$s says: %2$s</string>
     <string name="sound_on">Sound on</string>
     <string name="sound_off">Sound off</string>
     <string name="moves">Moves</string>
@@ -94,6 +95,9 @@
     <string name="volume_high">High</string>
     <string name="settings_vibration">Vibration</string>
     <string name="settings_hints">Hints</string>
+    <string name="settings_bot_chat">Bot chat</string>
+    <string name="settings_bot_chat_description_kids">The bot says friendly words during the game.</string>
+    <string name="settings_bot_chat_description_adult">The bot shows short messages during the game.</string>
     <string name="settings_text_size">Text size</string>
     <string name="text_small">Small</string>
     <string name="text_normal">Normal</string>

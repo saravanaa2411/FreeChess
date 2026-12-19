@@ -26,6 +26,7 @@ data class SettingsUiState(
     val hintsEnabled: Boolean = true,
     val textSize: AppTextSize = AppTextSize.NORMAL,
     val showCoordinates: Boolean = true,
+    val botChatEnabled: Boolean = true,
 )
 
 /**
@@ -54,6 +55,7 @@ class SettingsViewModel(
     @Volatile private var pendingHints: Boolean? = null
     @Volatile private var pendingTextSize: AppTextSize? = null
     @Volatile private var pendingCoordinates: Boolean? = null
+    @Volatile private var pendingBotChat: Boolean? = null
 
     init {
         scope.launch {
@@ -112,6 +114,14 @@ class SettingsViewModel(
                 set { copy(showCoordinates = show) }
             }
         }
+        scope.launch {
+            settings.botChatEnabled.collect { enabled ->
+                val pending = pendingBotChat
+                if (pending != null && pending != enabled) return@collect
+                pendingBotChat = null
+                set { copy(botChatEnabled = enabled) }
+            }
+        }
     }
 
     /** Frees the collectors. Call this when the view model is cleared. */
@@ -161,6 +171,12 @@ class SettingsViewModel(
         pendingCoordinates = show
         set { copy(showCoordinates = show) }
         store { settings.setShowCoordinates(show) }
+    }
+
+    fun onBotChatEnabledChange(enabled: Boolean) {
+        pendingBotChat = enabled
+        set { copy(botChatEnabled = enabled) }
+        store { settings.setBotChatEnabled(enabled) }
     }
 
     private fun set(change: SettingsUiState.() -> SettingsUiState) {

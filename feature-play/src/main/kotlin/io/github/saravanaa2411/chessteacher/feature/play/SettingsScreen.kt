@@ -98,6 +98,16 @@ fun SettingsScreen(
             checked = state.hintsEnabled,
             onChange = viewModel::onHintsEnabledChange,
         )
+        SwitchRow(
+            label = stringResource(R.string.settings_bot_chat),
+            description = modeString(
+                state.mode,
+                R.string.settings_bot_chat_description_kids,
+                R.string.settings_bot_chat_description_adult,
+            ),
+            checked = state.botChatEnabled,
+            onChange = viewModel::onBotChatEnabledChange,
+        )
 
         SectionTitle(R.string.settings_text_size)
         ChoiceRow(
@@ -175,17 +185,28 @@ private fun SwitchRow(
     label: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    description: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
+        Column(
             modifier = Modifier.weight(1f),
-        )
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

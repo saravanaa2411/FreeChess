@@ -1,5 +1,10 @@
 package io.github.saravanaa2411.chessteacher.feature.play
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,17 +25,29 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.window.DialogProperties
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.chess.DrawReason
@@ -78,13 +96,20 @@ fun PlayScreen(
                     .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
                 ) {
-                    BoardArea(state, viewModel, Modifier.fillMaxSize())
+                    BotChatArea(state, viewModel, Modifier.fillMaxWidth())
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BoardArea(state, viewModel, Modifier.fillMaxSize())
+                    }
                 }
 
                 Column(
@@ -108,6 +133,7 @@ fun PlayScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
+                BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel)
                 MoveList(state.moveHistory)
@@ -123,6 +149,89 @@ fun PlayScreen(
         }
     }
 }
+
+/**
+ * The bot avatar and name above the board, with its speech bubble next to them.
+ *
+ * The whole row keeps its height even when the bubble is empty, so the board never moves
+ * or resizes when a message appears. A game without a bot shows nothing.
+ */
+@Composable
+private fun BotChatArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Modifier = Modifier) {
+    val bot = state.setup.bot
+    if (!state.gameStarted || bot == null) return
+    Row(
+        modifier = modifier.height(ReactionConstants.BOT_BAND_HEIGHT_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = bot.avatar, style = MaterialTheme.typography.headlineSmall)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bot.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BotBubble(state, viewModel, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun BotBubble(state: PlayUiState, viewModel: PlayViewModel, modifier: Modifier = Modifier) {
+    val message = state.botMessage
+    var displayed by remember { mutableStateOf(message) }
+    LaunchedEffect(message) {
+        if (message != null) displayed = message
+    }
+    LaunchedEffect(message?.id) {
+        val current = message ?: return@LaunchedEffect
+        delay(ReactionConstants.BUBBLE_DURATION_MS)
+        viewModel.dismissBotMessage(current.id)
+    }
+    Box(
+        modifier = modifier.heightIn(min = 40.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        AnimatedVisibility(
+            visible = message != null,
+            enter = fadeIn(tween(BUBBLE_FADE_MS)),
+            exit = fadeOut(tween(BUBBLE_FADE_MS)),
+        ) {
+            displayed?.let { shown ->
+                val kids = state.mode == AppMode.KIDS
+                val says = stringResource(R.string.bot_says, shown.botName, shown.text)
+                Surface(
+                    onClick = { viewModel.dismissBotMessage(shown.id) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (kids) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    contentColor = if (kids) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = says
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                ) {
+                    Text(
+                        text = shown.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val BUBBLE_FADE_MS = 180
 
 @Composable
 private fun BoardArea(state: PlayUiState, viewModel: PlayViewModel, modifier: Modifier = Modifier) {
@@ -215,7 +324,7 @@ private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
                 text = stringResource(
                     R.string.bot_debug_line,
                     debug.sourceText,
-                    debug.scoreLossCp?.toString() ?: "?",
+                    botDebugLossText(debug),
                     debug.mistakes,
                     debug.botMoves,
                 ),

@@ -21,12 +21,15 @@ class StaleSettingsTest {
     private class LateSettings : SettingsRepository by FakeSettings() {
         private val hints = Channel<Boolean>(Channel.UNLIMITED)
         private val sound = Channel<Boolean>(Channel.UNLIMITED)
+        private val botChat = Channel<Boolean>(Channel.UNLIMITED)
 
         var storedHints: Boolean? = null
         var storedSound: Boolean? = null
+        var storedBotChat: Boolean? = null
 
         override val hintsEnabled: Flow<Boolean> = hints.receiveAsFlow()
         override val soundEnabled: Flow<Boolean> = sound.receiveAsFlow()
+        override val botChatEnabled: Flow<Boolean> = botChat.receiveAsFlow()
 
         override suspend fun setHintsEnabled(enabled: Boolean) {
             storedHints = enabled
@@ -34,6 +37,10 @@ class StaleSettingsTest {
 
         override suspend fun setSoundEnabled(enabled: Boolean) {
             storedSound = enabled
+        }
+
+        override suspend fun setBotChatEnabled(enabled: Boolean) {
+            storedBotChat = enabled
         }
 
         /** The old stored Hint value arrives now. */
@@ -44,6 +51,11 @@ class StaleSettingsTest {
         /** The old stored Sound value arrives now. */
         fun deliverOldSound() {
             sound.trySend(true)
+        }
+
+        /** The old stored Bot chat value arrives now. */
+        fun deliverOldBotChat() {
+            botChat.trySend(true)
         }
     }
 
@@ -131,6 +143,25 @@ class StaleSettingsTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.soundEnabled)
+        viewModel.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theSettingsScreenKeepsTheNewBotChatChoiceAfterALateOldValue() {
+        val dispatcher = UnconfinedTestDispatcher()
+        val settings = LateSettings()
+        val viewModel = SettingsViewModel(settings, dispatcher = dispatcher)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onBotChatEnabledChange(false)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(false, settings.storedBotChat)
+
+        settings.deliverOldBotChat()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.botChatEnabled)
         viewModel.close()
     }
 }

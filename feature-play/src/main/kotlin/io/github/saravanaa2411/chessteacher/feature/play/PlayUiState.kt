@@ -32,6 +32,24 @@ data class BotDebugInfo(
     val botMoves: Int,
 )
 
+/** The loss text of the debug line: cp, or why there is no number. */
+internal fun botDebugLossText(debug: BotDebugInfo): String = when {
+    debug.sourceText == MoveSource.BOOK.label -> "n/a (book)"
+    debug.scoreLossCp != null -> "${debug.scoreLossCp} cp"
+    else -> "n/a (no score)"
+}
+
+/** One message the bot says during a game. Never saved with the game. */
+data class BotMessage(
+    val id: Long,
+    val event: io.github.saravanaa2411.chessteacher.core.data.messages.ReactionEvent,
+    val text: String,
+    val botName: String,
+    val botAvatar: String,
+    /** The game token this message belongs to. A new game drops old messages. */
+    val gameToken: Int,
+)
+
 /** What the play screen shows. The board snapshot holds the position and the highlights. */
 data class PlayUiState(
     val board: BoardUiState,
@@ -88,6 +106,10 @@ data class PlayUiState(
     val showCoordinates: Boolean = true,
     /** Debug-only line of the last bot move. Null in release builds. */
     val botDebug: BotDebugInfo? = null,
+    /** The message of the bot now, or null when it is silent. Never saved. */
+    val botMessage: BotMessage? = null,
+    /** True when the bot says messages during a game. */
+    val botChatEnabled: Boolean = true,
 ) {
 
     /** True when the first hint step is done and the arrow is next. */

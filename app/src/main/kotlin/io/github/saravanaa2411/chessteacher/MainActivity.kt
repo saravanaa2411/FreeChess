@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModelProvider
 import io.github.saravanaa2411.chessteacher.core.data.ChessDatabase
 import io.github.saravanaa2411.chessteacher.core.data.bot.BotCatalog
 import io.github.saravanaa2411.chessteacher.core.data.game.RoomGameRepository
+import io.github.saravanaa2411.chessteacher.core.data.messages.BotMessagesCatalog
 import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         val soundPlayer = SoundPoolPlayer(applicationContext)
         val haptics = VibratorHaptics(applicationContext)
         val bots = BotCatalog.load(applicationContext)
+        val botMessages = BotMessagesCatalog.load(applicationContext, bots.map { it.id }.toSet())
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -86,6 +88,7 @@ class MainActivity : ComponentActivity() {
                     soundPlayer = soundPlayer,
                     haptics = haptics,
                     bots = bots,
+                    botMessages = botMessages,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]

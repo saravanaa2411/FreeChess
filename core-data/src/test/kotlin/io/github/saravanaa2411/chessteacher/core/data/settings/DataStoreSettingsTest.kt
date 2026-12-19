@@ -101,14 +101,17 @@ class DataStoreSettingsTest {
             assertEquals(SoundVolume.LOW, settings.soundVolume.first())
             assertEquals(AppTextSize.NORMAL, settings.textSize.first())
             assertTrue(settings.showCoordinates.first())
+            assertTrue(settings.botChatEnabled.first())
 
             settings.setSoundVolume(SoundVolume.HIGH)
             settings.setTextSize(AppTextSize.EXTRA_LARGE)
             settings.setShowCoordinates(false)
+            settings.setBotChatEnabled(false)
 
             assertEquals(SoundVolume.HIGH, settings.soundVolume.first())
             assertEquals(AppTextSize.EXTRA_LARGE, settings.textSize.first())
             assertFalse(settings.showCoordinates.first())
+            assertFalse(settings.botChatEnabled.first())
         }
     }
 

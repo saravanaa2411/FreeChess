@@ -43,4 +43,9 @@ interface SettingsRepository {
     val showCoordinates: Flow<Boolean>
 
     suspend fun setShowCoordinates(show: Boolean)
+
+    /** True when the bot says short messages during a game. On by default. */
+    val botChatEnabled: Flow<Boolean>
+
+    suspend fun setBotChatEnabled(enabled: Boolean)
 }

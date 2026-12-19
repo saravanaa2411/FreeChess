@@ -40,6 +40,8 @@ data class PickedMove(
     val kind: MistakeKind? = null,
     /** How much the move loses against the best line, in centipawns. Null when unknown. */
     val scoreLossCp: Int? = null,
+    /** The bot's own best score of the search, in centipawns from the bot's side. Null when unknown. */
+    val botScoreCp: Int? = null,
 ) {
     /** The source text of the debug log: Book, Style, Engine or Mistake(<kind>). */
     val sourceText: String
@@ -183,6 +185,7 @@ object BotMovePicker {
                             wasMistake = true,
                             kind = chosen.kind,
                             scoreLossCp = chosenCandidate?.let { lossAgainstBest(best, it) },
+                            botScoreCp = best.scoreCp,
                         )
                     }
                 }
@@ -210,6 +213,7 @@ object BotMovePicker {
                     } else {
                         null
                     },
+                    botScoreCp = best?.scoreCp,
                 )
             }
         }

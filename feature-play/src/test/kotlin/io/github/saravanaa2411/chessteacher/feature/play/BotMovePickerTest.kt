@@ -108,7 +108,7 @@ class BotMovePickerTest {
             rng = Random(1),
             bookChance = 1.0,
         )
-        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0), picked)
+        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0, botScoreCp = 20), picked)
         assertTrue("The engine must be asked after the deviation", access.candidateCalls == 1)
 
         val later = BotMovePicker.pick(
@@ -136,7 +136,7 @@ class BotMovePickerTest {
             bookChance = 1.0,
             maxBookPlies = 3,
         )
-        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0), atLimit)
+        assertEquals(PickedMove("d7d5", MoveSource.STYLE, scoreLossCp = 0, botScoreCp = 20), atLimit)
         assertEquals(1, access.candidateCalls)
 
         val beforeLimit = BotMovePicker.pick(
@@ -165,7 +165,7 @@ class BotMovePickerTest {
             rng = Random(1),
             bookChance = 1.0,
         )
-        assertEquals(PickedMove("g1f3", MoveSource.STYLE, scoreLossCp = 0), picked)
+        assertEquals(PickedMove("g1f3", MoveSource.STYLE, scoreLossCp = 0, botScoreCp = 20), picked)
         assertNotEquals("e2e4", picked?.move)
     }
 
@@ -228,8 +228,8 @@ class BotMovePickerTest {
             rng = Random(1),
         )
 
-        assertEquals(PickedMove("c4f7", MoveSource.STYLE, scoreLossCp = 5), aggressivePick)
-        assertEquals(PickedMove("e1g1", MoveSource.STYLE, scoreLossCp = 0), defensivePick)
+        assertEquals(PickedMove("c4f7", MoveSource.STYLE, scoreLossCp = 5, botScoreCp = 30), aggressivePick)
+        assertEquals(PickedMove("e1g1", MoveSource.STYLE, scoreLossCp = 0, botScoreCp = 30), defensivePick)
         assertNotEquals(aggressivePick, defensivePick)
         val settings = LevelMapping.settingsFor(10)
         assertEquals(BotMovePicker.STYLE_MULTI_PV, access.lastMultiPv)

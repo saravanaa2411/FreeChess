@@ -432,6 +432,14 @@ class BotGameTest {
         assertTrue("Need a seed that makes a visible mistake", found)
     }
 
+    @Test
+    fun botDebugLossTextShowsCpOrTheReasonForNoScore() {
+        assertEquals("n/a (book)", botDebugLossText(BotDebugInfo("Book", null, 0, 1)))
+        assertEquals("120 cp", botDebugLossText(BotDebugInfo("Style", 120, 0, 1)))
+        assertEquals("0 cp", botDebugLossText(BotDebugInfo("Mistake(Hung a piece)", 0, 1, 1)))
+        assertEquals("n/a (no score)", botDebugLossText(BotDebugInfo("Engine", null, 0, 1)))
+    }
+
     private fun uciHistoryOf(harness: Harness): List<String> {
         // Read the moves from the saved record of the game, or from the game state on the board.
         return harness.viewModel.uiState.value.moveHistory.map { san ->

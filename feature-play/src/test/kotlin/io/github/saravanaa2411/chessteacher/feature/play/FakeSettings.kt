@@ -16,6 +16,7 @@ class FakeSettings(
     initialVolume: SoundVolume = SoundVolume.LOW,
     initialTextSize: AppTextSize = AppTextSize.NORMAL,
     initialCoordinates: Boolean = true,
+    initialBotChat: Boolean = true,
 ) : SettingsRepository {
 
     private val hints = MutableStateFlow(initialHints)
@@ -25,6 +26,7 @@ class FakeSettings(
     private val volume = MutableStateFlow(initialVolume)
     private val text = MutableStateFlow(initialTextSize)
     private val coordinates = MutableStateFlow(initialCoordinates)
+    private val botChat = MutableStateFlow(initialBotChat)
 
     /** The last hints value the app stored, or null when it stored nothing. */
     var stored: Boolean? = null
@@ -52,6 +54,10 @@ class FakeSettings(
 
     /** The last coordinates value the app stored, or null when it stored nothing. */
     var storedCoordinates: Boolean? = null
+        private set
+
+    /** The last bot chat value the app stored, or null when it stored nothing. */
+    var storedBotChat: Boolean? = null
         private set
 
     override val hintsEnabled: Flow<Boolean> = hints
@@ -101,5 +107,17 @@ class FakeSettings(
     override suspend fun setShowCoordinates(show: Boolean) {
         storedCoordinates = show
         coordinates.value = show
+    }
+
+    override val botChatEnabled: Flow<Boolean> = botChat
+
+    override suspend fun setBotChatEnabled(enabled: Boolean) {
+        storedBotChat = enabled
+        botChat.value = enabled
+    }
+
+    /** Lets a test change the bot chat setting from outside the screen. */
+    fun emitBotChat(enabled: Boolean) {
+        botChat.value = enabled
     }
 }

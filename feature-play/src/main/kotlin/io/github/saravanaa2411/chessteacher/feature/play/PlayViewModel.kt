@@ -12,6 +12,8 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.messages.BotMessages
+import io.github.saravanaa2411.chessteacher.core.data.messages.ReactionLookup
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.SoundVolume
@@ -86,6 +88,10 @@ class PlayViewModel(
     private val haptics: Haptics = Haptics.None,
     /** The bots the start dialog lists. Empty when no bot list is loaded. */
     private val bots: List<Bot> = emptyList(),
+    /** The messages of the bots. Empty means the bots stay silent. */
+    private val botMessages: BotMessages = BotMessages(0, emptyMap(), emptyMap()),
+    /** The random source of the reaction messages, separate from the move choice. */
+    private val reactionRandom: Random = Random.Default,
 ) {
 
     private val controller = BoardController()
@@ -163,6 +169,17 @@ class PlayViewModel(
     /** Bot moves of this game, for the debug-only line. Never saved. */
     private val botMoveDebug = mutableListOf<PickedMove>()
 
+    // The reaction messages. None of this goes into the saved game.
+    private val reactionLookup = ReactionLookup(botMessages)
+    private val reactionCoordinator = ReactionCoordinator(reactionLookup, reactionRandom)
+    private var reactionEvents: ReactionEvents? = null
+    private var botChatEnabled = true
+    private var botMessage: BotMessage? = null
+    private var nextBotMessageId = 0L
+    /** Bumped when a search is cancelled, so a late message of an old game stays away. */
+    private var reactionToken = 0
+    private var hintRunId = 0
+
     /** Guards the writes to [_uiState]; see [refresh]. */
     private val stateLock = Any()
 
@@ -214,6 +231,13 @@ class PlayViewModel(
         scope.launch {
             settingsRepository.showCoordinates.collect { show ->
                 showCoordinates = show
+                refresh()
+            }
+        }
+        scope.launch {
+            settingsRepository.botChatEnabled.collect { enabled ->
+                botChatEnabled = enabled
+                if (!enabled) clearBotMessage()
                 refresh()
             }
         }
@@ -274,9 +298,15 @@ class PlayViewModel(
         mercyTracker.reset()
         synchronized(stateLock) { botMoveDebug.clear() }
         gameToken++
+        reactionCoordinator.reset()
+        reactionEvents = ReactionEvents(humanColor)
+        clearBotMessage()
         controller.newGame()
         controller.setOrientation(humanColor)
         refresh()
+        // The start messages belong to a new game only, never to a resume.
+        val startMoments = reactionEvents?.newGameEvents().orEmpty()
+        emitReactions(startMoments, ply = 0)
         maybeEngineTurn()
     }
 
@@ -298,6 +328,9 @@ class PlayViewModel(
         resumeGame = null
         mercyTracker.reset()
         synchronized(stateLock) { botMoveDebug.clear() }
+        reactionEvents = null
+        reactionCoordinator.reset()
+        clearBotMessage()
         controller.newGame()
         leaving?.let { record -> persistLeaving(record, leavingToken) }
         refresh()
@@ -352,6 +385,10 @@ class PlayViewModel(
         mercyTracker.reset()
         synchronized(stateLock) { botMoveDebug.clear() }
         gameToken++
+        // A resumed game shows no message until a new event happens.
+        reactionCoordinator.reset()
+        reactionEvents = ReactionEvents(humanColor)
+        clearBotMessage()
         setSavedId(gameToken, saved.id)
         refresh()
         startSession()
@@ -501,20 +538,23 @@ class PlayViewModel(
 
     fun onSquareTap(square: Square) {
         if (!canHumanMove()) return
+        val beforeFen = controller.game.toFen()
         controller.tap(square)
-        afterHumanAction()
+        afterHumanAction(beforeFen)
     }
 
     fun onDrop(from: Square, to: Square) {
         if (!canHumanMove()) return
+        val beforeFen = controller.game.toFen()
         controller.drop(from, to)
-        afterHumanAction()
+        afterHumanAction(beforeFen)
     }
 
     fun onPromotionChoice(type: PieceType) {
         if (!canHumanMove()) return
+        val beforeFen = controller.game.toFen()
         controller.choosePromotion(type)
-        afterHumanAction()
+        afterHumanAction(beforeFen)
     }
 
     fun onPromotionCancel() {
@@ -541,7 +581,11 @@ class PlayViewModel(
         if (botMoveUndone) controller.undo()
         controller.undo()
         if (botMoveUndone) synchronized(stateLock) { botMoveDebug.removeLastOrNull() }
+        // The old score history and the old message do not fit the earlier position.
+        reactionEvents?.reset()
+        clearBotMessage()
         refresh()
+        emitReactions(reactionEvents?.onTakeBack().orEmpty(), ply = controller.game.moveHistory.size)
         autosave()
     }
 
@@ -552,6 +596,7 @@ class PlayViewModel(
         resigned = true
         if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER, playVolume())
         refresh()
+        emitReactions(reactionEvents?.onResign().orEmpty(), ply = controller.game.moveHistory.size)
         autosave()
     }
 
@@ -598,11 +643,14 @@ class PlayViewModel(
             !controller.game.result.isOver &&
             controller.game.sideToMove == humanColor
 
-    private fun afterHumanAction() {
+    private fun afterHumanAction(beforeFen: String) {
         clearHint()
         val played = controller.takeLastResult() as? MoveResult.Played
         refresh()
-        if (played != null) afterMovePlayed(played)
+        if (played != null) {
+            afterMovePlayed(played)
+            emitHumanMoveReactions(beforeFen, played)
+        }
         if (resigned) return
         // A tap that only selects a piece changes nothing, so there is nothing to save.
         if (controller.game.moveHistory.isNotEmpty()) autosave()
@@ -682,7 +730,7 @@ class PlayViewModel(
                                     logBotMove(chosenBot, picked)
                                     synchronized(stateLock) { botMoveDebug += picked }
                                 }
-                                playEngineMove(result.move)
+                                playEngineMove(result.move, botPick?.second)
                             }
                             break
                         }
@@ -839,12 +887,13 @@ class PlayViewModel(
         return byIndex.values.toList()
     }
 
-    private fun playEngineMove(uci: String) {
+    private fun playEngineMove(uci: String, picked: PickedMove? = null) {
         val move = parseUci(uci)
         if (move == null) {
             engineError = "The engine sent a move we cannot read: $uci"
             return
         }
+        val before = GameState.fromFen(controller.game.toFen())
         val result = controller.playMove(move)
         if (result is MoveResult.Illegal) {
             controller.takeLastResult()
@@ -852,7 +901,9 @@ class PlayViewModel(
             return
         }
         clearHint()
-        afterMovePlayed(controller.takeLastResult() as? MoveResult.Played ?: return)
+        val played = controller.takeLastResult() as? MoveResult.Played ?: return
+        afterMovePlayed(played)
+        emitBotMoveReactions(before, played.move, picked)
         autosave()
     }
 
@@ -885,9 +936,11 @@ class PlayViewModel(
 
     private fun cancelSearch() {
         searchToken++
+        reactionToken++
         searchJob?.cancel()
         searchJob = null
         thinking = false
+        clearBotMessage()
     }
 
     /** Stops the engine on a scope of its own, so a closing view model still frees the process. */
@@ -947,6 +1000,8 @@ class PlayViewModel(
         val manager = engine ?: return
         val botSettings = LevelMapping.settingsFor(level)
         val fen = controller.game.toFen()
+        val runId = ++hintRunId
+        val token = reactionToken
         hintBusy = true
         hintError = null
         refresh()
@@ -977,6 +1032,10 @@ class PlayViewModel(
                     controller.select(move.from)
                 }
                 refresh()
+                // A hint of an old game or a cancelled hint search shows no message.
+                if (move != null && runId == hintRunId && token == reactionToken) {
+                    emitReactions(reactionEvents?.onHint().orEmpty(), ply = controller.game.moveHistory.size)
+                }
             }
         }
     }
@@ -990,6 +1049,7 @@ class PlayViewModel(
 
     /** Drops the hint and stops its search. The bot strength still comes back. */
     private fun clearHint() {
+        hintRunId++
         hintJob?.cancel()
         hintJob = null
         hintBusy = false
@@ -1141,6 +1201,8 @@ class PlayViewModel(
         mode = mode,
         soundVolume = soundVolume,
         showCoordinates = showCoordinates,
+        botMessage = botMessage,
+        botChatEnabled = botChatEnabled,
         botDebug = if (debugLog != null) {
             val last = synchronized(stateLock) { botMoveDebug.lastOrNull() }
             if (last == null) {
@@ -1158,6 +1220,72 @@ class PlayViewModel(
             null
         },
     )
+
+    // The reaction messages.
+
+    private fun reactionsEnabled(): Boolean = botChatEnabled && setup.bot != null && gameStarted
+
+    /** Hides [id] when it is the message on the screen now. A newer message stays. */
+    fun dismissBotMessage(id: Long) {
+        val cleared = synchronized(stateLock) {
+            if (botMessage?.id == id) {
+                botMessage = null
+                true
+            } else {
+                false
+            }
+        }
+        if (cleared) refresh()
+    }
+
+    private fun clearBotMessage() {
+        synchronized(stateLock) { botMessage = null }
+    }
+
+    private fun emitHumanMoveReactions(beforeFen: String, played: MoveResult.Played) {
+        if (!reactionsEnabled()) return
+        val events = reactionEvents ?: return
+        val before = GameState.fromFen(beforeFen) ?: return
+        val moments = events.onHumanMove(before, played.move, controller.game)
+        emitReactions(moments, ply = controller.game.moveHistory.size)
+    }
+
+    private fun emitBotMoveReactions(before: GameState?, move: Move, picked: PickedMove?) {
+        if (!reactionsEnabled()) return
+        val events = reactionEvents ?: return
+        before ?: return
+        val moments = events.onBotMove(
+            before = before,
+            move = move,
+            after = controller.game,
+            picked = picked,
+            botScoreCp = picked?.botScoreCp,
+        )
+        emitReactions(moments, ply = controller.game.moveHistory.size)
+    }
+
+    /** Asks the coordinator for the best moment and shows its line for the current game. */
+    private fun emitReactions(moments: List<ReactionMoment>, ply: Int) {
+        if (!reactionsEnabled()) return
+        if (moments.isEmpty()) return
+        val bot = setup.bot ?: return
+        val token = reactionToken
+        val reply = reactionCoordinator.onMoments(moments, ply, bot.id, mode) ?: return
+        if (token != reactionToken || !reactionsEnabled()) return
+        val message = synchronized(stateLock) {
+            val next = BotMessage(
+                id = ++nextBotMessageId,
+                event = reply.event,
+                text = reply.text,
+                botName = bot.name,
+                botAvatar = bot.avatar,
+                gameToken = token,
+            )
+            botMessage = next
+            next
+        }
+        if (message.gameToken == token) refresh()
+    }
 
     /** The rules result, or the loss of a human who resigned. */
     private fun gameResult(): GameResult {

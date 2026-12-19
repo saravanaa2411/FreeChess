@@ -85,6 +85,13 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         dataStore.edit { it[SHOW_COORDINATES] = show }
     }
 
+    override val botChatEnabled: Flow<Boolean> =
+        preferences.map { it[BOT_CHAT_ENABLED] ?: true }
+
+    override suspend fun setBotChatEnabled(enabled: Boolean) {
+        dataStore.edit { it[BOT_CHAT_ENABLED] = enabled }
+    }
+
     companion object {
         private const val FILE_NAME = "settings"
         private val MODE = stringPreferencesKey("mode")
@@ -94,6 +101,7 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         private val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         private val TEXT_SIZE = stringPreferencesKey("text_size")
         private val SHOW_COORDINATES = booleanPreferencesKey("show_coordinates")
+        private val BOT_CHAT_ENABLED = booleanPreferencesKey("bot_chat_enabled")
 
         /** Reads a stored enum name. A name from a newer version gives null, not a crash. */
         private inline fun <reified T : Enum<T>> enumOf(name: String): T? =

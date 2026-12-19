@@ -55,6 +55,7 @@ class MainViewModelTest {
         var storedCoordinates: Boolean? = null
         var storedHints: Boolean? = null
         var storedHaptics: Boolean? = null
+        var storedBotChat: Boolean? = null
 
         override val mode: Flow<AppMode?> = modeFlow
         override val soundEnabled: Flow<Boolean> = flowOf(true)
@@ -63,6 +64,7 @@ class MainViewModelTest {
         override val hintsEnabled: Flow<Boolean> = flowOf(true)
         override val textSize: Flow<AppTextSize> = textSizeFlow
         override val showCoordinates: Flow<Boolean> = flowOf(true)
+        override val botChatEnabled: Flow<Boolean> = flowOf(true)
 
         override suspend fun setMode(mode: AppMode) {
             storedMode = mode
@@ -92,6 +94,10 @@ class MainViewModelTest {
 
         override suspend fun setShowCoordinates(show: Boolean) {
             storedCoordinates = show
+        }
+
+        override suspend fun setBotChatEnabled(enabled: Boolean) {
+            storedBotChat = enabled
         }
     }
 
