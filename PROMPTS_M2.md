@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P2.1 to P2.7 are done.
+P2.1 to P2.8 are done.
 
 ---
 
@@ -69,7 +69,7 @@ normal weak-move chance would not pick one. Put the chance in one constants
 table and make it zero for strong bots. Add unit tests. Change nothing else.
 ```
 
-### P2.8 Bot reaction messages data file
+### P2.8 Bot reaction messages data file (done)
 ```
 Add a JSON data file for short bot reaction messages. Each bot has a few
 messages for these moments: bot cheers (bot did well), bot teases (human
