@@ -494,17 +494,36 @@ private fun resultText(state: PlayUiState): String {
             stringResource(draw)
         }
     }
-    return if (state.winner == state.humanColor) {
+    val botName = state.setup.bot?.name
+    val humanWon = state.winner == state.humanColor
+    if (botName != null) {
+        return if (humanWon) {
+            modeString(
+                state.mode,
+                R.string.result_you_win_bot_kids,
+                R.string.result_you_win_bot_adult,
+                botName,
+            )
+        } else {
+            modeString(
+                state.mode,
+                R.string.result_you_lose_bot_kids,
+                R.string.result_you_lose_bot_adult,
+                botName,
+            )
+        }
+    }
+    return if (humanWon) {
         modeString(state.mode, R.string.result_you_win_kids, R.string.result_you_win_adult)
     } else {
         modeString(state.mode, R.string.result_you_lose_kids, R.string.result_you_lose_adult)
     }
 }
 
-/** The string of Kids mode or the string of Adult mode. */
+/** The string of Kids mode or the string of Adult mode, with optional format arguments. */
 @Composable
-internal fun modeString(mode: AppMode, kids: Int, adult: Int): String =
-    stringResource(if (mode == AppMode.KIDS) kids else adult)
+internal fun modeString(mode: AppMode, kids: Int, adult: Int, vararg args: Any): String =
+    stringResource(if (mode == AppMode.KIDS) kids else adult, *args)
 
 @Composable
 private fun MoveList(moveHistory: List<String>) {
@@ -523,10 +542,21 @@ private fun MoveList(moveHistory: List<String>) {
                 val black = pair.getOrNull(1)?.let { " $it" } ?: ""
                 stringResource(R.string.move_number, index + 1, "${pair[0]}$black")
             }
-            Text(
-                text = lines.joinToString("\n"),
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                for (line in lines) {
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }

@@ -61,6 +61,10 @@
     <string name="result_you_win_adult">You win.</string>
     <string name="result_you_lose_kids">Good try! The bot won this one.</string>
     <string name="result_you_lose_adult">You lose.</string>
+    <string name="result_you_win_bot_kids">Well done! You beat %1$s.</string>
+    <string name="result_you_win_bot_adult">You win. You beat %1$s.</string>
+    <string name="result_you_lose_bot_kids">Good try! %1$s won this one.</string>
+    <string name="result_you_lose_bot_adult">You lose. %1$s wins.</string>
     <string name="result_draw_kids">A fair draw!</string>
     <string name="result_draw_adult">Draw.</string>
     <string name="result_you_resigned_kids">You gave up this game.</string>
