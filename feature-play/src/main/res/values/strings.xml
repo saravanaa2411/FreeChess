@@ -47,9 +47,6 @@
     <string name="bot_smoke_hint">Plays 6 bot moves from the start position against the real Stockfish. Debug builds only.</string>
     <string name="sound_on">Sound on</string>
     <string name="sound_off">Sound off</string>
-    <string name="moves">Moves</string>
-    <string name="no_moves_yet">No moves yet</string>
-    <string name="move_number">%1$d. %2$s</string>
     <string name="result_white_wins">White wins</string>
     <string name="result_black_wins">Black wins</string>
     <string name="result_draw_stalemate">Draw: stalemate</string>

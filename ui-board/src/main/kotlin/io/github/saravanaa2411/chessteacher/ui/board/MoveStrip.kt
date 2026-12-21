@@ -1,4 +1,4 @@
-package io.github.saravanaa2411.chessteacher.feature.play
+package io.github.saravanaa2411.chessteacher.ui.board
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +48,7 @@ internal fun moveHighlightIndex(moveCount: Int, currentIndex: Int, review: Boole
  * in order and the last move is never cut off by the screen edge.
  */
 @Composable
-internal fun MoveStrip(
+fun MoveStrip(
     moves: List<String>,
     currentIndex: Int,
     review: Boolean,

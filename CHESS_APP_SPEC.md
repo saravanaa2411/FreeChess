@@ -37,7 +37,7 @@ A free, offline, open-source Android app that teaches chess from absolute beginn
 - `feature-openings`: opening trainer/explorer.
 - `feature-learn`: adventure map, lessons, mini-games.
 - `feature-commentary` (later): event stream to text/speech.
-- `ui-board`: the shared chessboard UI. Draws the board, takes tap and drag input, shows legal-move dots, last-move and check highlights, and the promotion picker. Depends on `core-chess` and `ui-theme` only.
+- `ui-board`: the shared chess UI. Draws the board, takes tap and drag input, shows legal-move dots, last-move and check highlights, the promotion picker and the sideways move strip. Depends on `core-chess` and `ui-theme` only.
 - `ui-theme`: Kids and Classic themes, accessibility settings. No chess logic.
 
 Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never depend on each other.

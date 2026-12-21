@@ -2,4 +2,7 @@
 <resources>
     <string name="promote_pawn">Promote the pawn</string>
     <string name="cancel">Cancel</string>
+    <string name="moves">Moves</string>
+    <string name="no_moves_yet">No moves yet</string>
+    <string name="move_number">%1$d. %2$s</string>
 </resources>

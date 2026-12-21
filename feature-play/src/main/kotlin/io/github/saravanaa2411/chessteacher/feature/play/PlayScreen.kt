@@ -61,6 +61,7 @@ import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.engine.LevelMapping
 import io.github.saravanaa2411.chessteacher.core.engine.StrengthLabels
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
+import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
 
 /**

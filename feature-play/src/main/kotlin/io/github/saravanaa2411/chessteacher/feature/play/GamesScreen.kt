@@ -32,6 +32,7 @@ import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
 import io.github.saravanaa2411.chessteacher.core.engine.StrengthLabels
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
+import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 
 /**
  * The saved games: a list of dates, levels and results. A tap opens the game on a board that

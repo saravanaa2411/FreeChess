@@ -1,4 +1,4 @@
-package io.github.saravanaa2411.chessteacher.feature.play
+package io.github.saravanaa2411.chessteacher.ui.board
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
