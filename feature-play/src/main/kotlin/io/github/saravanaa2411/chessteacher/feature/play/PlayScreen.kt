@@ -125,7 +125,11 @@ fun PlayScreen(
                 ) {
                     PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
                     StatusAndControls(state, viewModel)
-                    MoveList(state.moveHistory)
+                    MoveStrip(
+                        moves = state.moveHistory,
+                        currentIndex = state.moveHistory.size,
+                        review = false,
+                    )
                 }
             }
         } else {
@@ -140,7 +144,11 @@ fun PlayScreen(
                 BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel)
-                MoveList(state.moveHistory)
+                MoveStrip(
+                    moves = state.moveHistory,
+                    currentIndex = state.moveHistory.size,
+                    review = false,
+                )
             }
         }
 
@@ -524,42 +532,6 @@ private fun resultText(state: PlayUiState): String {
 @Composable
 internal fun modeString(mode: AppMode, kids: Int, adult: Int, vararg args: Any): String =
     stringResource(if (mode == AppMode.KIDS) kids else adult, *args)
-
-@Composable
-private fun MoveList(moveHistory: List<String>) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = stringResource(R.string.moves),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        if (moveHistory.isEmpty()) {
-            Text(
-                text = stringResource(R.string.no_moves_yet),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            val lines = moveHistory.chunked(2).mapIndexed { index, pair ->
-                val black = pair.getOrNull(1)?.let { " $it" } ?: ""
-                stringResource(R.string.move_number, index + 1, "${pair[0]}$black")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                for (line in lines) {
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * The resume prompt: the human has a game from an earlier session.

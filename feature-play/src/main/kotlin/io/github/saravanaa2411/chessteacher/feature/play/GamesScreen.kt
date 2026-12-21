@@ -286,6 +286,12 @@ private fun ReviewArea(review: GameReview, bot: Bot?, viewModel: GamesViewModel,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+
+        MoveStrip(
+            moves = review.moves,
+            currentIndex = review.index,
+            review = true,
+        )
     }
 }
 
