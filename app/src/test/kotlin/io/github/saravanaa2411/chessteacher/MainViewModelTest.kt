@@ -262,6 +262,36 @@ class MainViewModelTest {
     }
 
     @Test
+    fun reviewOpensFromMyGamesAndBackReturnsThere() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        vm.openGames()
+
+        vm.openReview(5L)
+
+        harness.await("the review screen opens") { vm.screen == AppScreen.REVIEW }
+        assertTrue(vm.onBack())
+        assertEquals(AppScreen.GAMES, vm.screen)
+    }
+
+    @Test
+    fun reviewOpensFromAFinishedGameAndStopsThePlayEngine() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        vm.play.startSession()
+        harness.await("the play engine is ready") { vm.play.uiState.value.engineReady }
+
+        vm.openReview(5L)
+
+        harness.await("the review screen opens") { vm.screen == AppScreen.REVIEW }
+        assertFalse("The play engine must be stopped", vm.play.uiState.value.engineReady)
+        assertTrue("The play engine must get quit", harness.fake.commands("quit").isNotEmpty())
+        assertTrue(vm.onBack())
+        assertEquals(AppScreen.PLAY, vm.screen)
+        vm.play.close()
+    }
+
+    @Test
     fun settingsOpenFromPlayAndBackReturnsThere() {
         val vm = Harness().viewModel
 

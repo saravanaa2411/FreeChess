@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_title">Game review</string>
+    <string name="review_back">Back</string>
+    <string name="review_turn_white">White to move</string>
+    <string name="review_turn_black">Black to move</string>
+    <string name="review_result_ongoing">In progress</string>
+    <string name="review_result_abandoned">Abandoned</string>
+    <string name="review_result_white_wins">White wins</string>
+    <string name="review_result_black_wins">Black wins</string>
+    <string name="review_result_draw">Draw</string>
+    <string name="review_error_read">This game cannot be read.</string>
+</resources>

@@ -1130,8 +1130,9 @@ class PlayViewModel(
                 refresh()
                 return@launchSave
             }
+            val hadId = savedId(token)
             setSavedId(token, saved)
-            if (saveError != null) {
+            if (saveError != null || hadId != saved) {
                 saveError = null
                 refresh()
             }
@@ -1225,6 +1226,7 @@ class PlayViewModel(
         showCoordinates = showCoordinates,
         botMessage = botMessage,
         botChatEnabled = botChatEnabled,
+        savedGameId = if (gameStarted) savedId(gameToken) else null,
         botDebug = if (debugLog != null) {
             val last = synchronized(stateLock) { botMoveDebug.lastOrNull() }
             if (last == null) {

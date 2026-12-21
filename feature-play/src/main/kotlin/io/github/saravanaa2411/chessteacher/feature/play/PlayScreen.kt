@@ -76,6 +76,7 @@ import io.github.saravanaa2411.chessteacher.ui.board.PieceMode
  * An unfinished game from an earlier session asks "Resume game / New game" first.
  * [onOpenEngineTest] keeps the temporary engine test screen reachable during M1.
  * [onOpenGames] shows the saved games and [onOpenSettings] the settings.
+ * [onOpenReview] opens the review screen of the finished game.
  */
 @Composable
 fun PlayScreen(
@@ -84,6 +85,7 @@ fun PlayScreen(
     onOpenEngineTest: () -> Unit = {},
     onOpenGames: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenReview: (Long) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -125,7 +127,7 @@ fun PlayScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
-                    StatusAndControls(state, viewModel)
+                    StatusAndControls(state, viewModel, onOpenReview)
                     MoveStrip(
                         moves = state.moveHistory,
                         currentIndex = state.moveHistory.size,
@@ -144,7 +146,7 @@ fun PlayScreen(
                 PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
                 BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 BoardArea(state, viewModel)
-                StatusAndControls(state, viewModel)
+                StatusAndControls(state, viewModel, onOpenReview)
                 MoveStrip(
                     moves = state.moveHistory,
                     currentIndex = state.moveHistory.size,
@@ -342,12 +344,23 @@ internal fun botEloLabel(bot: Bot): String {
 }
 
 @Composable
-private fun StatusAndControls(state: PlayUiState, viewModel: PlayViewModel) {
+private fun StatusAndControls(
+    state: PlayUiState,
+    viewModel: PlayViewModel,
+    onOpenReview: (Long) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = statusText(state),
             style = MaterialTheme.typography.titleMedium,
         )
+
+        val savedGameId = state.savedGameId
+        if (state.status is PlayStatus.Finished && savedGameId != null) {
+            Button(onClick = { onOpenReview(savedGameId) }) {
+                Text(stringResource(R.string.review_game))
+            }
+        }
 
         state.botDebug?.let { debug ->
             val bot = state.setup.bot

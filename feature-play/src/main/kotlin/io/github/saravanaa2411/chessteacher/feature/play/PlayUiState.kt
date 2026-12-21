@@ -110,6 +110,8 @@ data class PlayUiState(
     val botMessage: BotMessage? = null,
     /** True when the bot says messages during a game. */
     val botChatEnabled: Boolean = true,
+    /** The saved row id of the current game, or null until it is saved. */
+    val savedGameId: Long? = null,
 ) {
 
     /** True when the first hint step is done and the arrow is next. */

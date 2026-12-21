@@ -113,12 +113,18 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
   - On-device real-engine timing and the bot smoke test need a phone or emulator run.
 
 ### M3 — Review and analysis
-- Analysis board: eval bar, top 3 engine lines, move list with variations, jump to any move.
-- Game review: run Stockfish on every move at fixed depth/time in background with progress bar.
-- Per-move classification: Best, Good, Inaccuracy, Mistake, Blunder (based on win-probability loss).
-- Accuracy % for each side, eval graph, "key moments" list.
-- Import/export PGN and FEN (paste or file).
-- **Done when:** a finished game produces a review with accuracy and a graph in under ~60 seconds on a mid-range phone.
+- Order: the review (run, labels, accuracy, graph) is the main value. Variations and PGN/FEN import come after the review.
+- Reuse, do not rebuild: the sideways move strip from the play screen (with its auto-scroll), the board, the arrow overlay and `UciScores.winProbabilityForWhite`. One win-probability formula only.
+- Analysis board: eval bar with a number ("M3" for mate) that follows the board flip, top 3 engine lines, jump to any move. The user can play a "what if" move from any position, with a "Back to game" button, one level of variation.
+- Game review: one search per position (N+1 searches for N plies), MultiPV 1. Each search is the best result for its position and, with the side flipped, the after-played-move result for the previous position. Full strength, bot settings restored afterwards, only one engine at a time (stop the play engine first). Cancel when the app goes to the background, keep partial results and resume. Quick / Normal / Deep, default picked from the measured nodes per second.
+- Per-move labels: Best, Good, Inaccuracy, Mistake, Blunder, based on win-probability loss. A "best move" arrow after a mistake. Edge cases with tests: mate scores, forced moves (never a mistake), already-decided positions (a small win-probability change is not a mistake), perspective flip on every ply. Golden test: a short real game with recorded engine output as a test resource.
+- Labels in string resources: Kids mode uses friendlier names (for example "Oops" for Blunder), Adult mode the standard names.
+- Accuracy % for each side, eval graph with a screen reader text description, and a "key moments" list.
+- Storage: Room schema version 3 with a migration and a migration test, so existing saved games survive. For every ply store the FEN, played move, best move, scores before and after, and the label, so M4 can make puzzles from mistakes and M7 can use it for commentary.
+- Variations: one level of variation under the main line.
+- Import/export PGN and FEN: system file picker and share sheet only, no storage permission, no INTERNET. A PGN file with many games: take the first or ask. Test real-world PGNs (clock comments, NAGs, variations).
+- The review log reports nodes per second, so time on slower phones can be estimated.
+- **Done when:** a finished game produces a review with accuracy and a graph in under ~60 seconds on a mid-range phone, and the nodes-per-second log shows the measured speed.
 
 ### M4 — Puzzles and openings
 - Bundle a trimmed Lichess puzzle set (CC0), e.g. 50k-100k puzzles, indexed by rating and theme. Keep APK size in check.

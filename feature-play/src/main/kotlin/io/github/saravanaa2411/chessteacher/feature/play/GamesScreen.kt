@@ -39,6 +39,7 @@ import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
  * cannot be changed, with Previous and Next move buttons.
  *
  * [onSettings] opens the Settings screen, which is also reachable from here.
+ * [onOpenReview] opens the review screen of a game.
  */
 @Composable
 fun GamesScreen(
@@ -46,6 +47,7 @@ fun GamesScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onOpenReview: (Long) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -62,7 +64,7 @@ fun GamesScreen(
         val review = state.review
         if (review != null) {
             val bot = state.bots.firstOrNull { it.id == review.botId }
-            ReviewArea(review, bot, viewModel, onBack = viewModel::closeReview)
+            ReviewArea(review, bot, viewModel, onBack = viewModel::closeReview, onOpenReview = onOpenReview)
         } else {
             GamesList(state, viewModel, onBack, onSettings)
         }
@@ -199,7 +201,13 @@ private fun moveCount(count: Int): String =
     }
 
 @Composable
-private fun ReviewArea(review: GameReview, bot: Bot?, viewModel: GamesViewModel, onBack: () -> Unit) {
+private fun ReviewArea(
+    review: GameReview,
+    bot: Bot?,
+    viewModel: GamesViewModel,
+    onBack: () -> Unit,
+    onOpenReview: (Long) -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -223,6 +231,9 @@ private fun ReviewArea(review: GameReview, bot: Bot?, viewModel: GamesViewModel,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
+            }
+            TextButton(onClick = { onOpenReview(review.gameId) }) {
+                Text(stringResource(R.string.review_game))
             }
             TextButton(onClick = onBack) {
                 Text(stringResource(R.string.back_to_list))

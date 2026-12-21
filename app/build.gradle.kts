@@ -54,6 +54,7 @@ dependencies {
     implementation(project(":ui-theme"))
     implementation(project(":core-data"))
     implementation(project(":feature-play"))
+    implementation(project(":feature-review"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

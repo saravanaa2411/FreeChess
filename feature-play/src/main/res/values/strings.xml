@@ -145,6 +145,7 @@
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="game_default_title">Game</string>
+    <string name="review_game">Review game</string>
     <string name="review_position_start">Start position</string>
     <string name="review_position">Move %1$d of %2$d</string>
     <string name="error_games_read">The games could not be read.</string>

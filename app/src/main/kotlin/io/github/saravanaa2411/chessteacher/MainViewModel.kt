@@ -17,6 +17,7 @@ import io.github.saravanaa2411.chessteacher.feature.play.Haptics
 import io.github.saravanaa2411.chessteacher.feature.play.PlayViewModel
 import io.github.saravanaa2411.chessteacher.feature.play.SettingsViewModel
 import io.github.saravanaa2411.chessteacher.feature.play.SoundPlayer
+import io.github.saravanaa2411.chessteacher.feature.review.ReviewViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** The screens the app shows during M1. */
-enum class AppScreen { PLAY, GAMES, ENGINE_TEST, SETTINGS }
+enum class AppScreen { PLAY, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
 
 /**
  * Holds the screen choice, the game, the saved games and the settings. All of it lives in the
@@ -73,6 +74,9 @@ class MainViewModel(
     /** The Settings screen. */
     val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)
 
+    /** The review and analysis screen of one saved game. */
+    val review: ReviewViewModel = ReviewViewModel(repository = repository)
+
     /** The engine of the Engine test screen, or null while that screen is closed. */
     var engineTestManager: EngineManager? = null
         private set
@@ -94,6 +98,9 @@ class MainViewModel(
 
     /** The screen the Settings screen came from, so Back returns there. */
     private var screenBeforeSettings = AppScreen.PLAY
+
+    /** The screen the review screen came from, so Back returns there. */
+    private var screenBeforeReview = AppScreen.PLAY
 
     /** The mode the user chose, until the store sends it back. Older values stay ignored. */
     @Volatile private var pendingMode: AppMode? = null
@@ -147,6 +154,28 @@ class MainViewModel(
         screen = AppScreen.GAMES
     }
 
+    /**
+     * Opens the review screen of the game [gameId]. From the play screen the play engine
+     * stops first, so the engine stays off while the review screen shows.
+     */
+    fun openReview(gameId: Long) {
+        val from = screen
+        if (from == AppScreen.REVIEW) return
+        screenBeforeReview = from
+        scope.launch {
+            if (from == AppScreen.PLAY) play.stopSessionAndWait()
+            review.open(gameId)
+            screen = AppScreen.REVIEW
+        }
+    }
+
+    /** Closes the review screen and returns to the screen that opened it. */
+    fun closeReview() {
+        if (screen != AppScreen.REVIEW) return
+        review.close()
+        screen = screenBeforeReview
+    }
+
     /** Returns to the play screen. The test engine stops first. */
     fun showPlay() {
         if (screen == AppScreen.PLAY) return
@@ -164,6 +193,10 @@ class MainViewModel(
      */
     fun onBack(): Boolean {
         if (screen == AppScreen.PLAY) return false
+        if (screen == AppScreen.REVIEW) {
+            closeReview()
+            return true
+        }
         if (screen == AppScreen.SETTINGS) {
             closeSettings()
             return true
@@ -185,6 +218,7 @@ class MainViewModel(
         play.close()
         games.close()
         settingsScreen.close()
+        review.closeAll()
         soundPlayer.release()
         scope.cancel()
         if (testEngine != null) {

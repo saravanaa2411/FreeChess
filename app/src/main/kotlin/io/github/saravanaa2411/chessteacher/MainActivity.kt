@@ -33,6 +33,7 @@ import io.github.saravanaa2411.chessteacher.feature.play.ModeChoiceScreen
 import io.github.saravanaa2411.chessteacher.feature.play.PlayScreen
 import io.github.saravanaa2411.chessteacher.feature.play.SettingsScreen
 import io.github.saravanaa2411.chessteacher.feature.play.SoundPoolPlayer
+import io.github.saravanaa2411.chessteacher.feature.review.ReviewScreen
 import io.github.saravanaa2411.chessteacher.feature.play.VibratorHaptics
 import io.github.saravanaa2411.chessteacher.ui.theme.ChessTeacherTheme
 
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel.games,
                             onBack = viewModel::showPlay,
                             onSettings = viewModel::openSettings,
+                            onOpenReview = viewModel::openReview,
                         )
                     }
 
@@ -138,11 +140,20 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    AppScreen.REVIEW -> {
+                        BackHandler { viewModel.onBack() }
+                        ReviewScreen(
+                            viewModel = viewModel.review,
+                            onBack = viewModel::closeReview,
+                        )
+                    }
+
                     AppScreen.PLAY -> PlayScreen(
                         viewModel = viewModel.play,
                         onOpenEngineTest = viewModel::openEngineTest,
                         onOpenGames = viewModel::openGames,
                         onOpenSettings = viewModel::openSettings,
+                        onOpenReview = viewModel::openReview,
                     )
                 }
             }

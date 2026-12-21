@@ -28,4 +28,5 @@ include(
     ":ui-theme",
     ":ui-board",
     ":feature-play",
+    ":feature-review",
 )
