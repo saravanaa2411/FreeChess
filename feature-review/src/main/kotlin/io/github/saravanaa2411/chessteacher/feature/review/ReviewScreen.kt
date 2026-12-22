@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,13 +17,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 
 /**
- * The review screen: the title, Flip, Back, the analysis board, and the moves of the game
- * as the sideways move strip. A tap on a move jumps to that position.
+ * The review screen: the title, Flip, Back, the analysis board, the game review controls,
+ * and the moves of the game as the sideways move strip. A tap on a move jumps to that
+ * position.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  */
@@ -89,9 +92,117 @@ fun ReviewScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 CurrentMoveInfo(state = state)
+                ReviewPanel(
+                    state = state,
+                    onSelectSpeed = viewModel::selectSpeed,
+                    onStart = viewModel::startReview,
+                    onCancel = viewModel::cancelReview,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
+}
+
+/** The game review controls: speed choice, Start/Resume, a progress bar and Cancel. */
+@Composable
+private fun ReviewPanel(
+    state: ReviewUiState,
+    onSelectSpeed: (ReviewSpeed) -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when {
+            state.reviewCompleted -> Text(
+                text = stringResource(R.string.review_done),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            state.reviewRunning -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val total = state.reviewTotal.coerceAtLeast(1)
+                    LinearProgressIndicator(
+                        progress = { (state.reviewDone.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(stringResource(R.string.review_cancel))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.review_progress, state.reviewDone, state.reviewTotal),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            else -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ReviewSpeed.entries.forEach { speed ->
+                        val selected = speed == state.reviewSpeed
+                        TextButton(onClick = { onSelectSpeed(speed) }) {
+                            Text(
+                                text = stringResource(speedLabel(speed)),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        }
+                    }
+                    if (state.reviewDone > 0) {
+                        Text(
+                            text = stringResource(R.string.review_paused, state.reviewDone, state.reviewTotal),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                if (state.reviewDone > 0) {
+                    val total = state.reviewTotal.coerceAtLeast(1)
+                    LinearProgressIndicator(
+                        progress = { (state.reviewDone.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onStart) {
+                        Text(
+                            stringResource(
+                                if (state.reviewDone > 0) R.string.review_resume else R.string.review_start,
+                            ),
+                        )
+                    }
+                }
+                if (state.reviewFailed) {
+                    Text(
+                        text = stringResource(R.string.review_run_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun speedLabel(speed: ReviewSpeed): Int = when (speed) {
+    ReviewSpeed.QUICK -> R.string.review_quick
+    ReviewSpeed.NORMAL -> R.string.review_normal
+    ReviewSpeed.DEEP -> R.string.review_deep
 }
 
 /** The label and eval of the shown move, each only when it exists. */

@@ -39,6 +39,20 @@ class FakeEngineProcess : EngineProcess {
         "info depth 1 seldepth 1 multipv 1 score cp 10 nodes 10 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4",
     )
 
+    /**
+     * When set, gives the "info" lines for each search instead of [infoLines].
+     * The argument is the FEN sent with the last "position" command, or "startpos".
+     */
+    @Volatile
+    var infoLinesForPosition: ((String) -> List<String>)? = null
+
+    /** Searches after this many finish normally wait for "stop", like a long search. */
+    @Volatile
+    var searchesBeforeHanging: Int = Int.MAX_VALUE
+
+    private var searchCount = 0
+    private var lastPosition: String = "startpos"
+
     /** The last line of each search. */
     @Volatile
     var bestMoveLine: String = "bestmove e2e4 ponder c7c5"
@@ -70,8 +84,17 @@ class FakeEngineProcess : EngineProcess {
                 }
             }
 
+            line.startsWith("position") -> {
+                lastPosition = line.removePrefix("position").trim().removePrefix("fen").trim()
+            }
+
             line.startsWith("go") -> {
-                if (waitForStop) waitingForStop = true else finishSearch()
+                searchCount++
+                if (waitForStop || searchCount > searchesBeforeHanging) {
+                    waitingForStop = true
+                } else {
+                    finishSearch()
+                }
             }
 
             line == "quit" -> die()
@@ -99,7 +122,8 @@ class FakeEngineProcess : EngineProcess {
     fun commands(prefix: String): List<String> = written.filter { it.startsWith(prefix) }
 
     private fun finishSearch() {
-        infoLines.forEach { output += it }
+        val lines = infoLinesForPosition?.invoke(lastPosition) ?: infoLines
+        lines.forEach { output += it }
         output += bestMoveLine
     }
 }

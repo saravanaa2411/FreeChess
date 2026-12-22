@@ -6,6 +6,8 @@ import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
 import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.data.review.GameReview
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewRepository
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisRequest
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisUpdate
@@ -31,16 +33,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The review screen: loads one saved game, analyses the shown position and lets the user
- * try one what-if move.
+ * The review screen: loads one saved game, analyses the shown position, lets the user try
+ * one what-if move, and runs the game review.
  *
  * The engine starts only when a game is loaded and stops when the screen closes. One search
  * runs at a time, on the engine manager's background dispatcher. A what-if move starts a new
  * search for the new position; "Back to game" restores the game position and analyses it
  * again. Only one level of variation is allowed.
+ *
+ * The game review runs N+1 searches for N plies with MultiPV 1 and saves each result in
+ * [reviewRepository], so a finished review is never run again. When the app goes to the
+ * background the run is cancelled and the engine stops; the saved plies stay, and the run
+ * continues from them when the app comes back.
  */
 class ReviewViewModel(
     private val repository: GameRepository,
+    private val reviewRepository: ReviewRepository,
     private val createEngine: () -> EngineManager,
     private val engineOptions: EngineOptions = EngineOptions(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -59,8 +67,7 @@ class ReviewViewModel(
     /** The board of the shown position; input goes through it. */
     private var controller: BoardController? = null
 
-    /** The saved PGN, used to rebuild the position of any move.
-     */
+    /** The saved PGN, used to rebuild the position of any move. */
     private var basePgn: String? = null
 
     /** The game move index shown on the board, 0 to moveCount. */
@@ -78,6 +85,21 @@ class ReviewViewModel(
     private var analysisJob: Job? = null
     private var analysisRunId = 0
 
+    private var reviewSpeed = ReviewSpeed.NORMAL
+    private var reviewRunning = false
+    private var reviewCompleted = false
+    private var reviewDone = 0
+    private var reviewTotal = 0
+    private var reviewFailed = false
+    private var reviewJob: Job? = null
+    private var reviewRunId = 0
+
+    /** True while the app is in the background; work waits until it comes back. */
+    private var backgrounded = false
+
+    /** True when the app went to the background during a review run, so it resumes. */
+    private var resumeReviewOnForeground = false
+
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
@@ -87,6 +109,10 @@ class ReviewViewModel(
         analysisJob = null
         analysisRunId++
         oldJob?.cancel()
+        val oldReview = reviewJob
+        reviewJob = null
+        reviewRunId++
+        oldReview?.cancel()
         this.gameId = gameId
         loading = true
         failed = false
@@ -97,6 +123,7 @@ class ReviewViewModel(
         baseFen = null
         inVariation = false
         clearAnalysis()
+        clearReview()
         busy = false
         refresh()
         scope.launch {
@@ -110,6 +137,9 @@ class ReviewViewModel(
                 refresh()
                 return@launch
             }
+            val stored = runCatching { reviewRepository.load(gameId) }.getOrNull()
+            val latestNps = runCatching { reviewRepository.latestNodesPerSecond() }.getOrNull()
+            if (this@ReviewViewModel.gameId != gameId) return@launch
             val board = BoardController(base)
             board.setOrientation(loaded.humanColor)
             controller = board
@@ -120,6 +150,7 @@ class ReviewViewModel(
             loading = false
             failed = false
             inVariation = false
+            applySavedReview(stored, latestNps, loaded.moveCount)
             refresh()
             startAnalysis()
         }
@@ -196,13 +227,121 @@ class ReviewViewModel(
         startAnalysis()
     }
 
+    /** Chooses Quick, Normal or Deep for the next review run. Ignored while a run is on. */
+    fun selectSpeed(speed: ReviewSpeed) {
+        if (reviewRunning || reviewSpeed == speed) return
+        reviewSpeed = speed
+        refresh()
+    }
+
+    /**
+     * Starts the game review, or continues a cancelled one from its saved plies.
+     * Does nothing when the review is already done or running.
+     */
+    fun startReview() {
+        val game = game ?: return
+        val pgn = basePgn ?: return
+        if (reviewRunning || reviewCompleted) return
+        val runId = ++reviewRunId
+        val oldAnalysis = analysisJob
+        analysisJob = null
+        analysisRunId++
+        oldAnalysis?.cancel()
+        busy = false
+        reviewFailed = false
+        reviewRunning = true
+        resumeReviewOnForeground = false
+        refresh()
+        reviewJob = scope.launch {
+            val manager = ensureEngine()
+            if (manager == null) {
+                if (runId == reviewRunId) {
+                    reviewRunning = false
+                    reviewJob = null
+                    reviewFailed = true
+                    refresh()
+                    if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
+                }
+                return@launch
+            }
+            try {
+                val runner = ReviewRunner(manager, reviewRepository)
+                runner.run(game.gameId, pgn, reviewSpeed) { done, total, _ ->
+                    if (runId != reviewRunId) return@run
+                    reviewDone = done
+                    reviewTotal = total
+                    refresh()
+                }
+                if (runId == reviewRunId) {
+                    reviewCompleted = true
+                    reviewDone = game.moveCount
+                    reviewTotal = game.moveCount
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (runId == reviewRunId) reviewFailed = true
+            } finally {
+                if (runId == reviewRunId) {
+                    reviewRunning = false
+                    reviewJob = null
+                    refresh()
+                    if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
+                }
+            }
+        }
+    }
+
+    /** Stops the review run. The plies done so far stay saved for a later resume. */
+    fun cancelReview() {
+        if (!reviewRunning) return
+        cancelReviewRun()
+        resumeReviewOnForeground = false
+        refresh()
+        if (!backgrounded && game != null) startAnalysis()
+    }
+
+    /** Stops the review run and the engine when the app goes to the background. */
+    fun onAppBackgrounded() {
+        backgrounded = true
+        val runningReview = reviewJob
+        val wasReviewRunning = reviewRunning
+        resumeReviewOnForeground = wasReviewRunning
+        if (wasReviewRunning) cancelReviewRun()
+        analysisRunId++
+        val analysis = analysisJob
+        analysisJob = null
+        analysis?.cancel()
+        busy = false
+        refresh()
+        stopEngine(runningReview, analysis)
+    }
+
+    /** Comes back from the background: resumes the review run if it was on, else analyses. */
+    fun onAppForegrounded() {
+        if (!backgrounded) return
+        backgrounded = false
+        if (game == null) return
+        if (resumeReviewOnForeground) {
+            resumeReviewOnForeground = false
+            startReview()
+        } else {
+            refresh()
+            startAnalysis()
+        }
+    }
+
     /** Clears the screen before leaving it and stops the engine. */
     fun close() {
         gameId = null
         analysisRunId++
-        val job = analysisJob
+        reviewRunId++
+        val analysis = analysisJob
         analysisJob = null
-        job?.cancel()
+        analysis?.cancel()
+        val review = reviewJob
+        reviewJob = null
+        review?.cancel()
         loading = false
         failed = false
         game = null
@@ -211,10 +350,13 @@ class ReviewViewModel(
         baseIndex = 0
         baseFen = null
         inVariation = false
+        backgrounded = false
+        resumeReviewOnForeground = false
         clearAnalysis()
+        clearReview()
         busy = false
         refresh()
-        stopEngine(job)
+        stopEngine(review, analysis)
     }
 
     /** Frees the view model for good. */
@@ -241,8 +383,42 @@ class ReviewViewModel(
         flag = PositionFlag.NONE
     }
 
-    /** Searches the position on the board with up to three lines. */
+    private fun clearReview() {
+        reviewSpeed = ReviewSpeed.NORMAL
+        reviewRunning = false
+        reviewCompleted = false
+        reviewDone = 0
+        reviewTotal = 0
+        reviewFailed = false
+        backgrounded = false
+        resumeReviewOnForeground = false
+    }
+
+    private fun applySavedReview(stored: GameReview?, latestNps: Long?, moveCount: Int) {
+        reviewTotal = moveCount
+        if (stored != null && stored.moveCount == moveCount) {
+            reviewDone = stored.pliesDone.coerceIn(0, moveCount)
+            reviewCompleted = stored.completed && stored.pliesDone >= moveCount
+            reviewSpeed = ReviewSpeed.defaultFor(latestNps ?: stored.nodesPerSecond)
+        } else {
+            reviewDone = 0
+            reviewCompleted = false
+            reviewSpeed = ReviewSpeed.defaultFor(latestNps)
+        }
+    }
+
+    /** Stops a running review job without touching the screen state. */
+    private fun cancelReviewRun() {
+        reviewRunId++
+        val job = reviewJob
+        reviewJob = null
+        job?.cancel()
+        reviewRunning = false
+    }
+
+    /** Searches the position on the board with up to three lines. Waits during a review run. */
     private fun startAnalysis() {
+        if (reviewRunning) return
         val current = controller ?: return
         val fen = current.game.toFen()
         val previousJob = analysisJob
@@ -345,14 +521,16 @@ class ReviewViewModel(
         }
     }
 
-    /** Waits for the cancelled search to send its "stop", then stops the engine. */
-    private fun stopEngine(analysedJob: Job?) {
+    /** Waits for cancelled searches to end, then stops the engine. */
+    private fun stopEngine(vararg analysedJobs: Job?) {
         val cleanup = CoroutineScope(SupervisorJob() + cleanupDispatcher)
         cleanup.launch {
-            try {
-                analysedJob?.join()
-            } catch (e: CancellationException) {
-                throw e
+            for (job in analysedJobs) {
+                try {
+                    job?.join()
+                } catch (e: CancellationException) {
+                    throw e
+                }
             }
             engineLock.withLock {
                 val manager = engine
@@ -381,6 +559,12 @@ class ReviewViewModel(
             busy = busy,
             analysisFailed = analysisFailed,
             flag = flag,
+            reviewSpeed = reviewSpeed,
+            reviewRunning = reviewRunning,
+            reviewCompleted = reviewCompleted,
+            reviewDone = reviewDone,
+            reviewTotal = reviewTotal,
+            reviewFailed = reviewFailed,
         )
     }
 

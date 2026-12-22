@@ -1,0 +1,369 @@
+package io.github.saravanaa2411.chessteacher.feature.review
+
+import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.core.chess.GameState
+import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
+import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
+import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewScore
+import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReviewRunTest {
+
+    private class FakeGameRepository(private val games: Map<Long, SavedGame>) : GameRepository {
+        override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
+        override suspend fun discard(id: Long) = Unit
+        override suspend fun unfinished(): SavedGame? = null
+        override fun observeGames(): Flow<List<SavedGame>> = flowOf(games.values.toList())
+        override suspend fun game(id: Long): SavedGame? = games[id]
+        override suspend fun delete(id: Long) = Unit
+        override suspend fun abandonUnfinished() = Unit
+    }
+
+    private fun savedGame(id: Long, pgn: String): SavedGame {
+        val state = GameState.fromPgn(pgn)!!
+        return SavedGame(
+            id = id,
+            startedAt = 1_000L,
+            updatedAt = 2_000L,
+            pgn = pgn,
+            fen = state.toFen(),
+            humanColor = Color.WHITE,
+            level = 5,
+            outcome = GameOutcome.WHITE_WINS,
+            title = null,
+            moveCount = state.uciHistory.size,
+        )
+    }
+
+    private fun pgnOf(vararg ucis: String): String {
+        val state = GameState.startPosition()
+        ucis.forEach { state.makeMoveUci(it) }
+        return state.toPgn()
+    }
+
+    /** A view model with a fake engine that answers at once. */
+    private class Harness(
+        private val games: List<SavedGame>,
+        val reviewRepository: InMemoryReviewRepository = InMemoryReviewRepository(),
+        val fake: FakeEngineProcess = FakeEngineProcess(),
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = UnconfinedTestDispatcher(),
+    ) {
+        var enginesCreated = 0
+            private set
+        private val manager = EngineManager(
+            createProcess = { fake },
+            ioDispatcher = dispatcher,
+            handshakeTimeoutMillis = 2_000,
+            searchTimeoutMillis = 5_000,
+        )
+        val viewModel = ReviewViewModel(
+            repository = FakeGameRepository(games.associateBy { it.id }),
+            reviewRepository = reviewRepository,
+            createEngine = {
+                enginesCreated++
+                manager
+            },
+            dispatcher = dispatcher,
+        )
+    }
+
+    private fun await(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        fail("Timed out waiting until $what")
+    }
+
+    @Test
+    fun reviewRunSearchesNPlusOnePositionsWithMultiPvOne() {
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 2. Nf3 *")))
+        val vm = harness.viewModel
+        vm.open(1L)
+        // Open runs one position search with MultiPV 3 for the analysis board.
+        val beforeReview = harness.fake.commands("go").size
+
+        vm.startReview()
+
+        val state = vm.uiState.value
+        // 4 review searches (N+1) plus one analysis search when the review ends.
+        assertEquals("N+1 searches for 3 plies", 5, harness.fake.commands("go").size - beforeReview)
+        assertTrue(harness.fake.written.contains("setoption name MultiPV value 1"))
+        assertFalse(state.reviewRunning)
+        assertFalse(state.reviewFailed)
+        assertTrue(state.reviewCompleted)
+        assertEquals(3, state.reviewDone)
+        assertEquals(3, state.reviewTotal)
+
+        val saved = runBlocking { harness.reviewRepository.load(1L) }!!
+        assertTrue(saved.completed)
+        assertEquals("normal", saved.speed)
+        assertEquals(3, saved.moveCount)
+        assertEquals(3, saved.pliesDone)
+        assertEquals(listOf(1, 2, 3), saved.plies.map { it.ply })
+        val first = saved.plies[0]
+        assertEquals(GameState.START_FEN, first.fen)
+        assertEquals("e2e4", first.playedMove)
+        assertEquals("e2e4", first.bestMove)
+        assertEquals(ReviewScore(isMate = false, value = 10), first.scoreBefore)
+        // Position after e4 has Black to move; +10 for Black is -10 for White.
+        assertEquals(ReviewScore(isMate = false, value = -10), first.scoreAfter)
+        assertNull("Labels come in P3.8", first.label)
+        assertEquals(listOf("e2e4", "e7e5", "g1f3"), saved.plies.map { it.playedMove })
+    }
+
+    @Test
+    fun reviewUsesTheFlippedSideForEachScoreAfter() {
+        val start = GameState.startPosition()
+        val f0 = start.toFen()
+        start.makeMoveUci("e2e4")
+        val f1 = start.toFen()
+        start.makeMoveUci("e7e5")
+        val f2 = start.toFen()
+        start.makeMoveUci("g1f3")
+        val f3 = start.toFen()
+
+        val fake = FakeEngineProcess()
+        fake.infoLinesForPosition = { fen ->
+            val cp = when (fen) {
+                f0 -> 50
+                f1 -> 20
+                f2 -> 80
+                f3 -> 30
+                else -> 0
+            }
+            listOf("info depth 4 multipv 1 score cp $cp nodes 100 nps 1000 time 1 pv e2e4")
+        }
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 2. Nf3 *")), fake = fake)
+
+        harness.viewModel.open(1L)
+        harness.viewModel.startReview()
+
+        val plies = runBlocking { harness.reviewRepository.load(1L) }!!.plies
+        // White to move at f0: +50. Black to move after e4: +20 for Black is -20 for White.
+        assertEquals(ReviewScore(isMate = false, value = 50), plies[0].scoreBefore)
+        assertEquals(ReviewScore(isMate = false, value = -20), plies[0].scoreAfter)
+        // Ply 2 starts from the search of f1 (-20) and ends with the White-to-move search of f2 (+80).
+        assertEquals(ReviewScore(isMate = false, value = -20), plies[1].scoreBefore)
+        assertEquals(ReviewScore(isMate = false, value = 80), plies[1].scoreAfter)
+        // Ply 3 starts at +80 and ends after Nf3, where Black is to move: +30 for Black is -30 for White.
+        assertEquals(ReviewScore(isMate = false, value = 80), plies[2].scoreBefore)
+        assertEquals(ReviewScore(isMate = false, value = -30), plies[2].scoreAfter)
+    }
+
+    @Test
+    fun reviewRestoresTheBotStrengthAfterTheRun() {
+        val fake = FakeEngineProcess()
+        val repository = InMemoryReviewRepository()
+        val manager = EngineManager(
+            createProcess = { fake },
+            ioDispatcher = UnconfinedTestDispatcher(),
+            handshakeTimeoutMillis = 2_000,
+            searchTimeoutMillis = 5_000,
+        )
+        val progress = mutableListOf<Pair<Int, Int>>()
+        runBlocking {
+            manager.start()
+            manager.setStrength(1500)
+            ReviewRunner(manager, repository).run(7L, pgnOf("e2e4", "e7e5", "g1f3"), ReviewSpeed.NORMAL) { done, total, _ ->
+                progress += done to total
+            }
+            manager.stop()
+        }
+
+        val written = fake.written.toList()
+        assertTrue(written.contains("setoption name MultiPV value 1"))
+        // Full strength during the searches.
+        assertTrue(written.contains("setoption name UCI_LimitStrength value false"))
+        assertTrue(written.contains("setoption name Skill Level value 20"))
+        // The manager put the bot settings back after the last search.
+        val lastGo = written.indexOfLast { it.startsWith("go") }
+        val lastLimit = written.indexOfLast { it.startsWith("setoption name UCI_LimitStrength") }
+        assertTrue("Strength is restored after the last search", lastLimit > lastGo)
+        assertEquals("setoption name UCI_LimitStrength value true", written[lastLimit])
+        assertEquals(
+            "setoption name UCI_Elo value 1500",
+            written.last { it.startsWith("setoption name UCI_Elo") },
+        )
+        assertEquals("MultiPV 1 is put back", "setoption name MultiPV value 1", written.last { it.startsWith("setoption name MultiPV") })
+        assertEquals(listOf(0 to 3, 1 to 3, 2 to 3, 3 to 3), progress)
+    }
+
+    @Test
+    fun reviewResumesFromSavedPartialResults() {
+        val repository = InMemoryReviewRepository()
+        val afterE4 = GameState.startPosition().apply { makeMoveUci("e2e4") }.toFen()
+        runBlocking {
+            repository.saveMeta(
+                gameId = 7L,
+                speed = "normal",
+                moveCount = 3,
+                pliesDone = 1,
+                nodesPerSecond = 1_000L,
+                completed = false,
+            )
+            repository.savePly(
+                ReviewPly(7L, 1, GameState.START_FEN, "e2e4", "e2e4", ReviewScore(false, 10), ReviewScore(false, -10), null),
+            )
+            repository.savePly(
+                ReviewPly(7L, 2, afterE4, "e7e5", "e7e5", ReviewScore(false, -10), null, null),
+            )
+        }
+        val harness = Harness(listOf(savedGame(7L, "1. e4 e5 2. Nf3 *")), reviewRepository = repository)
+        val vm = harness.viewModel
+
+        vm.open(7L)
+        val loadedState = vm.uiState.value
+        assertEquals(1, loadedState.reviewDone)
+        assertEquals(3, loadedState.reviewTotal)
+        assertFalse(loadedState.reviewCompleted)
+        val beforeReview = harness.fake.commands("go").size
+
+        vm.startReview()
+
+        // Only positions 2 and 3 are searched, plus one analysis search when the review ends.
+        assertEquals("Only positions 2 and 3 are searched", 3, harness.fake.commands("go").size - beforeReview)
+        val saved = runBlocking { repository.load(7L) }!!
+        assertTrue(saved.completed)
+        assertEquals(3, saved.pliesDone)
+        assertEquals(3, saved.plies.size)
+        assertEquals(ReviewScore(false, 10), saved.plies[0].scoreBefore)
+        assertEquals(ReviewScore(false, -10), saved.plies[0].scoreAfter)
+        assertEquals(ReviewScore(false, -10), saved.plies[1].scoreBefore)
+        assertNotNull(saved.plies[1].scoreAfter)
+        assertNotNull(saved.plies[2].scoreBefore)
+        assertNotNull(saved.plies[2].scoreAfter)
+    }
+
+    @Test
+    fun defaultSpeedComesFromTheMeasuredNodesPerSecondAndAFinishedReviewDoesNotRunAgain() {
+        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(null))
+        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(0))
+        assertEquals(ReviewSpeed.QUICK, ReviewSpeed.defaultFor(50_000))
+        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(200_000))
+        assertEquals(ReviewSpeed.DEEP, ReviewSpeed.defaultFor(900_000))
+
+        val repository = InMemoryReviewRepository()
+        val game = savedGame(1L, "1. e4 e5 *")
+        val fastFake = FakeEngineProcess().apply {
+            infoLines = listOf("info depth 1 multipv 1 score cp 10 nodes 90000 nps 900000 time 1 pv e2e4")
+        }
+        val first = Harness(listOf(game), reviewRepository = repository, fake = fastFake)
+        first.viewModel.open(1L)
+        assertEquals("No measurement yet", ReviewSpeed.NORMAL, first.viewModel.uiState.value.reviewSpeed)
+
+        first.viewModel.startReview()
+
+        assertTrue(first.viewModel.uiState.value.reviewCompleted)
+        assertEquals(900_000L, runBlocking { repository.load(1L) }!!.nodesPerSecond)
+
+        // A new screen for the same game picks the default from the measured speed.
+        val second = Harness(listOf(game), reviewRepository = repository)
+        second.viewModel.open(1L)
+        val state = second.viewModel.uiState.value
+        assertEquals(ReviewSpeed.DEEP, state.reviewSpeed)
+        assertTrue(state.reviewCompleted)
+        assertEquals(2, state.reviewDone)
+        assertEquals(2, state.reviewTotal)
+        val searchCountAtOpen = second.fake.commands("go").size
+
+        second.viewModel.startReview()
+
+        assertEquals("A finished review does not run again", searchCountAtOpen, second.fake.commands("go").size)
+        assertEquals(1, second.fake.commands("go").size)
+    }
+
+    @Test
+    fun onlyOneEngineRunsDuringTheReview() {
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 *")))
+        val vm = harness.viewModel
+
+        vm.open(1L)
+        vm.startReview()
+
+        assertTrue(vm.uiState.value.reviewCompleted)
+        assertEquals("One engine process for the analysis and the review", 1, harness.enginesCreated)
+        assertEquals(1, harness.fake.commands("uci").size)
+        assertTrue("The review engine finished its handshake", harness.fake.commands("isready").isNotEmpty())
+        assertTrue(harness.fake.isAliveNow)
+    }
+
+    @Test
+    fun backgroundCancelKeepsPartialResultsAndForegroundResumes() {
+        val fake = FakeEngineProcess()
+        val repository = InMemoryReviewRepository()
+        val game = savedGame(1L, "1. e4 e5 *")
+        val vm = ReviewViewModel(
+            repository = FakeGameRepository(mapOf(1L to game)),
+            reviewRepository = repository,
+            createEngine = {
+                EngineManager(
+                    createProcess = { fake },
+                    handshakeTimeoutMillis = 2_000,
+                    searchTimeoutMillis = 5_000,
+                )
+            },
+            dispatcher = Dispatchers.IO,
+        )
+        try {
+            vm.open(1L)
+            await("the open position search is done") {
+                vm.uiState.value.game != null && fake.commands("go").size >= 1 && !vm.uiState.value.busy
+            }
+            // The first review search (position 0) finishes; the next one (position 1) waits for "stop".
+            fake.searchesBeforeHanging = fake.commands("go").size + 1
+
+            vm.startReview()
+
+            await("the review reaches the second search") {
+                fake.commands("go").size >= 3 && runBlocking { repository.load(1L) }?.plies?.any { it.ply == 1 } == true
+            }
+            vm.onAppBackgrounded()
+            await("the review stops") { !vm.uiState.value.reviewRunning }
+            await("the engine stops") { fake.commands("quit").isNotEmpty() && !fake.isAliveNow }
+
+            val partial = runBlocking { repository.load(1L) }!!
+            assertFalse(partial.completed)
+            assertEquals(0, partial.pliesDone)
+            val pending = partial.plies.single { it.ply == 1 }
+            assertNotNull("The best move of ply 1 is saved", pending.bestMove)
+            assertNotNull(pending.scoreBefore)
+            assertNull(pending.scoreAfter)
+            assertFalse(vm.uiState.value.reviewCompleted)
+
+            fake.searchesBeforeHanging = Int.MAX_VALUE
+            vm.onAppForegrounded()
+
+            await("the review finishes after the resume") { vm.uiState.value.reviewCompleted }
+            val done = runBlocking { repository.load(1L) }!!
+            assertTrue(done.completed)
+            assertEquals(2, done.pliesDone)
+            assertEquals(2, done.plies.size)
+            assertTrue(done.plies.all { it.scoreAfter != null })
+            // Open analysis once, review position 0 once, position 1 cancelled once, then 1 and 2
+            // again, and one analysis search when the review ends.
+            assertEquals(6, fake.commands("go").size)
+        } finally {
+            vm.closeAll()
+        }
+    }
+}

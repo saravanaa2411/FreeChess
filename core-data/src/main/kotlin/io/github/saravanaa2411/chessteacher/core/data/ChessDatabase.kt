@@ -6,6 +6,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGameDao
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGameEntity
+import io.github.saravanaa2411.chessteacher.core.data.review.GameReviewDao
+import io.github.saravanaa2411.chessteacher.core.data.review.GameReviewEntity
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPlyEntity
 
 /**
  * The local database. It never leaves the phone.
@@ -13,14 +16,19 @@ import io.github.saravanaa2411.chessteacher.core.data.game.SavedGameEntity
  * The schema of every version is in `core-data/schemas`, so a later version can migrate.
  * Add a migration before you raise [VERSION].
  */
-@Database(entities = [SavedGameEntity::class], version = ChessDatabase.VERSION)
+@Database(
+    entities = [SavedGameEntity::class, GameReviewEntity::class, ReviewPlyEntity::class],
+    version = ChessDatabase.VERSION,
+)
 abstract class ChessDatabase : RoomDatabase() {
 
     abstract fun savedGameDao(): SavedGameDao
 
+    abstract fun gameReviewDao(): GameReviewDao
+
     companion object {
         /** The schema version. Raise it together with a migration. */
-        const val VERSION: Int = 2
+        const val VERSION: Int = 3
 
         private const val NAME = "chessteacher.db"
 

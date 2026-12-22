@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import io.github.saravanaa2411.chessteacher.core.data.bot.Bot
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.messages.BotMessages
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
@@ -41,6 +42,7 @@ enum class AppScreen { PLAY, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
 class MainViewModel(
     private val createEngine: () -> EngineManager,
     repository: GameRepository,
+    reviewRepository: ReviewRepository,
     settings: SettingsRepository,
     engineOptions: EngineOptions = EngineOptions(),
     debugLog: ((String) -> Unit)? = null,
@@ -77,6 +79,7 @@ class MainViewModel(
     /** The review and analysis screen of one saved game. */
     val review: ReviewViewModel = ReviewViewModel(
         repository = repository,
+        reviewRepository = reviewRepository,
         createEngine = createEngine,
         engineOptions = engineOptions,
     )

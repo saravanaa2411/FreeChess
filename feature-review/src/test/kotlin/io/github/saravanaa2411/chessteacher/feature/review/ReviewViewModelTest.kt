@@ -73,8 +73,10 @@ class ReviewViewModelTest {
             handshakeTimeoutMillis = 2_000,
             searchTimeoutMillis = 5_000,
         )
+        val reviewRepository = InMemoryReviewRepository()
         val viewModel = ReviewViewModel(
             repository = FakeRepository(games.associateBy { it.id }),
+            reviewRepository = reviewRepository,
             createEngine = { manager },
             dispatcher = dispatcher,
         )

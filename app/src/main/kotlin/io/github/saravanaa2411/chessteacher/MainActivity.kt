@@ -22,6 +22,7 @@ import io.github.saravanaa2411.chessteacher.core.data.ChessDatabase
 import io.github.saravanaa2411.chessteacher.core.data.bot.BotCatalog
 import io.github.saravanaa2411.chessteacher.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.chessteacher.core.data.messages.BotMessagesCatalog
+import io.github.saravanaa2411.chessteacher.core.data.review.RoomReviewRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
@@ -48,10 +49,12 @@ class MainActivity : ComponentActivity() {
     private val appLifecycle = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
             viewModel.play.onAppBackgrounded()
+            viewModel.review.onAppBackgrounded()
         }
 
         override fun onStart(owner: LifecycleOwner) {
             viewModel.play.onAppForegrounded()
+            viewModel.review.onAppForegrounded()
         }
     }
 
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
         }
         val database = ChessDatabase.create(applicationContext)
         val repository = RoomGameRepository(database.savedGameDao())
+        val reviewRepository = RoomReviewRepository(database.gameReviewDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
         val versionName = runCatching {
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 MainViewModel(
                     createEngine = { EngineManager(enginePath) },
                     repository = repository,
+                    reviewRepository = reviewRepository,
                     settings = settings,
                     engineOptions = engineOptions,
                     debugLog = debugLog,

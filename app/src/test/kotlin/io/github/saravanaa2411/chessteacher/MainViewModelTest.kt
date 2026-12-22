@@ -5,6 +5,9 @@ import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.review.GameReview
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewRepository
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.AppTextSize
 import io.github.saravanaa2411.chessteacher.core.data.settings.SettingsRepository
@@ -41,6 +44,26 @@ class MainViewModelTest {
         override suspend fun delete(id: Long) = Unit
 
         override suspend fun abandonUnfinished() = Unit
+    }
+
+    /** No reviews stored. The app tests never read one back. */
+    private class EmptyReviewRepository : ReviewRepository {
+        override suspend fun load(gameId: Long): GameReview? = null
+
+        override suspend fun saveMeta(
+            gameId: Long,
+            speed: String,
+            moveCount: Int,
+            pliesDone: Int,
+            nodesPerSecond: Long?,
+            completed: Boolean,
+        ) = Unit
+
+        override suspend fun savePly(ply: ReviewPly) = Unit
+
+        override suspend fun delete(gameId: Long) = Unit
+
+        override suspend fun latestNodesPerSecond(): Long? = null
     }
 
     /** The settings in memory. [initialMode] null means the first launch. */
@@ -109,6 +132,7 @@ class MainViewModelTest {
                 EngineManager(createProcess = { fake }, handshakeTimeoutMillis = 2_000)
             },
             repository = EmptyRepository(),
+            reviewRepository = EmptyReviewRepository(),
             settings = settings,
         )
 
