@@ -29,6 +29,10 @@ class FakeEngineProcess : EngineProcess {
     @Volatile
     var failStart: Boolean = false
 
+    /** Lines sent before "readyok", like the late output of an earlier search. */
+    @Volatile
+    var staleLinesBeforeReady: List<String> = emptyList()
+
     /** The "info" lines sent before every "bestmove". */
     @Volatile
     var infoLines: List<String> = listOf(
@@ -55,7 +59,10 @@ class FakeEngineProcess : EngineProcess {
         if (!alive) throw EngineException("Engine is not running")
         when {
             line == "uci" -> output += "uciok"
-            line == "isready" -> output += "readyok"
+            line == "isready" -> {
+                staleLinesBeforeReady.forEach { output += it }
+                output += "readyok"
+            }
             line == "stop" -> {
                 if (waitingForStop) {
                     waitingForStop = false

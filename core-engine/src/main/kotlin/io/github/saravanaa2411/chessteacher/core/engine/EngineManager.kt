@@ -11,6 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +30,8 @@ class EngineManager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val handshakeTimeoutMillis: Long = DEFAULT_HANDSHAKE_TIMEOUT_MILLIS,
     private val searchTimeoutMillis: Long = DEFAULT_SEARCH_TIMEOUT_MILLIS,
+    private val progressMinIntervalMillis: Long = DEFAULT_PROGRESS_MIN_INTERVAL_MILLIS,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
     /** Starts the engine at [binaryPath]. */
@@ -42,6 +45,10 @@ class EngineManager(
 
     @Volatile
     private var searching: Boolean = false
+
+    /** The strength options the engine uses now. Analysis puts these back afterwards. */
+    @Volatile
+    private var strengthState: StrengthState = StrengthState()
 
     /** True after [start] and before [stop]. */
     val isRunning: Boolean
@@ -211,6 +218,133 @@ class EngineManager(
     }
 
     /**
+     * Analyses one position and emits updates as the engine works.
+     *
+     * - The search uses full strength and up to [AnalysisRequest.lines] top lines.
+     * - The first [AnalysisUpdate.Progress] comes at once, then at most every
+     *   [progressMinIntervalMillis].
+     * - The previous strength and MultiPV 1 come back afterwards, also after a cancel or a
+     *   failure. A bot game keeps its settings.
+     * - Cancelling the collection sends "stop", waits for "bestmove" and leaves the engine
+     *   clean for the next search. No update arrives after the cancel.
+     * - A checkmate or stalemate position gives [AnalysisUpdate.Done] with no lines and no
+     *   search. A position with one legal move gives that move, flagged as forced.
+     */
+    fun analyzePosition(request: AnalysisRequest): Flow<AnalysisUpdate> = flow {
+        when (val probe = probePosition(request.fen)) {
+            PositionProbe.BadFen -> emit(AnalysisUpdate.Failed("Bad FEN: ${request.fen}"))
+            is PositionProbe.Terminal -> emit(AnalysisUpdate.Done(emptyList(), null, probe.flag))
+            is PositionProbe.Forced -> emit(forcedDone(probe.move))
+            is PositionProbe.Search -> searchPosition(request, probe.whiteToMove)
+        }
+    }
+
+    /** One analysis search. Always runs at full strength, then puts the old settings back. */
+    private suspend fun FlowCollector<AnalysisUpdate>.searchPosition(
+        request: AnalysisRequest,
+        whiteToMove: Boolean,
+    ) {
+        val running = process
+        if (running == null) {
+            emit(AnalysisUpdate.Failed(NOT_STARTED))
+            return
+        }
+        requestStop(running)
+        var previous: StrengthState? = null
+        try {
+            searchLock.withLock {
+                val engine = process ?: throw EngineException(NOT_STARTED)
+                previous = strengthState
+                try {
+                    send(engine, "setoption name $OPTION_LIMIT_STRENGTH value false")
+                    send(engine, "setoption name $OPTION_SKILL_LEVEL value $FULL_SKILL_LEVEL")
+                    send(engine, "setoption name $OPTION_MULTI_PV value ${request.lines}")
+                    send(engine, "isready")
+                    awaitMessage(engine, now() + handshakeTimeoutMillis) { it is UciMessage.ReadyOk }
+                        ?: throw EngineException("No \"readyok\" from the engine within $handshakeTimeoutMillis ms")
+                    send(engine, positionCommand(request.fen))
+                    // Writing "go" and marking the search as on must be one step: a cancel
+                    // that lands right after "go" must still send "stop".
+                    withContext(ioDispatcher) {
+                        engine.writeLine(request.limits.toGoCommand())
+                        searching = true
+                    }
+                    searchLines(engine, request, whiteToMove)
+                } catch (e: CancellationException) {
+                    if (searching) withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
+                    throw e
+                } catch (e: EngineException) {
+                    if (searching && engine.isAlive) {
+                        withContext(ioDispatcher + NonCancellable) { stopAndDrain(engine) }
+                    }
+                    markDeadIfNeeded(engine)
+                    emit(AnalysisUpdate.Failed(e.message ?: ENGINE_FAILED))
+                } finally {
+                    searching = false
+                }
+            }
+        } finally {
+            // The next search, and the next bot move, must see the old settings.
+            val restore = previous
+            withContext(NonCancellable) {
+                if (restore != null) runCatching { restoreStrength(restore) }
+                runCatching { setOption(OPTION_MULTI_PV, "1") }
+            }
+        }
+    }
+
+    /** Reads engine lines until "bestmove" and emits progress and the final result. */
+    private suspend fun FlowCollector<AnalysisUpdate>.searchLines(
+        engine: EngineProcess,
+        request: AnalysisRequest,
+        whiteToMove: Boolean,
+    ) {
+        val collector = AnalysisCollector(whiteToMove, request.lines)
+        val throttle = ProgressThrottle(progressMinIntervalMillis, clock)
+        val deadline = now() + searchTimeoutMillis
+        while (true) {
+            val line = nextLine(engine, deadline) ?: run {
+                markDeadIfNeeded(engine)
+                throw EngineException(failureText(engine, "bestmove", searchTimeoutMillis))
+            }
+            when (val message = UciParser.parse(line)) {
+                is UciMessage.Info -> {
+                    val info = message.info
+                    val lines = collector.accept(info)
+                    if (lines != null && throttle.shouldEmit()) {
+                        emit(
+                            AnalysisUpdate.Progress(
+                                depth = info.depth ?: 0,
+                                nodes = info.nodes ?: 0,
+                                nodesPerSecond = info.nps ?: 0,
+                                lines = lines,
+                            ),
+                        )
+                    }
+                }
+
+                is UciMessage.BestMove -> {
+                    emit(AnalysisUpdate.Done(collector.lines(), message.move))
+                    return
+                }
+
+                else -> Unit
+            }
+        }
+    }
+
+    private fun forcedDone(move: String): AnalysisUpdate.Done {
+        val line = AnalysisLine(
+            rank = 1,
+            firstMove = move,
+            pv = listOf(move),
+            score = null,
+            depth = 0,
+        )
+        return AnalysisUpdate.Done(listOf(line), move, PositionFlag.FORCED)
+    }
+
+    /**
      * Sets one engine option and waits until the engine is ready again. A failure marks the
      * process dead, so the caller knows to start a new one.
      */
@@ -223,6 +357,7 @@ class EngineManager(
                 send(engine, "isready")
                 awaitMessage(engine, now() + handshakeTimeoutMillis) { it is UciMessage.ReadyOk }
                     ?: throw EngineException("No \"readyok\" after setting $name")
+                recordOption(name, value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -359,6 +494,31 @@ class EngineManager(
             "The engine stopped before it sent \"$what\". Call start() again."
         }
 
+    /** Remembers a strength option the engine now uses, so analysis can put it back. */
+    private fun recordOption(name: String, value: String?) {
+        val current = strengthState
+        strengthState = when (name) {
+            OPTION_LIMIT_STRENGTH ->
+                current.copy(limitStrength = value?.equals("true", ignoreCase = true) == true)
+            OPTION_ELO -> current.copy(elo = value?.toIntOrNull() ?: current.elo)
+            OPTION_SKILL_LEVEL -> current.copy(skillLevel = value?.toIntOrNull() ?: current.skillLevel)
+            else -> current
+        }
+    }
+
+    /** Puts the strength options back to [state]. */
+    private suspend fun restoreStrength(state: StrengthState) {
+        setOption(OPTION_LIMIT_STRENGTH, state.limitStrength.toString())
+        setOption(OPTION_ELO, state.elo.toString())
+        setOption(OPTION_SKILL_LEVEL, state.skillLevel.toString())
+    }
+
+    private data class StrengthState(
+        val limitStrength: Boolean = false,
+        val elo: Int = MIN_ELO,
+        val skillLevel: Int = FULL_SKILL_LEVEL,
+    )
+
     private fun positionCommand(fen: String): String {
         val trimmed = fen.trim()
         return if (trimmed == "startpos" || trimmed.startsWith("startpos ")) {
@@ -368,7 +528,7 @@ class EngineManager(
         }
     }
 
-    private fun now(): Long = System.currentTimeMillis()
+    private fun now(): Long = clock()
 
     companion object {
         /** Lowest Elo the engine accepts for [setStrength]. */
@@ -380,10 +540,16 @@ class EngineManager(
         const val DEFAULT_HANDSHAKE_TIMEOUT_MILLIS: Long = 10_000
         const val DEFAULT_SEARCH_TIMEOUT_MILLIS: Long = 60_000
 
+        /** Progress updates go out at most about 10 times per second. */
+        const val DEFAULT_PROGRESS_MIN_INTERVAL_MILLIS: Long = 100
+
         private const val POLL_SLICE_MILLIS = 50L
         private const val NOT_STARTED = "The engine is not started. Call start() first."
+        private const val ENGINE_FAILED = "The analysis failed."
+        private const val FULL_SKILL_LEVEL = 20
         private const val OPTION_LIMIT_STRENGTH = "UCI_LimitStrength"
         private const val OPTION_ELO = "UCI_Elo"
+        private const val OPTION_SKILL_LEVEL = "Skill Level"
         private const val OPTION_HASH = "Hash"
         private const val OPTION_THREADS = "Threads"
         private const val OPTION_MULTI_PV = "MultiPV"
