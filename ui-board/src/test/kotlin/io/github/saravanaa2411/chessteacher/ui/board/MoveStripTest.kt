@@ -68,6 +68,20 @@ class MoveStripTest {
     }
 
     @Test
+    fun tappingAnyMoveHighlightsItAndScrollsToIt() {
+        val count = 12
+        // Tap the 5th move: currentIndex is the number of moves shown, so 5.
+        assertEquals(4, moveHighlightIndex(count, currentIndex = 5, review = true))
+        assertEquals(4, moveScrollTarget(count, currentIndex = 5, review = true))
+        // Tap the first move.
+        assertEquals(0, moveHighlightIndex(count, currentIndex = 1, review = true))
+        assertEquals(0, moveScrollTarget(count, currentIndex = 1, review = true))
+        // Tap a move near the end.
+        assertEquals(10, moveHighlightIndex(count, currentIndex = 11, review = true))
+        assertEquals(10, moveScrollTarget(count, currentIndex = 11, review = true))
+    }
+
+    @Test
     fun outOfRangeIndexIsClamped() {
         assertEquals(9, moveScrollTarget(moveCount = 10, currentIndex = 99, review = true))
         assertEquals(0, moveScrollTarget(moveCount = 10, currentIndex = -5, review = true))

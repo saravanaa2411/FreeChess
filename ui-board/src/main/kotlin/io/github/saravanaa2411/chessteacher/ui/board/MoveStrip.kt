@@ -1,6 +1,7 @@
 package io.github.saravanaa2411.chessteacher.ui.board
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -46,6 +49,9 @@ internal fun moveHighlightIndex(moveCount: Int, currentIndex: Int, review: Boole
  * The newest move (or the current review move) stays visible at the end and is marked with
  * bold text and a tinted background. Each move is a separate item, so TalkBack reads them
  * in order and the last move is never cut off by the screen edge.
+ *
+ * When [onMoveClick] is set, a tap on a move calls it with the zero-based move item index,
+ * and TalkBack can tap a move too. The review screen uses this to jump to that position.
  */
 @Composable
 fun MoveStrip(
@@ -53,6 +59,7 @@ fun MoveStrip(
     currentIndex: Int,
     review: Boolean,
     modifier: Modifier = Modifier,
+    onMoveClick: ((Int) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val highlight = moveHighlightIndex(moves.size, currentIndex, review)
@@ -95,6 +102,15 @@ fun MoveStrip(
                                     MaterialTheme.colorScheme.surface.copy(alpha = 0f)
                                 },
                                 shape = RoundedCornerShape(6.dp),
+                            )
+                            .then(
+                                if (onMoveClick != null) {
+                                    Modifier
+                                        .clickable { onMoveClick(index) }
+                                        .semantics { selected = current }
+                                } else {
+                                    Modifier.semantics { selected = current }
+                                },
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {

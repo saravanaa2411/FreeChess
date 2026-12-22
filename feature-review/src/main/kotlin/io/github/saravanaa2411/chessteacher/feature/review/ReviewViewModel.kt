@@ -59,6 +59,13 @@ class ReviewViewModel(
     /** The board of the shown position; input goes through it. */
     private var controller: BoardController? = null
 
+    /** The saved PGN, used to rebuild the position of any move.
+     */
+    private var basePgn: String? = null
+
+    /** The game move index shown on the board, 0 to moveCount. */
+    private var baseIndex = 0
+
     /** The game position to return to after a what-if move. */
     private var baseFen: String? = null
     private var inVariation = false
@@ -85,6 +92,8 @@ class ReviewViewModel(
         failed = false
         game = null
         controller = null
+        basePgn = null
+        baseIndex = 0
         baseFen = null
         inVariation = false
         clearAnalysis()
@@ -104,6 +113,8 @@ class ReviewViewModel(
             val board = BoardController(base)
             board.setOrientation(loaded.humanColor)
             controller = board
+            basePgn = saved.pgn
+            baseIndex = loaded.moveCount
             baseFen = base.toFen()
             game = loaded
             loading = false
@@ -156,6 +167,24 @@ class ReviewViewModel(
         refresh()
     }
 
+    /**
+     * Shows the game position after [index] half moves and analyses it. A what-if move is
+     * left first. The move strip highlights the move at [index] and scrolls to it.
+     */
+    fun jumpToMove(index: Int) {
+        val game = game ?: return
+        val pgn = basePgn ?: return
+        val current = controller ?: return
+        val target = index.coerceIn(0, game.moveCount)
+        if (target == baseIndex && !inVariation) return
+        val state = stateAt(pgn, game.moveCount, target) ?: return
+        current.restore(state)
+        baseIndex = target
+        baseFen = state.toFen()
+        inVariation = false
+        startAnalysis()
+    }
+
     /** Leaves the what-if position and analyses the game position again. */
     fun backToGame() {
         if (!inVariation) return
@@ -178,6 +207,8 @@ class ReviewViewModel(
         failed = false
         game = null
         controller = null
+        basePgn = null
+        baseIndex = 0
         baseFen = null
         inVariation = false
         clearAnalysis()
@@ -274,6 +305,15 @@ class ReviewViewModel(
         refresh()
     }
 
+    /** Rebuilds the position after [index] half moves from the saved PGN. */
+    private fun stateAt(pgn: String, totalMoves: Int, index: Int): GameState? {
+        val state = GameState.fromPgn(pgn) ?: return null
+        repeat(totalMoves - index) {
+            state.undo() ?: return null
+        }
+        return state
+    }
+
     /** Starts the engine once; later analyses reuse it while it runs. */
     private suspend fun ensureEngine(): EngineManager? = engineLock.withLock {
         val existing = engine
@@ -332,6 +372,7 @@ class ReviewViewModel(
             failed = failed,
             game = game,
             board = snapshot,
+            currentIndex = baseIndex,
             inVariation = inVariation,
             lines = ordered,
             selectedRank = selectedRank,

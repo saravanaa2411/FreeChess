@@ -100,6 +100,9 @@ class ReviewViewModelTest {
 
         assertEquals(Color.BLACK, state.board!!.sideToMove)
         assertEquals(Color.WHITE, state.board!!.orientation)
+        assertEquals(3, state.currentIndex)
+        assertNull(state.moveLabel)
+        assertNull(state.moveEval)
         assertEquals(1, state.lines.size)
         assertEquals("e2e4", state.lines[0].firstMove)
         // Black is to move and the score is +10 cp for Black: -0.10 for White at the bottom.
@@ -265,6 +268,85 @@ class ReviewViewModelTest {
         assertEquals(Color.WHITE, back.board!!.sideToMove)
         assertEquals(3, harness.fake.commands("go").size)
         assertTrue(back.lines.isNotEmpty())
+    }
+
+    @Test
+    fun jumpToMoveShowsThatPositionHighlightsItAndAnalysesIt() {
+        val harness = Harness(savedGame(1L, "1. e4 e5 2. Nf3 *"))
+        val vm = harness.viewModel
+        vm.open(1L)
+        assertEquals(3, vm.uiState.value.currentIndex)
+        assertEquals(1, harness.fake.commands("go").size)
+
+        vm.jumpToMove(1)
+
+        val afterE4 = vm.uiState.value
+        assertFalse(afterE4.inVariation)
+        assertEquals(1, afterE4.currentIndex)
+        assertEquals(Color.WHITE, afterE4.board!!.pieces[square("e4")]?.color)
+        assertNull(afterE4.board!!.pieces[square("e5")])
+        assertEquals(Color.BLACK, afterE4.board!!.sideToMove)
+        assertEquals(2, harness.fake.commands("go").size)
+        assertTrue(afterE4.lines.isNotEmpty())
+        assertNull(afterE4.selectedRank)
+        assertTrue(afterE4.arrows.isEmpty())
+
+        vm.jumpToMove(2)
+
+        val afterE5 = vm.uiState.value
+        assertEquals(2, afterE5.currentIndex)
+        assertEquals(Color.BLACK, afterE5.board!!.pieces[square("e5")]?.color)
+        assertEquals(Color.WHITE, afterE5.board!!.sideToMove)
+        assertEquals(3, harness.fake.commands("go").size)
+
+        // Tapping the move that is shown again changes nothing and starts no new search.
+        vm.jumpToMove(2)
+        assertEquals(3, harness.fake.commands("go").size)
+    }
+
+    @Test
+    fun jumpingFromAWhatIfMoveLeavesTheVariation() {
+        val harness = Harness(savedGame(5L, "1. e4 e5 *"))
+        val vm = harness.viewModel
+        vm.open(5L)
+        vm.onDrop(square("d2"), square("d4"))
+        assertTrue(vm.uiState.value.inVariation)
+        assertEquals(2, harness.fake.commands("go").size)
+
+        vm.jumpToMove(1)
+
+        val state = vm.uiState.value
+        assertFalse(state.inVariation)
+        assertEquals(1, state.currentIndex)
+        assertEquals(Color.WHITE, state.board!!.pieces[square("e4")]?.color)
+        assertNull(state.board!!.pieces[square("e5")])
+        assertNull(state.board!!.pieces[square("d4")])
+        assertEquals(Color.BLACK, state.board!!.sideToMove)
+        assertEquals(3, harness.fake.commands("go").size)
+    }
+
+    @Test
+    fun backToGameAfterWhatIfAtAJumpedPositionReturnsToThatMove() {
+        val harness = Harness(savedGame(6L, "1. e4 e5 2. Nf3 *"))
+        val vm = harness.viewModel
+        vm.open(6L)
+        vm.jumpToMove(1)
+        vm.onDrop(square("d7"), square("d5"))
+        assertTrue(vm.uiState.value.inVariation)
+        assertEquals(Color.BLACK, vm.uiState.value.board!!.pieces[square("d5")]?.color)
+        assertEquals(3, harness.fake.commands("go").size)
+
+        vm.backToGame()
+
+        val state = vm.uiState.value
+        assertFalse(state.inVariation)
+        assertEquals(1, state.currentIndex)
+        assertEquals(Color.BLACK, state.board!!.pieces[square("d7")]?.color)
+        assertNull(state.board!!.pieces[square("d5")])
+        assertNull(state.board!!.pieces[square("e5")])
+        assertEquals(Color.BLACK, state.board!!.sideToMove)
+        assertEquals(4, harness.fake.commands("go").size)
+        assertTrue(state.lines.isNotEmpty())
     }
 
     @Test

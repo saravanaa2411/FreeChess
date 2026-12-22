@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -16,9 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 
 /**
- * The review screen: the title, Flip, Back and the analysis board of the opened game.
+ * The review screen: the title, Flip, Back, the analysis board, and the moves of the game
+ * as the sideways move strip. A tap on a move jumps to that position.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  */
@@ -59,18 +63,53 @@ fun ReviewScreen(
                 color = MaterialTheme.colorScheme.error,
             )
 
-            else -> AnalysisBoard(
-                state = state,
-                onSquareTap = viewModel::onSquareTap,
-                onDrop = viewModel::onDrop,
-                onPromotionChoice = viewModel::onPromotionChoice,
-                onPromotionCancel = viewModel::onPromotionCancel,
-                onLineClick = viewModel::onLineClick,
-                onBackToGame = viewModel::backToGame,
+            else -> Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .weight(1f),
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AnalysisBoard(
+                    state = state,
+                    onSquareTap = viewModel::onSquareTap,
+                    onDrop = viewModel::onDrop,
+                    onPromotionChoice = viewModel::onPromotionChoice,
+                    onPromotionCancel = viewModel::onPromotionCancel,
+                    onLineClick = viewModel::onLineClick,
+                    onBackToGame = viewModel::backToGame,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+                MoveStrip(
+                    moves = game.moves,
+                    currentIndex = state.currentIndex,
+                    review = true,
+                    onMoveClick = { index -> viewModel.jumpToMove(index + 1) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                CurrentMoveInfo(state = state)
+            }
+        }
+    }
+}
+
+/** The label and eval of the shown move, each only when it exists. */
+@Composable
+private fun CurrentMoveInfo(state: ReviewUiState) {
+    val orientation = state.board?.orientation ?: Color.WHITE
+    val evalText = scoreText(state.moveEval, orientation)
+    if (state.moveLabel == null && evalText == null) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        state.moveLabel?.let { label ->
+            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        }
+        evalText?.let { eval ->
+            Text(text = eval, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

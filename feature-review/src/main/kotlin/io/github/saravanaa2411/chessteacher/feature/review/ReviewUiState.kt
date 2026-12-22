@@ -1,6 +1,7 @@
 package io.github.saravanaa2411.chessteacher.feature.review
 
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisScore
 import io.github.saravanaa2411.chessteacher.core.engine.PositionFlag
 import io.github.saravanaa2411.chessteacher.ui.board.BoardArrow
 import io.github.saravanaa2411.chessteacher.ui.board.BoardUiState
@@ -13,8 +14,14 @@ data class ReviewUiState(
     val game: ReviewGame? = null,
     /** The board on screen: the game position or the what-if position. */
     val board: BoardUiState? = null,
+    /** The number of game moves played up to the shown game position, 0 to moveCount. */
+    val currentIndex: Int = 0,
     /** True while the board shows one what-if move. */
     val inVariation: Boolean = false,
+    /** The label of the shown move, when it exists. */
+    val moveLabel: String? = null,
+    /** The eval of the shown move from White's point of view, when it exists. */
+    val moveEval: AnalysisScore? = null,
     /** The engine lines of the shown position, best first. */
     val lines: List<AnalysisLine> = emptyList(),
     /** Rank of the line whose first move is drawn as an arrow, or null. */
