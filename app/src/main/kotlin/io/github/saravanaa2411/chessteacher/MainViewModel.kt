@@ -75,7 +75,11 @@ class MainViewModel(
     val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)
 
     /** The review and analysis screen of one saved game. */
-    val review: ReviewViewModel = ReviewViewModel(repository = repository)
+    val review: ReviewViewModel = ReviewViewModel(
+        repository = repository,
+        createEngine = createEngine,
+        engineOptions = engineOptions,
+    )
 
     /** The engine of the Engine test screen, or null while that screen is closed. */
     var engineTestManager: EngineManager? = null
@@ -155,15 +159,15 @@ class MainViewModel(
     }
 
     /**
-     * Opens the review screen of the game [gameId]. From the play screen the play engine
-     * stops first, so the engine stays off while the review screen shows.
+     * Opens the review screen of the game [gameId]. The play engine stops first, so only
+     * the review engine runs while the review screen shows.
      */
     fun openReview(gameId: Long) {
         val from = screen
         if (from == AppScreen.REVIEW) return
         screenBeforeReview = from
         scope.launch {
-            if (from == AppScreen.PLAY) play.stopSessionAndWait()
+            play.stopSessionAndWait()
             review.open(gameId)
             screen = AppScreen.REVIEW
         }

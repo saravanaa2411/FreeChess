@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /**
- * The review screen: the title, Back, and the analysis board of the opened game.
+ * The review screen: the title, Flip, Back and the analysis board of the opened game.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  */
@@ -42,6 +42,9 @@ fun ReviewScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = viewModel::flip) {
+                Text(stringResource(R.string.review_flip))
+            }
             TextButton(onClick = onBack) {
                 Text(stringResource(R.string.review_back))
             }
@@ -57,7 +60,13 @@ fun ReviewScreen(
             )
 
             else -> AnalysisBoard(
-                game = game,
+                state = state,
+                onSquareTap = viewModel::onSquareTap,
+                onDrop = viewModel::onDrop,
+                onPromotionChoice = viewModel::onPromotionChoice,
+                onPromotionCancel = viewModel::onPromotionCancel,
+                onLineClick = viewModel::onLineClick,
+                onBackToGame = viewModel::backToGame,
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f),

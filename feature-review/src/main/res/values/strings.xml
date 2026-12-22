@@ -2,6 +2,7 @@
 <resources>
     <string name="review_title">Game review</string>
     <string name="review_back">Back</string>
+    <string name="review_flip">Flip</string>
     <string name="review_turn_white">White to move</string>
     <string name="review_turn_black">Black to move</string>
     <string name="review_result_ongoing">In progress</string>
@@ -10,4 +11,10 @@
     <string name="review_result_black_wins">Black wins</string>
     <string name="review_result_draw">Draw</string>
     <string name="review_error_read">This game cannot be read.</string>
+    <string name="review_back_to_game">Back to game</string>
+    <string name="review_what_if">What-if move</string>
+    <string name="review_analysing">Analysing…</string>
+    <string name="review_analysis_failed">The engine could not analyse this position.</string>
+    <string name="review_mated">Checkmate</string>
+    <string name="review_stalemate">Stalemate</string>
 </resources>

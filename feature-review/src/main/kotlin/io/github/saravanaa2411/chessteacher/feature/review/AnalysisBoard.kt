@@ -6,32 +6,57 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.core.chess.PieceType
+import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
+import io.github.saravanaa2411.chessteacher.core.engine.PositionFlag
 import io.github.saravanaa2411.chessteacher.ui.board.ChessBoard
 
 /**
- * The analysis board: the board of the game, who moves next and the result.
+ * The analysis board: the eval bar, the board with arrows, the engine lines and, during a
+ * what-if move, the Back to game button.
  *
- * The board is read-only for now. The eval bar and the engine lines come later.
+ * The board is read-only once a what-if move is on it: a review keeps to one level of
+ * variation. [state] is a snapshot; the caller gives the actions.
  */
 @Composable
-fun AnalysisBoard(game: ReviewGame, modifier: Modifier = Modifier) {
+fun AnalysisBoard(
+    state: ReviewUiState,
+    onSquareTap: (Square) -> Unit,
+    onDrop: (Square, Square) -> Unit,
+    onPromotionChoice: (PieceType) -> Unit,
+    onPromotionCancel: () -> Unit,
+    onLineClick: (Int) -> Unit,
+    onBackToGame: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val game = state.game ?: return
+    val board = state.board ?: game.board
+    val orientation = board.orientation
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        state.eval?.let { display ->
+            EvalBar(display = display, orientation = orientation)
+        }
         ChessBoard(
-            state = game.board,
-            onSquareTap = {},
-            onDrop = { _, _ -> },
-            onPromotionChoice = {},
-            onPromotionCancel = {},
+            state = board,
+            onSquareTap = onSquareTap,
+            onDrop = onDrop,
+            onPromotionChoice = onPromotionChoice,
+            onPromotionCancel = onPromotionCancel,
+            arrows = state.arrows,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -42,15 +67,97 @@ fun AnalysisBoard(game: ReviewGame, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = turnText(game.turn),
+                text = turnText(board.sideToMove),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = resultText(game.outcome),
+            if (state.inVariation) {
+                Text(
+                    text = stringResource(R.string.review_what_if),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(
+                    text = resultText(game.outcome),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (state.inVariation) {
+            TextButton(onClick = onBackToGame) {
+                Text(stringResource(R.string.review_back_to_game))
+            }
+        }
+        when {
+            state.lines.isNotEmpty() -> Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                state.lines.forEach { line ->
+                    LineRow(
+                        line = line,
+                        orientation = orientation,
+                        selected = line.rank == state.selectedRank,
+                        onClick = { onLineClick(line.rank) },
+                    )
+                }
+            }
+
+            state.busy -> Text(
+                text = stringResource(R.string.review_analysing),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            state.analysisFailed -> Text(
+                text = stringResource(R.string.review_analysis_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+
+            state.flag == PositionFlag.MATED -> Text(
+                text = stringResource(R.string.review_mated),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            state.flag == PositionFlag.STALEMATE -> Text(
+                text = stringResource(R.string.review_stalemate),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+}
+
+/** One engine line. A tap shows or hides its first move as an arrow on the board. */
+@Composable
+private fun LineRow(
+    line: AnalysisLine,
+    orientation: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val score = scoreText(line.score, orientation)
+    val text = buildString {
+        append(line.rank)
+        append(". ")
+        if (score != null) {
+            append(score)
+            append("  ")
+        }
+        append(line.pv.joinToString(" "))
+    }
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -1,61 +1,189 @@
 package io.github.saravanaa2411.chessteacher.feature.review
 
+import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.core.chess.GameState
+import io.github.saravanaa2411.chessteacher.core.chess.MoveResult
+import io.github.saravanaa2411.chessteacher.core.chess.PieceType
+import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisRequest
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisUpdate
+import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
+import io.github.saravanaa2411.chessteacher.core.engine.PositionFlag
+import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
+import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
+import io.github.saravanaa2411.chessteacher.ui.board.BoardArrow
+import io.github.saravanaa2411.chessteacher.ui.board.BoardController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * The review screen: loads one saved game and shows it on the analysis board.
+ * The review screen: loads one saved game, analyses the shown position and lets the user
+ * try one what-if move.
  *
- * It starts no engine yet, so the engine stays off while this screen is open.
+ * The engine starts only when a game is loaded and stops when the screen closes. One search
+ * runs at a time, on the engine manager's background dispatcher. A what-if move starts a new
+ * search for the new position; "Back to game" restores the game position and analyses it
+ * again. Only one level of variation is allowed.
  */
 class ReviewViewModel(
     private val repository: GameRepository,
+    private val createEngine: () -> EngineManager,
+    private val engineOptions: EngineOptions = EngineOptions(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
+    private val cleanupDispatcher = dispatcher
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val engineLock = Mutex()
+    private var engine: EngineManager? = null
 
     private var gameId: Long? = null
     private var loading = false
     private var failed = false
     private var game: ReviewGame? = null
 
+    /** The board of the shown position; input goes through it. */
+    private var controller: BoardController? = null
+
+    /** The game position to return to after a what-if move. */
+    private var baseFen: String? = null
+    private var inVariation = false
+
+    private var lines: List<AnalysisLine> = emptyList()
+    private var selectedRank: Int? = null
+    private var busy = false
+    private var analysisFailed = false
+    private var flag = PositionFlag.NONE
+    private var analysisJob: Job? = null
+    private var analysisRunId = 0
+
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
     /** Loads the game with [gameId]. A game that cannot be read becomes an error, not a crash. */
     fun open(gameId: Long) {
+        val oldJob = analysisJob
+        analysisJob = null
+        analysisRunId++
+        oldJob?.cancel()
         this.gameId = gameId
         loading = true
         failed = false
         game = null
+        controller = null
+        baseFen = null
+        inVariation = false
+        clearAnalysis()
+        busy = false
         refresh()
         scope.launch {
             val saved = runCatching { repository.game(gameId) }.getOrNull()
             if (this@ReviewViewModel.gameId != gameId) return@launch
             val loaded = saved?.let(::loadReviewGame)
-            loading = false
-            failed = loaded == null
+            val base = saved?.let { GameState.fromPgn(it.pgn) }
+            if (loaded == null || base == null) {
+                loading = false
+                failed = true
+                refresh()
+                return@launch
+            }
+            val board = BoardController(base)
+            board.setOrientation(loaded.humanColor)
+            controller = board
+            baseFen = base.toFen()
             game = loaded
+            loading = false
+            failed = false
+            inVariation = false
             refresh()
+            startAnalysis()
         }
     }
 
-    /** Clears the screen before leaving it. */
+    // Board input. In a what-if position the board takes no more moves.
+
+    fun onSquareTap(square: Square) {
+        if (inVariation) return
+        val current = controller ?: return
+        current.tap(square)
+        afterBoardInput()
+    }
+
+    fun onDrop(from: Square, to: Square) {
+        if (inVariation) return
+        val current = controller ?: return
+        current.drop(from, to)
+        afterBoardInput()
+    }
+
+    fun onPromotionChoice(type: PieceType) {
+        if (inVariation) return
+        val current = controller ?: return
+        current.choosePromotion(type)
+        afterBoardInput()
+    }
+
+    fun onPromotionCancel() {
+        val current = controller ?: return
+        current.cancelPromotion()
+        refresh()
+    }
+
+    /** Turns the board around. The eval bar and the score texts follow the new bottom side. */
+    fun flip() {
+        val current = controller ?: return
+        current.flip()
+        refresh()
+    }
+
+    /** Shows or hides the first move of the line with [rank] as an arrow on the board. */
+    fun onLineClick(rank: Int) {
+        selectedRank = if (selectedRank == rank) null else rank
+        refresh()
+    }
+
+    /** Leaves the what-if position and analyses the game position again. */
+    fun backToGame() {
+        if (!inVariation) return
+        val fen = baseFen ?: return
+        val current = controller ?: return
+        val base = GameState.fromFen(fen) ?: return
+        current.restore(base)
+        inVariation = false
+        startAnalysis()
+    }
+
+    /** Clears the screen before leaving it and stops the engine. */
     fun close() {
         gameId = null
+        analysisRunId++
+        val job = analysisJob
+        analysisJob = null
+        job?.cancel()
         loading = false
         failed = false
         game = null
+        controller = null
+        baseFen = null
+        inVariation = false
+        clearAnalysis()
+        busy = false
         refresh()
+        stopEngine(job)
     }
 
     /** Frees the view model for good. */
@@ -64,7 +192,168 @@ class ReviewViewModel(
         scope.cancel()
     }
 
+    private fun afterBoardInput() {
+        val current = controller ?: return
+        val played = current.takeLastResult() as? MoveResult.Played
+        if (played != null) {
+            inVariation = true
+            startAnalysis()
+        } else {
+            refresh()
+        }
+    }
+
+    private fun clearAnalysis() {
+        lines = emptyList()
+        selectedRank = null
+        analysisFailed = false
+        flag = PositionFlag.NONE
+    }
+
+    /** Searches the position on the board with up to three lines. */
+    private fun startAnalysis() {
+        val current = controller ?: return
+        val fen = current.game.toFen()
+        val previousJob = analysisJob
+        previousJob?.cancel()
+        val runId = ++analysisRunId
+        clearAnalysis()
+        busy = true
+        refresh()
+        analysisJob = scope.launch {
+            val manager = ensureEngine()
+            if (manager == null) {
+                if (runId == analysisRunId) {
+                    busy = false
+                    analysisFailed = true
+                    refresh()
+                }
+                return@launch
+            }
+            try {
+                val request = AnalysisRequest(
+                    fen = fen,
+                    limits = SearchLimits(depth = ANALYSIS_DEPTH),
+                    lines = MAX_LINES,
+                )
+                manager.analyzePosition(request).collect { update ->
+                    if (runId != analysisRunId) return@collect
+                    onAnalysisUpdate(update)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (runId == analysisRunId) {
+                    busy = false
+                    analysisFailed = true
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun onAnalysisUpdate(update: AnalysisUpdate) {
+        when (update) {
+            is AnalysisUpdate.Progress -> {
+                lines = update.lines
+                busy = true
+            }
+
+            is AnalysisUpdate.Done -> {
+                lines = update.lines
+                flag = update.flag
+                busy = false
+            }
+
+            is AnalysisUpdate.Failed -> {
+                lines = emptyList()
+                busy = false
+                analysisFailed = true
+            }
+        }
+        refresh()
+    }
+
+    /** Starts the engine once; later analyses reuse it while it runs. */
+    private suspend fun ensureEngine(): EngineManager? = engineLock.withLock {
+        val existing = engine
+        if (existing != null && existing.isRunning) return@withLock existing
+        if (existing != null) {
+            engine = null
+            runCatching { existing.stop() }
+        }
+        val created = try {
+            createEngine()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@withLock null
+        }
+        try {
+            created.start()
+            engine = created
+            runCatching { created.applyOptions(engineOptions) }
+            created
+        } catch (e: CancellationException) {
+            engine = null
+            runCatching { created.stop() }
+            throw e
+        } catch (e: Exception) {
+            engine = null
+            runCatching { created.stop() }
+            null
+        }
+    }
+
+    /** Waits for the cancelled search to send its "stop", then stops the engine. */
+    private fun stopEngine(analysedJob: Job?) {
+        val cleanup = CoroutineScope(SupervisorJob() + cleanupDispatcher)
+        cleanup.launch {
+            try {
+                analysedJob?.join()
+            } catch (e: CancellationException) {
+                throw e
+            }
+            engineLock.withLock {
+                val manager = engine
+                engine = null
+                if (manager != null) runCatching { manager.stop() }
+            }
+        }
+    }
+
     private fun refresh() {
-        _uiState.value = ReviewUiState(loading = loading, failed = failed, game = game)
+        val snapshot = controller?.uiState() ?: game?.board
+        val ordered = lines.sortedBy { it.rank }
+        val orientation = snapshot?.orientation ?: Color.WHITE
+        val best = ordered.firstOrNull { it.rank == 1 } ?: ordered.firstOrNull()
+        _uiState.value = ReviewUiState(
+            loading = loading,
+            failed = failed,
+            game = game,
+            board = snapshot,
+            inVariation = inVariation,
+            lines = ordered,
+            selectedRank = selectedRank,
+            arrows = arrowsFor(selectedRank, ordered),
+            eval = evalDisplay(best?.score, orientation),
+            busy = busy,
+            analysisFailed = analysisFailed,
+            flag = flag,
+        )
+    }
+
+    /** The arrow of the first move of the selected line. */
+    private fun arrowsFor(rank: Int?, ordered: List<AnalysisLine>): List<BoardArrow> {
+        if (rank == null) return emptyList()
+        val line = ordered.firstOrNull { it.rank == rank } ?: return emptyList()
+        val from = Square.of(line.firstMove.take(2)) ?: return emptyList()
+        val to = Square.of(line.firstMove.drop(2).take(2)) ?: return emptyList()
+        return listOf(BoardArrow(from = from, to = to, style = ArrowStyle.ALTERNATIVE))
+    }
+
+    private companion object {
+        const val ANALYSIS_DEPTH = 12
+        const val MAX_LINES = AnalysisRequest.MAX_LINES
     }
 }
