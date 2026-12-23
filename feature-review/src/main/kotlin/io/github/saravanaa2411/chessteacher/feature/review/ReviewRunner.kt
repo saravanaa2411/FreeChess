@@ -7,6 +7,7 @@ import io.github.saravanaa2411.chessteacher.core.engine.AnalysisRequest
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisScore
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisUpdate
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.PositionFlag
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
 import kotlinx.coroutines.CancellationException
 
@@ -84,15 +85,21 @@ internal class ReviewRunner(
             if (position >= 1) {
                 val ply = position
                 val before = stored[ply]
+                val playedMove = before?.playedMove ?: positions.ucis[ply - 1]
+                val bestMove = before?.bestMove
+                val beforeScore = before?.scoreBefore
+                // A mated or stalemated position has no search score of its own: a mate is a
+                // win for the side that just moved, and stalemate is a draw.
+                val afterScore = (result.score ?: terminalScore(ply, result.flag))?.toReviewScore()
                 val finished = ReviewPly(
                     gameId = gameId,
                     ply = ply,
                     fen = before?.fen ?: positions.fens[ply - 1],
-                    playedMove = before?.playedMove ?: positions.ucis[ply - 1],
-                    bestMove = before?.bestMove,
-                    scoreBefore = before?.scoreBefore,
-                    scoreAfter = result.score?.toReviewScore(),
-                    label = before?.label,
+                    playedMove = playedMove,
+                    bestMove = bestMove,
+                    scoreBefore = beforeScore,
+                    scoreAfter = afterScore,
+                    label = classifyMove(ply, playedMove, bestMove, beforeScore, afterScore)?.label?.stored,
                 )
                 stored[ply] = finished
                 repository.savePly(finished)
@@ -159,13 +166,25 @@ internal class ReviewRunner(
             bestMove = finished.bestMove ?: line?.firstMove,
             score = line?.score,
             nodesPerSecond = nps,
+            flag = finished.flag,
         )
+    }
+
+    /**
+     * The score after a finished position, from White's point of view: mate for the side that
+     * just moved when the side to move is mated, a draw for stalemate, else null.
+     */
+    private fun terminalScore(ply: Int, flag: PositionFlag): AnalysisScore? = when (flag) {
+        PositionFlag.MATED -> AnalysisScore.Mate(if (ply % 2 == 1) 1 else -1)
+        PositionFlag.STALEMATE -> AnalysisScore.Centipawns(0)
+        else -> null
     }
 
     private data class SearchResult(
         val bestMove: String?,
         val score: AnalysisScore?,
         val nodesPerSecond: Long,
+        val flag: PositionFlag = PositionFlag.NONE,
     )
 
     private companion object {

@@ -52,6 +52,9 @@ internal fun moveHighlightIndex(moveCount: Int, currentIndex: Int, review: Boole
  *
  * When [onMoveClick] is set, a tap on a move calls it with the zero-based move item index,
  * and TalkBack can tap a move too. The review screen uses this to jump to that position.
+ *
+ * [notes] are optional short texts under each move, by move item index, for example the
+ * review label and loss. A missing or null entry shows no note.
  */
 @Composable
 fun MoveStrip(
@@ -60,6 +63,7 @@ fun MoveStrip(
     review: Boolean,
     modifier: Modifier = Modifier,
     onMoveClick: ((Int) -> Unit)? = null,
+    notes: List<String?> = emptyList(),
 ) {
     val listState = rememberLazyListState()
     val highlight = moveHighlightIndex(moves.size, currentIndex, review)
@@ -92,6 +96,7 @@ fun MoveStrip(
                     } else {
                         san
                     }
+                    val note = notes.getOrNull(index)
                     val current = index == highlight
                     Box(
                         modifier = Modifier
@@ -114,13 +119,23 @@ fun MoveStrip(
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        Column {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (note != null) {
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }

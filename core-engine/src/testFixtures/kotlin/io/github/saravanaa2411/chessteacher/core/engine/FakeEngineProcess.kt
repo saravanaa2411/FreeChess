@@ -57,6 +57,13 @@ class FakeEngineProcess : EngineProcess {
     @Volatile
     var bestMoveLine: String = "bestmove e2e4 ponder c7c5"
 
+    /**
+     * When set, gives the last line of each search instead of [bestMoveLine].
+     * The argument is the FEN sent with the last "position" command, or "startpos".
+     */
+    @Volatile
+    var bestMoveLineForPosition: ((String) -> String?)? = null
+
     val isAliveNow: Boolean
         get() = alive
 
@@ -124,6 +131,6 @@ class FakeEngineProcess : EngineProcess {
     private fun finishSearch() {
         val lines = infoLinesForPosition?.invoke(lastPosition) ?: infoLines
         lines.forEach { output += it }
-        output += bestMoveLine
+        output += bestMoveLineForPosition?.invoke(lastPosition) ?: bestMoveLine
     }
 }

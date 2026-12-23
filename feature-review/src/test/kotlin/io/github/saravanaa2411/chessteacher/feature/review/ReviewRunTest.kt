@@ -127,7 +127,7 @@ class ReviewRunTest {
         assertEquals(ReviewScore(isMate = false, value = 10), first.scoreBefore)
         // Position after e4 has Black to move; +10 for Black is -10 for White.
         assertEquals(ReviewScore(isMate = false, value = -10), first.scoreAfter)
-        assertNull("Labels come in P3.8", first.label)
+        assertEquals("best", first.label)
         assertEquals(listOf("e2e4", "e7e5", "g1f3"), saved.plies.map { it.playedMove })
     }
 
@@ -168,6 +168,25 @@ class ReviewRunTest {
         // Ply 3 starts at +80 and ends after Nf3, where Black is to move: +30 for Black is -30 for White.
         assertEquals(ReviewScore(isMate = false, value = 80), plies[2].scoreBefore)
         assertEquals(ReviewScore(isMate = false, value = -30), plies[2].scoreAfter)
+    }
+
+    @Test
+    fun aForcedMoveIsLabelledBestAndStored() {
+        // 1. e4 f6 2. Qh5+ leaves Black only one legal move: 2...g6.
+        val harness = Harness(listOf(savedGame(1L, pgnOf("e2e4", "f7f6", "d1h5", "g7g6"))))
+        harness.viewModel.open(1L)
+
+        harness.viewModel.startReview()
+
+        val saved = runBlocking { harness.reviewRepository.load(1L) }!!
+        assertTrue(saved.completed)
+        assertEquals(4, saved.plies.size)
+        val forced = saved.plies.single { it.ply == 4 }
+        assertEquals("g7g6", forced.playedMove)
+        assertEquals("g7g6", forced.bestMove)
+        assertNull("A forced position has no score before", forced.scoreBefore)
+        assertNotNull(forced.scoreAfter)
+        assertEquals("best", forced.label)
     }
 
     @Test

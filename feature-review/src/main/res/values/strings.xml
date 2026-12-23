@@ -27,4 +27,16 @@
     <string name="review_progress">Reviewing move %1$d of %2$d</string>
     <string name="review_paused">Paused at move %1$d of %2$d</string>
     <string name="review_run_failed">The review stopped. Try again.</string>
+    <string name="review_label_best">Best</string>
+    <string name="review_label_good">Good</string>
+    <string name="review_label_inaccuracy">Inaccuracy</string>
+    <string name="review_label_mistake">Mistake</string>
+    <string name="review_label_blunder">Blunder</string>
+    <string name="review_label_best_kids">Best</string>
+    <string name="review_label_good_kids">Good</string>
+    <string name="review_label_inaccuracy_kids">Hmm</string>
+    <string name="review_label_mistake_kids">Oh no</string>
+    <string name="review_label_blunder_kids">Oops</string>
+    <string name="review_loss">loss %1$d%%</string>
+    <string name="review_move_note">%1$s · %2$s</string>
 </resources>

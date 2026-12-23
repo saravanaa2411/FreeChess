@@ -7,6 +7,9 @@ import io.github.saravanaa2411.chessteacher.core.data.game.GameOutcome
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRecord
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.game.SavedGame
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewScore
+import io.github.saravanaa2411.chessteacher.core.engine.AnalysisScore
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciScores
@@ -14,6 +17,7 @@ import io.github.saravanaa2411.chessteacher.ui.board.ArrowStyle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -349,6 +353,64 @@ class ReviewViewModelTest {
         assertEquals(Color.BLACK, state.board!!.sideToMove)
         assertEquals(4, harness.fake.commands("go").size)
         assertTrue(state.lines.isNotEmpty())
+    }
+
+    @Test
+    fun aMistakeOrBlunderShowsItsLabelLossAndTheBestMoveArrow() {
+        val harness = Harness(savedGame(1L, "1. e4 e5 *"))
+        val afterE4 = GameState.startPosition().apply { makeMoveUci("e2e4") }.toFen()
+        runBlocking {
+            harness.reviewRepository.saveMeta(1L, "normal", 2, 2, 50_000L, completed = true)
+            // Ply 1: White played e4, not the best move, but with no loss: Good.
+            harness.reviewRepository.savePly(
+                ReviewPly(
+                    gameId = 1L,
+                    ply = 1,
+                    fen = GameState.START_FEN,
+                    playedMove = "e2e4",
+                    bestMove = "d2d4",
+                    scoreBefore = ReviewScore(isMate = false, value = 0),
+                    scoreAfter = ReviewScore(isMate = false, value = 0),
+                    label = "good",
+                ),
+            )
+            // Ply 2: Black played e5 instead of c5 and lost about 36% win probability: Blunder.
+            harness.reviewRepository.savePly(
+                ReviewPly(
+                    gameId = 1L,
+                    ply = 2,
+                    fen = afterE4,
+                    playedMove = "e7e5",
+                    bestMove = "c7c5",
+                    scoreBefore = ReviewScore(isMate = false, value = 0),
+                    scoreAfter = ReviewScore(isMate = false, value = 500),
+                    label = "blunder",
+                ),
+            )
+        }
+        val vm = harness.viewModel
+
+        vm.open(1L)
+
+        val finalState = vm.uiState.value
+        assertEquals(2, finalState.currentIndex)
+        assertEquals(MoveLabel.BLUNDER, finalState.moveLabel)
+        assertEquals(36, finalState.moveLoss)
+        assertEquals(AnalysisScore.Centipawns(500), finalState.moveEval)
+        assertEquals(listOf(MoveLabel.GOOD, MoveLabel.BLUNDER), finalState.moveVerdicts.map { it?.label })
+        val arrow = finalState.arrows.single()
+        assertEquals(square("c7"), arrow.from)
+        assertEquals(square("c5"), arrow.to)
+        assertEquals(ArrowStyle.HINT, arrow.style)
+
+        vm.jumpToMove(1)
+
+        val earlier = vm.uiState.value
+        assertEquals(1, earlier.currentIndex)
+        assertEquals(MoveLabel.GOOD, earlier.moveLabel)
+        assertEquals(0, earlier.moveLoss)
+        assertEquals(AnalysisScore.Centipawns(0), earlier.moveEval)
+        assertTrue("A Good move shows no best-move arrow", earlier.arrows.isEmpty())
     }
 
     @Test

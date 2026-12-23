@@ -7,6 +7,7 @@ import io.github.saravanaa2411.chessteacher.core.chess.PieceType
 import io.github.saravanaa2411.chessteacher.core.chess.Square
 import io.github.saravanaa2411.chessteacher.core.data.game.GameRepository
 import io.github.saravanaa2411.chessteacher.core.data.review.GameReview
+import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
 import io.github.saravanaa2411.chessteacher.core.data.review.ReviewRepository
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisRequest
@@ -94,6 +95,9 @@ class ReviewViewModel(
     private var reviewJob: Job? = null
     private var reviewRunId = 0
 
+    /** The saved review plies by ply number, for the labels and the best-move arrow. */
+    private var reviewPlies: Map<Int, ReviewPly> = emptyMap()
+
     /** True while the app is in the background; work waits until it comes back. */
     private var backgrounded = false
 
@@ -151,6 +155,11 @@ class ReviewViewModel(
             failed = false
             inVariation = false
             applySavedReview(stored, latestNps, loaded.moveCount)
+            reviewPlies = if (stored != null && stored.moveCount == loaded.moveCount) {
+                stored.plies.associateBy { it.ply }
+            } else {
+                emptyMap()
+            }
             refresh()
             startAnalysis()
         }
@@ -285,6 +294,7 @@ class ReviewViewModel(
                 if (runId == reviewRunId) {
                     reviewRunning = false
                     reviewJob = null
+                    loadReviewPlies()
                     refresh()
                     if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
                 }
@@ -298,7 +308,13 @@ class ReviewViewModel(
         cancelReviewRun()
         resumeReviewOnForeground = false
         refresh()
-        if (!backgrounded && game != null) startAnalysis()
+        if (!backgrounded && game != null) {
+            scope.launch {
+                loadReviewPlies()
+                refresh()
+                startAnalysis()
+            }
+        }
     }
 
     /** Stops the review run and the engine when the app goes to the background. */
@@ -392,6 +408,16 @@ class ReviewViewModel(
         reviewFailed = false
         backgrounded = false
         resumeReviewOnForeground = false
+        reviewPlies = emptyMap()
+    }
+
+    /** Reads the saved plies again, so a finished or cancelled run shows its labels. */
+    private suspend fun loadReviewPlies() {
+        val id = gameId ?: return
+        val count = game?.moveCount ?: return
+        val stored = runCatching { reviewRepository.load(id) }.getOrNull() ?: return
+        if (gameId != id) return
+        reviewPlies = if (stored.moveCount == count) stored.plies.associateBy { it.ply } else emptyMap()
     }
 
     private fun applySavedReview(stored: GameReview?, latestNps: Long?, moveCount: Int) {
@@ -545,6 +571,15 @@ class ReviewViewModel(
         val ordered = lines.sortedBy { it.rank }
         val orientation = snapshot?.orientation ?: Color.WHITE
         val best = ordered.firstOrNull { it.rank == 1 } ?: ordered.firstOrNull()
+        val shownPly = if (!inVariation && baseIndex > 0) reviewPlies[baseIndex] else null
+        val verdict = shownPly?.let(::verdictOf)
+        val bestArrow = if (!inVariation) bestMoveArrow(shownPly, verdict) else null
+        val moveCount = game?.moveCount ?: 0
+        val verdicts = if (moveCount > 0) {
+            (1..moveCount).map { ply -> reviewPlies[ply]?.let(::verdictOf) }
+        } else {
+            emptyList()
+        }
         _uiState.value = ReviewUiState(
             loading = loading,
             failed = failed,
@@ -552,9 +587,13 @@ class ReviewViewModel(
             board = snapshot,
             currentIndex = baseIndex,
             inVariation = inVariation,
+            moveLabel = verdict?.label,
+            moveLoss = verdict?.lossPercent,
+            moveEval = shownPly?.scoreAfter?.toAnalysisScore(),
+            moveVerdicts = verdicts,
             lines = ordered,
             selectedRank = selectedRank,
-            arrows = arrowsFor(selectedRank, ordered),
+            arrows = arrowsFor(selectedRank, ordered) + listOfNotNull(bestArrow),
             eval = evalDisplay(best?.score, orientation),
             busy = busy,
             analysisFailed = analysisFailed,
@@ -572,9 +611,25 @@ class ReviewViewModel(
     private fun arrowsFor(rank: Int?, ordered: List<AnalysisLine>): List<BoardArrow> {
         if (rank == null) return emptyList()
         val line = ordered.firstOrNull { it.rank == rank } ?: return emptyList()
-        val from = Square.of(line.firstMove.take(2)) ?: return emptyList()
-        val to = Square.of(line.firstMove.drop(2).take(2)) ?: return emptyList()
-        return listOf(BoardArrow(from = from, to = to, style = ArrowStyle.ALTERNATIVE))
+        return listOfNotNull(arrowFor(line.firstMove, ArrowStyle.ALTERNATIVE))
+    }
+
+    /** The label and loss of one saved ply, or null when it cannot be labelled. */
+    private fun verdictOf(ply: ReviewPly): MoveVerdict? =
+        classifyMove(ply.ply, ply.playedMove, ply.bestMove, ply.scoreBefore, ply.scoreAfter)
+
+    /** The best-move arrow after a Mistake or Blunder, from the position before the move. */
+    private fun bestMoveArrow(ply: ReviewPly?, verdict: MoveVerdict?): BoardArrow? {
+        if (ply == null || verdict == null || !verdict.label.showsBestMove) return null
+        val best = ply.bestMove ?: return null
+        return arrowFor(best, ArrowStyle.HINT)
+    }
+
+    private fun arrowFor(uci: String, style: ArrowStyle): BoardArrow? {
+        val from = Square.of(uci.take(2)) ?: return null
+        val to = Square.of(uci.drop(2).take(2)) ?: return null
+        if (from == to) return null
+        return BoardArrow(from = from, to = to, style = style)
     }
 
     private companion object {

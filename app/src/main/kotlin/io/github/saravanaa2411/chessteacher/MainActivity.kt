@@ -23,6 +23,7 @@ import io.github.saravanaa2411.chessteacher.core.data.bot.BotCatalog
 import io.github.saravanaa2411.chessteacher.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.chessteacher.core.data.messages.BotMessagesCatalog
 import io.github.saravanaa2411.chessteacher.core.data.review.RoomReviewRepository
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
@@ -149,6 +150,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { viewModel.onBack() }
                         ReviewScreen(
                             viewModel = viewModel.review,
+                            mode = viewModel.mode ?: AppMode.ADULT,
                             onBack = viewModel::closeReview,
                         )
                     }

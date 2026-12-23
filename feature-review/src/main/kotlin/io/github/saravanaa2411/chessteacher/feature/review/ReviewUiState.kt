@@ -19,13 +19,18 @@ data class ReviewUiState(
     /** True while the board shows one what-if move. */
     val inVariation: Boolean = false,
     /** The label of the shown move, when it exists. */
-    val moveLabel: String? = null,
+    val moveLabel: MoveLabel? = null,
+    /** The win-probability loss of the shown move in percentage points, when it exists. */
+    val moveLoss: Int? = null,
     /** The eval of the shown move from White's point of view, when it exists. */
     val moveEval: AnalysisScore? = null,
+    /** The label and loss of every game move in move order; null for a move without one. */
+    val moveVerdicts: List<MoveVerdict?> = emptyList(),
     /** The engine lines of the shown position, best first. */
     val lines: List<AnalysisLine> = emptyList(),
     /** Rank of the line whose first move is drawn as an arrow, or null. */
     val selectedRank: Int? = null,
+    /** The selected line arrow and, after a Mistake or Blunder, the best-move arrow. */
     val arrows: List<BoardArrow> = emptyList(),
     /** The eval bar for the board orientation, or null when there is no score yet. */
     val eval: EvalDisplay? = null,

@@ -20,12 +20,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.chessteacher.core.chess.Color
+import io.github.saravanaa2411.chessteacher.core.data.settings.AppMode
 import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 
 /**
  * The review screen: the title, Flip, Back, the analysis board, the game review controls,
  * and the moves of the game as the sideways move strip. A tap on a move jumps to that
- * position.
+ * position. [mode] picks the Kids or Adult words of the move labels.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  */
@@ -33,9 +34,11 @@ import io.github.saravanaa2411.chessteacher.ui.board.MoveStrip
 fun ReviewScreen(
     viewModel: ReviewViewModel,
     modifier: Modifier = Modifier,
+    mode: AppMode = AppMode.ADULT,
     onBack: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    val kids = mode == AppMode.KIDS
 
     Column(
         modifier = modifier
@@ -84,14 +87,21 @@ fun ReviewScreen(
                         .fillMaxWidth()
                         .weight(1f),
                 )
+                val moveNotes = ArrayList<String?>(game.moves.size)
+                game.moves.indices.forEach { index ->
+                    moveNotes += state.moveVerdicts.getOrNull(index)?.let { verdict ->
+                        moveNote(verdict.label, verdict.lossPercent, kids)
+                    }
+                }
                 MoveStrip(
                     moves = game.moves,
                     currentIndex = state.currentIndex,
                     review = true,
                     onMoveClick = { index -> viewModel.jumpToMove(index + 1) },
+                    notes = moveNotes,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CurrentMoveInfo(state = state)
+                CurrentMoveInfo(state = state, kids = kids)
                 ReviewPanel(
                     state = state,
                     onSelectSpeed = viewModel::selectSpeed,
@@ -207,20 +217,35 @@ private fun speedLabel(speed: ReviewSpeed): Int = when (speed) {
 
 /** The label and eval of the shown move, each only when it exists. */
 @Composable
-private fun CurrentMoveInfo(state: ReviewUiState) {
+private fun CurrentMoveInfo(state: ReviewUiState, kids: Boolean) {
     val orientation = state.board?.orientation ?: Color.WHITE
     val evalText = scoreText(state.moveEval, orientation)
-    if (state.moveLabel == null && evalText == null) return
+    val label = state.moveLabel
+    if (label == null && evalText == null) return
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        state.moveLabel?.let { label ->
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        if (label != null) {
+            Text(
+                text = moveNote(label, state.moveLoss, kids),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         evalText?.let { eval ->
             Text(text = eval, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+/** "Mistake · loss 24%" in Adult words, or the Kids words; the loss only when it is not zero. */
+@Composable
+private fun moveNote(label: MoveLabel, lossPercent: Int?, kids: Boolean): String {
+    val name = stringResource(moveLabelText(label, kids))
+    return if (lossPercent != null && lossPercent > 0) {
+        stringResource(R.string.review_move_note, name, stringResource(R.string.review_loss, lossPercent))
+    } else {
+        name
     }
 }
