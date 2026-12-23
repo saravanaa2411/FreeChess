@@ -102,6 +102,12 @@ fun ReviewScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 CurrentMoveInfo(state = state, kids = kids)
+                ReviewStatsPanel(
+                    state = state,
+                    kids = kids,
+                    onKeyMomentClick = viewModel::jumpToMove,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 ReviewPanel(
                     state = state,
                     onSelectSpeed = viewModel::selectSpeed,
@@ -241,7 +247,7 @@ private fun CurrentMoveInfo(state: ReviewUiState, kids: Boolean) {
 
 /** "Mistake · loss 24%" in Adult words, or the Kids words; the loss only when it is not zero. */
 @Composable
-private fun moveNote(label: MoveLabel, lossPercent: Int?, kids: Boolean): String {
+internal fun moveNote(label: MoveLabel, lossPercent: Int?, kids: Boolean): String {
     val name = stringResource(moveLabelText(label, kids))
     return if (lossPercent != null && lossPercent > 0) {
         stringResource(R.string.review_move_note, name, stringResource(R.string.review_loss, lossPercent))

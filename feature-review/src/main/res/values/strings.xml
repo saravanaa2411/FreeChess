@@ -39,4 +39,14 @@
     <string name="review_label_blunder_kids">Oops</string>
     <string name="review_loss">loss %1$d%%</string>
     <string name="review_move_note">%1$s · %2$s</string>
+    <string name="review_accuracy_title">Accuracy</string>
+    <string name="review_accuracy_white">White: %1$d%%</string>
+    <string name="review_accuracy_black">Black: %1$d%%</string>
+    <string name="review_stats_hint">Start the review to see accuracy, the win chance graph and key moments.</string>
+    <string name="review_key_moments_title">Key moments</string>
+    <string name="review_key_moments_none">No key moments.</string>
+    <string name="review_side_white">White</string>
+    <string name="review_side_black">Black</string>
+    <string name="review_move_number">%1$d. %2$s</string>
+    <string name="review_move_number_black">%1$d... %2$s</string>
 </resources>

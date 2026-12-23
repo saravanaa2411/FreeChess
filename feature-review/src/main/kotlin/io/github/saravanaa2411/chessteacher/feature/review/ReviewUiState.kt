@@ -26,6 +26,12 @@ data class ReviewUiState(
     val moveEval: AnalysisScore? = null,
     /** The label and loss of every game move in move order; null for a move without one. */
     val moveVerdicts: List<MoveVerdict?> = emptyList(),
+    /** Accuracy % of each side over the reviewed moves, when it exists. */
+    val accuracy: ReviewAccuracy = ReviewAccuracy(),
+    /** The eval graph over the game, or null when there is no score. */
+    val evalGraph: EvalGraph? = null,
+    /** Mistakes and Blunders of the reviewed moves, in move order. */
+    val keyMoments: List<KeyMoment> = emptyList(),
     /** The engine lines of the shown position, best first. */
     val lines: List<AnalysisLine> = emptyList(),
     /** Rank of the line whose first move is drawn as an arrow, or null. */

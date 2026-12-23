@@ -10,12 +10,14 @@ import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
 import io.github.saravanaa2411.chessteacher.core.data.review.ReviewScore
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
 import io.github.saravanaa2411.chessteacher.core.engine.FakeEngineProcess
+import io.github.saravanaa2411.chessteacher.core.engine.uci.UciScores
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -187,6 +189,66 @@ class ReviewRunTest {
         assertNull("A forced position has no score before", forced.scoreBefore)
         assertNotNull(forced.scoreAfter)
         assertEquals("best", forced.label)
+    }
+
+    @Test
+    fun reviewGivesAccuracyKeyMomentsAndEvalGraphFromTheSameWinProbability() {
+        val state = GameState.startPosition()
+        val f0 = state.toFen()
+        state.makeMoveUci("e2e4")
+        val f1 = state.toFen()
+        state.makeMoveUci("e7e5")
+        val f2 = state.toFen()
+        state.makeMoveUci("g1f3")
+        val f3 = state.toFen()
+
+        val fake = FakeEngineProcess()
+        fake.infoLinesForPosition = { fen ->
+            // Scores are from the side to move: Black is +600 after 1. e4, else even.
+            val cp = if (fen == f1) 600 else 0
+            listOf("info depth 4 multipv 1 score cp $cp nodes 100 nps 1000 time 1 pv e2e4")
+        }
+        fake.bestMoveLineForPosition = { fen ->
+            when (fen) {
+                f0 -> "bestmove d2d4"
+                f1 -> "bestmove e7e5"
+                f2 -> "bestmove g1f3"
+                else -> "bestmove b8c6"
+            }
+        }
+        val harness = Harness(listOf(savedGame(1L, pgnOf("e2e4", "e7e5", "g1f3"))), fake = fake)
+        val vm = harness.viewModel
+        vm.open(1L)
+
+        vm.startReview()
+
+        val reviewed = vm.uiState.value
+        assertTrue(reviewed.reviewCompleted)
+        val saved = runBlocking { harness.reviewRepository.load(1L) }!!.plies
+        assertEquals(listOf("blunder", "best", "best"), saved.map { it.label })
+
+        // 1. e4 dropped White's win chance from 50% to winProbability(-600); then Best moves.
+        val loss = 0.5 - UciScores.winProbabilityForWhite(-600)
+        val whiteMove1 = 100.0 * (1.0 - loss)
+        val whiteAccuracy = ((whiteMove1 + 100.0) / 2.0).roundToInt()
+        assertEquals(ReviewAccuracy(white = whiteAccuracy, black = 100), reviewed.accuracy)
+        assertEquals(80, reviewed.accuracy.white!!)
+
+        val moment = KeyMoment(1, Color.WHITE, MoveLabel.BLUNDER, 40)
+        assertEquals(listOf(moment), reviewed.keyMoments)
+
+        val graph = reviewed.evalGraph!!
+        assertEquals(4, graph.points.size)
+        assertEquals(0.5, graph.points[0].whiteWin, 1e-12)
+        assertEquals(UciScores.winProbabilityForWhite(-600), graph.points[1].whiteWin, 1e-12)
+        assertEquals(0.5, graph.points[2].whiteWin, 1e-12)
+        assertEquals(0.5, graph.points[3].whiteWin, 1e-12)
+        assertEquals(3, graph.summary.moves)
+        assertEquals(50, graph.summary.startPercent)
+        assertEquals(50, graph.summary.endPercent)
+        assertEquals(50, graph.summary.highPercent)
+        assertEquals(10, graph.summary.lowPercent)
+        assertEquals(moment, graph.summary.biggestSwing)
     }
 
     @Test

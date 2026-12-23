@@ -580,6 +580,14 @@ class ReviewViewModel(
         } else {
             emptyList()
         }
+        val reviewed = reviewPlies.values.sortedBy { it.ply }
+        val accuracy = accuracyOf(verdicts)
+        val graph = if (moveCount > 0 && reviewed.isNotEmpty()) {
+            buildEvalGraph(reviewed, verdicts, moveCount)
+        } else {
+            null
+        }
+        val keyMoments = keyMomentsOf(verdicts)
         _uiState.value = ReviewUiState(
             loading = loading,
             failed = failed,
@@ -591,6 +599,9 @@ class ReviewViewModel(
             moveLoss = verdict?.lossPercent,
             moveEval = shownPly?.scoreAfter?.toAnalysisScore(),
             moveVerdicts = verdicts,
+            accuracy = accuracy,
+            evalGraph = graph,
+            keyMoments = keyMoments,
             lines = ordered,
             selectedRank = selectedRank,
             arrows = arrowsFor(selectedRank, ordered) + listOfNotNull(bestArrow),
