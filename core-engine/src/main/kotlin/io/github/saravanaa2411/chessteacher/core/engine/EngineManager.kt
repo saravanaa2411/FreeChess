@@ -373,7 +373,12 @@ class EngineManager(
      */
     suspend fun applyOptions(options: EngineOptions) {
         setOption(OPTION_HASH, options.hashMb.toString())
-        setOption(OPTION_THREADS, options.threads.toString())
+        setThreads(options.threads)
+    }
+
+    /** Sets the number of search threads, at least one. */
+    suspend fun setThreads(threads: Int) {
+        setOption(OPTION_THREADS, threads.coerceAtLeast(1).toString())
     }
 
     /**

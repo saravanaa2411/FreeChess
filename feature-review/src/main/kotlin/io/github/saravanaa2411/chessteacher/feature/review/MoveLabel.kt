@@ -35,10 +35,26 @@ data class MoveVerdict(
     val lossPercent: Int get() = (loss * 100).roundToInt().coerceIn(0, 100)
 }
 
-/** Loss limits in win probability. A smaller loss than [INACCURACY_LOSS] is a Good move. */
-internal const val INACCURACY_LOSS = 0.10
-internal const val MISTAKE_LOSS = 0.20
-internal const val BLUNDER_LOSS = 0.30
+/**
+ * Label limits, in percentage points of the mover's win probability (0 to 100).
+ *
+ * These match Lichess: its Advice.scala uses 0.1, 0.2 and 0.3 on the -1..+1 winning chances
+ * scale, which is 5, 10 and 15 points of win probability. A smaller loss than
+ * [INACCURACY_PERCENT] is a Good move.
+ */
+object MoveLabelThresholds {
+    /** From this loss (in points) the move is an Inaccuracy. */
+    const val INACCURACY_PERCENT: Double = 5.0
+
+    /** From this loss (in points) the move is a Mistake. */
+    const val MISTAKE_PERCENT: Double = 10.0
+
+    /** From this loss (in points) the move is a Blunder. */
+    const val BLUNDER_PERCENT: Double = 15.0
+
+    /** Small margin so a loss that is exactly at a limit counts for the stricter label. */
+    const val EPSILON: Double = 1e-9
+}
 
 /**
  * Labels the move at 1-based [ply] from its scores before and after, both from White's point
@@ -73,10 +89,11 @@ fun classifyMove(
         return MoveVerdict(MoveLabel.BEST, loss ?: 0.0)
     }
     if (loss == null) return null
+    val lossPoints = loss * 100.0
     val label = when {
-        loss < INACCURACY_LOSS -> MoveLabel.GOOD
-        loss < MISTAKE_LOSS -> MoveLabel.INACCURACY
-        loss < BLUNDER_LOSS -> MoveLabel.MISTAKE
+        lossPoints < MoveLabelThresholds.INACCURACY_PERCENT - MoveLabelThresholds.EPSILON -> MoveLabel.GOOD
+        lossPoints < MoveLabelThresholds.MISTAKE_PERCENT - MoveLabelThresholds.EPSILON -> MoveLabel.INACCURACY
+        lossPoints < MoveLabelThresholds.BLUNDER_PERCENT - MoveLabelThresholds.EPSILON -> MoveLabel.MISTAKE
         else -> MoveLabel.BLUNDER
     }
     return MoveVerdict(label, loss)

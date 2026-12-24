@@ -36,6 +36,23 @@ class EngineMemoryTest {
     }
 
     @Test
+    fun reviewUsesUpToHalfTheCores() {
+        assertEquals(1, EngineMemory.reviewThreads(0))
+        assertEquals(1, EngineMemory.reviewThreads(1))
+        assertEquals(1, EngineMemory.reviewThreads(2))
+        assertEquals(1, EngineMemory.reviewThreads(3))
+        assertEquals(2, EngineMemory.reviewThreads(4))
+        assertEquals(4, EngineMemory.reviewThreads(8))
+        assertEquals(6, EngineMemory.reviewThreads(12))
+        // A review never uses more threads than play, and play keeps one thread.
+        for (cores in 1..16) {
+            val threads = EngineMemory.reviewThreads(cores)
+            assertTrue("$cores cores give at least one thread", threads >= 1)
+            assertTrue("$cores cores give at most half", threads <= cores / 2 || cores == 1)
+        }
+    }
+
+    @Test
     fun theDefaultOptionsAreSane() {
         val options = EngineOptions()
         assertEquals(EngineMemory.HASH_MB_MEDIUM, options.hashMb)

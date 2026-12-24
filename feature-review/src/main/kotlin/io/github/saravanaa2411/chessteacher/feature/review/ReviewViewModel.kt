@@ -13,6 +13,7 @@ import io.github.saravanaa2411.chessteacher.core.engine.AnalysisLine
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisRequest
 import io.github.saravanaa2411.chessteacher.core.engine.AnalysisUpdate
 import io.github.saravanaa2411.chessteacher.core.engine.EngineManager
+import io.github.saravanaa2411.chessteacher.core.engine.EngineMemory
 import io.github.saravanaa2411.chessteacher.core.engine.EngineOptions
 import io.github.saravanaa2411.chessteacher.core.engine.PositionFlag
 import io.github.saravanaa2411.chessteacher.core.engine.SearchLimits
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * The review screen: loads one saved game, analyses the shown position, lets the user try
@@ -55,6 +58,10 @@ class ReviewViewModel(
     private val createEngine: () -> EngineManager,
     private val engineOptions: EngineOptions = EngineOptions(),
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Cores of the device; a review uses up to half of them as engine threads. */
+    private val cores: Int = Runtime.getRuntime().availableProcessors(),
+    /** Receiver of the review log lines (nodes per second and time per search and run). */
+    private val logger: (String) -> Unit = {},
 ) {
 
     private val cleanupDispatcher = dispatcher
@@ -337,7 +344,10 @@ class ReviewViewModel(
                 return@launch
             }
             try {
-                val runner = ReviewRunner(manager, reviewRepository)
+                // A review uses more threads than play; the old thread count comes back after.
+                // A failure to set the threads is not fatal: the engine then keeps its threads.
+                withContext(NonCancellable) { runCatching { manager.setThreads(EngineMemory.reviewThreads(cores)) } }
+                val runner = ReviewRunner(manager, reviewRepository, logger)
                 val speed = reviewSpeed
                 runner.run(game.gameId, pgn, speed) { done, total, _ ->
                     if (runId != reviewRunId) return@run
@@ -357,6 +367,9 @@ class ReviewViewModel(
             } catch (e: Exception) {
                 if (runId == reviewRunId) reviewFailed = true
             } finally {
+                withContext(NonCancellable) {
+                    runCatching { manager.setThreads(engineOptions.threads) }
+                }
                 if (runId == reviewRunId) {
                     reviewRunning = false
                     reviewJob = null
@@ -721,12 +734,13 @@ class ReviewViewModel(
             emptyList()
         }
         val reviewed = reviewPlies.values.sortedBy { it.ply }
-        val accuracy = accuracyOf(verdicts)
         val graph = if (moveCount > 0 && reviewed.isNotEmpty()) {
             buildEvalGraph(reviewed, verdicts, moveCount)
         } else {
             null
         }
+        val whiteWinPercent = graph?.points?.map { it.whiteWin * 100.0 }.orEmpty()
+        val accuracy = accuracyOf(verdicts, whiteWinPercent)
         val keyMoments = keyMomentsOf(verdicts)
         val variations = buildVariations(ordered)
         val variationArrow = activeWhatIf?.let { arrowFor(it.uci, ArrowStyle.ALTERNATIVE) }

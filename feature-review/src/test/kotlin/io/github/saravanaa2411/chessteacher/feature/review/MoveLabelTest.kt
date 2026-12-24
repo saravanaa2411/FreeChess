@@ -15,30 +15,51 @@ class MoveLabelTest {
 
     @Test
     fun labelsComeFromTheWinProbabilityLoss() {
-        // A move that keeps 91% of White's winning chances: Good.
-        val good = classifyMove(1, "played", "best", cp(0), cp(-100))!!
+        // A move that keeps 95.4% of White's winning chances (4.6 points lost): Good.
+        val good = classifyMove(1, "played", "best", cp(0), cp(-50))!!
         assertEquals(MoveLabel.GOOD, good.label)
-        assertEquals(9, good.lossPercent)
+        assertEquals(5, good.lossPercent)
+        assertTrue(good.loss * 100.0 < MoveLabelThresholds.INACCURACY_PERCENT)
 
-        // Loss of about 13.5 percentage points: Inaccuracy.
-        val inaccuracy = classifyMove(1, "played", "best", cp(0), cp(-150))!!
+        // Loss of about 9 percentage points: Inaccuracy on the Lichess scale (5 points).
+        val inaccuracy = classifyMove(1, "played", "best", cp(0), cp(-100))!!
         assertEquals(MoveLabel.INACCURACY, inaccuracy.label)
-        assertEquals(13, inaccuracy.lossPercent)
+        assertEquals(9, inaccuracy.lossPercent)
 
-        // Loss of about 25 percentage points: Mistake.
-        val mistake = classifyMove(1, "played", "best", cp(0), cp(-300))!!
+        // Loss of about 13.5 percentage points: Mistake on the Lichess scale (10 points).
+        val mistake = classifyMove(1, "played", "best", cp(0), cp(-150))!!
         assertEquals(MoveLabel.MISTAKE, mistake.label)
-        assertEquals(25, mistake.lossPercent)
+        assertEquals(13, mistake.lossPercent)
 
-        // Loss of about 36 percentage points: Blunder.
-        val blunder = classifyMove(1, "played", "best", cp(0), cp(-500))!!
+        // Loss of about 25 percentage points: Blunder on the Lichess scale (15 points).
+        val blunder = classifyMove(1, "played", "best", cp(0), cp(-300))!!
         assertEquals(MoveLabel.BLUNDER, blunder.label)
-        assertEquals(36, blunder.lossPercent)
+        assertEquals(25, blunder.lossPercent)
 
         // A move that improves the position has a loss of zero.
         val improved = classifyMove(1, "played", "best", cp(0), cp(500))!!
         assertEquals(MoveLabel.GOOD, improved.label)
         assertEquals(0, improved.lossPercent)
+    }
+
+    @Test
+    fun labelThresholdsAreLichessPointsOfWinProbability() {
+        // Lichess: 5, 10 and 15 percentage points of win probability.
+        assertEquals(5.0, MoveLabelThresholds.INACCURACY_PERCENT, 0.0)
+        assertEquals(10.0, MoveLabelThresholds.MISTAKE_PERCENT, 0.0)
+        assertEquals(15.0, MoveLabelThresholds.BLUNDER_PERCENT, 0.0)
+
+        // A 6-point loss is an Inaccuracy; a 12-point loss a Mistake; a 16-point loss a Blunder.
+        // The losses are made directly, as classifyMove takes them from the win-probability numbers.
+        val inaccuracy = classifyMove(1, "played", "best", cp(0), cp(-65))!!
+        assertTrue(inaccuracy.loss * 100.0 >= 5.0 && inaccuracy.loss * 100.0 < 10.0)
+        assertEquals(MoveLabel.INACCURACY, inaccuracy.label)
+        val mistake = classifyMove(1, "played", "best", cp(0), cp(-135))!!
+        assertTrue(mistake.loss * 100.0 >= 10.0 && mistake.loss * 100.0 < 15.0)
+        assertEquals(MoveLabel.MISTAKE, mistake.label)
+        val blunder = classifyMove(1, "played", "best", cp(0), cp(-180))!!
+        assertTrue(blunder.loss * 100.0 >= 15.0)
+        assertEquals(MoveLabel.BLUNDER, blunder.label)
     }
 
     @Test
@@ -107,19 +128,19 @@ class MoveLabelTest {
 
     @Test
     fun aSmallChangeInADecidedPositionIsNotAMistake() {
-        // The same 300 centipawn drop is a Mistake in a balanced position...
-        val balanced = classifyMove(1, "e2e4", "d2d4", cp(0), cp(-300))!!
+        // The same 150 centipawn drop is a Mistake in a balanced position...
+        val balanced = classifyMove(1, "e2e4", "d2d4", cp(0), cp(-150))!!
         assertEquals(MoveLabel.MISTAKE, balanced.label)
 
         // ...but only a Good move when White is already winning by a lot.
         val whiteWinning = classifyMove(1, "e2e4", "d2d4", cp(1500), cp(1200))!!
         assertEquals(MoveLabel.GOOD, whiteWinning.label)
-        assertTrue(whiteWinning.loss < INACCURACY_LOSS)
+        assertTrue(whiteWinning.loss * 100.0 < MoveLabelThresholds.INACCURACY_PERCENT)
 
         // The same for Black when Black is already winning by a lot.
         val blackWinning = classifyMove(2, "e7e5", "c7c5", cp(-1500), cp(-1200))!!
         assertEquals(MoveLabel.GOOD, blackWinning.label)
-        assertTrue(blackWinning.loss < INACCURACY_LOSS)
+        assertTrue(blackWinning.loss * 100.0 < MoveLabelThresholds.INACCURACY_PERCENT)
     }
 
     @Test

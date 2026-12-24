@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -67,6 +66,8 @@ class ReviewRunTest {
         val reviewRepository: InMemoryReviewRepository = InMemoryReviewRepository(),
         val fake: FakeEngineProcess = FakeEngineProcess(),
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = UnconfinedTestDispatcher(),
+        private val cores: Int = 8,
+        private val logger: (String) -> Unit = {},
     ) {
         var enginesCreated = 0
             private set
@@ -84,6 +85,8 @@ class ReviewRunTest {
                 manager
             },
             dispatcher = dispatcher,
+            cores = cores,
+            logger = logger,
         )
     }
 
@@ -228,12 +231,11 @@ class ReviewRunTest {
         val saved = runBlocking { harness.reviewRepository.load(1L, "normal") }!!.plies
         assertEquals(listOf("blunder", "best", "best"), saved.map { it.label })
 
-        // 1. e4 dropped White's win chance from 50% to winProbability(-600); then Best moves.
-        val loss = 0.5 - UciScores.winProbabilityForWhite(-600)
-        val whiteMove1 = 100.0 * (1.0 - loss)
-        val whiteAccuracy = ((whiteMove1 + 100.0) / 2.0).roundToInt()
-        assertEquals(ReviewAccuracy(white = whiteAccuracy, black = 100), reviewed.accuracy)
-        assertEquals(80, reviewed.accuracy.white!!)
+        // 1. e4 lost White 40 points of win probability: the Lichess curve gives that move about
+        // 16%, and the side accuracy is the combined average with White's Best move (100%) -> 23.
+        // The fake scores also drop 40 points for Black's Best move e7e5 (-600 to 0), so the same
+        // curve scores Black 16%: a Best move is not forced to 100%, only its win% change counts.
+        assertEquals(ReviewAccuracy(white = 23, black = 16), reviewed.accuracy)
 
         val moment = KeyMoment(1, Color.WHITE, MoveLabel.BLUNDER, 40)
         assertEquals(listOf(moment), reviewed.keyMoments)
@@ -429,9 +431,9 @@ class ReviewRunTest {
         }
         // Each run used the depth of its speed.
         val searches = harness.fake.commands("go")
-        assertTrue(searches.contains("go depth ${ReviewSpeed.QUICK.depth}"))
-        assertTrue(searches.contains("go depth ${ReviewSpeed.NORMAL.depth}"))
-        assertTrue(searches.contains("go depth ${ReviewSpeed.DEEP.depth}"))
+        assertTrue(searches.contains("go depth ${ReviewSpeed.QUICK.depth} movetime ${ReviewSpeed.QUICK.moveTimeMs}"))
+        assertTrue(searches.contains("go depth ${ReviewSpeed.NORMAL.depth} movetime ${ReviewSpeed.NORMAL.moveTimeMs}"))
+        assertTrue(searches.contains("go depth ${ReviewSpeed.DEEP.depth} movetime ${ReviewSpeed.DEEP.moveTimeMs}"))
 
         // The user picks which review to view. Every view starts at the first move.
         vm.jumpToMove(3)
@@ -449,6 +451,39 @@ class ReviewRunTest {
         assertEquals(1, vm.uiState.value.currentIndex)
         val deepLabels = saved.getValue("deep").plies.map { it.label }
         assertEquals(deepLabels, vm.uiState.value.moveVerdicts.map { it?.label?.stored })
+    }
+
+    @Test
+    fun reviewUsesHalfTheCoresAndLogsNodesPerSecondAndTime() {
+        val logs = mutableListOf<String>()
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 2. Nf3 *")), cores = 4, logger = { logs += it })
+        val vm = harness.viewModel
+        vm.open(1L)
+
+        vm.startReview()
+
+        // Four threads are not used: 4 cores give 2 threads for the review, then play gets 1 back.
+        val written = harness.fake.written.toList()
+        val reviewThreads = written.indexOf("setoption name Threads value 2")
+        val firstReviewGo = written.indexOf("go depth ${ReviewSpeed.NORMAL.depth} movetime ${ReviewSpeed.NORMAL.moveTimeMs}")
+        assertTrue("The review sets 2 threads before its searches", reviewThreads >= 0 && reviewThreads < firstReviewGo)
+        assertEquals(
+            "Play gets its one thread back after the review",
+            "setoption name Threads value 1",
+            written.last { it.startsWith("setoption name Threads") },
+        )
+
+        // Every search logs its nodes per second and time, and the run logs a total.
+        val searches = logs.filter { it.startsWith("review search") }
+        assertEquals(4, searches.size)
+        for (line in searches) {
+            assertTrue("Search log has nodes per second: $line", line.contains("nps=1000"))
+            assertTrue("Search log has a time: $line", Regex("timeMs=\\d+").containsMatchIn(line))
+        }
+        val total = logs.single { it.startsWith("review run") }
+        assertTrue("Run log has the search count: $total", total.contains("searches=4"))
+        assertTrue("Run log has nodes per second: $total", total.contains("nps=1000"))
+        assertTrue("Run log has a time: $total", Regex("timeMs=\\d+").containsMatchIn(total))
     }
 
     @Test

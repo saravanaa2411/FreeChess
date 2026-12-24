@@ -4,8 +4,10 @@ import io.github.saravanaa2411.chessteacher.core.chess.Color
 import io.github.saravanaa2411.chessteacher.core.data.review.ReviewPly
 import io.github.saravanaa2411.chessteacher.core.data.review.ReviewScore
 import io.github.saravanaa2411.chessteacher.core.engine.uci.UciScores
+import kotlin.math.exp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewStatsTest {
@@ -15,25 +17,60 @@ class ReviewStatsTest {
     private fun cp(value: Int) = ReviewScore(isMate = false, value = value)
 
     @Test
-    fun accuracyComesFromTheWinProbabilityLoss() {
-        val verdicts = listOf(
-            verdict(MoveLabel.BEST, 0.0), // ply 1 White: 100%
-            verdict(MoveLabel.GOOD, 0.05), // ply 2 Black: 95%
-            verdict(MoveLabel.BLUNDER, 0.5), // ply 3 White: 50%
-            verdict(MoveLabel.INACCURACY, 0.15), // ply 4 Black: 85%
+    fun moveAccuracyFollowsTheLichessCurve() {
+        // The constants are in one table.
+        assertEquals(103.1668, AccuracyTable.CURVE_SCALE, 0.0)
+        assertEquals(0.04354, AccuracyTable.CURVE_DECAY, 0.0)
+        assertEquals(-3.1669, AccuracyTable.CURVE_OFFSET, 0.0)
+        assertEquals(1.0, AccuracyTable.UNCERTAINTY_BONUS, 0.0)
+
+        // Lichess: a 10-point loss scores about 64%, a 20-point loss about 41%.
+        assertEquals(100.0, moveAccuracyPercent(0.0), 1e-9)
+        assertEquals("A move that gains chances scores 100", 100.0, moveAccuracyPercent(-3.0), 1e-9)
+        assertEquals(80.82, moveAccuracyPercent(5.0), 0.01)
+        assertEquals(64.58, moveAccuracyPercent(10.0), 0.01)
+        assertEquals(41.02, moveAccuracyPercent(20.0), 0.01)
+        assertTrue("A 20-point loss scores far under 80", moveAccuracyPercent(20.0) < 50.0)
+        assertEquals("The curve never goes below 0", 0.0, moveAccuracyPercent(100.0), 1e-9)
+        assertEquals(0.0, moveAccuracyPercent(500.0), 1e-9)
+        // The curve is not linear: 20 points is far below 80%.
+        assertTrue(moveAccuracyPercent(20.0) < 100.0 * (1.0 - 0.20) - 30.0)
+    }
+
+    @Test
+    fun gameAccuracyIsTheCombinedAverageOfTheMoves() {
+        // A perfect game: every move loses nothing, so both sides score 100.
+        val perfect = List(8) { verdict(MoveLabel.BEST, 0.0) }
+        val flat = List(9) { 50.0 }
+        assertEquals(ReviewAccuracy(white = 100, black = 100), accuracyOf(perfect, flat))
+
+        // Same input, same output.
+        assertEquals(accuracyOf(perfect, flat), accuracyOf(perfect, flat))
+
+        // One White blunder (0.5 loss) makes White clearly lower than Black's 100.
+        val blundered = listOf(verdict(MoveLabel.BLUNDER, 0.5)) + List(7) { verdict(MoveLabel.BEST, 0.0) }
+        val withBlunder = accuracyOf(blundered, flat)
+        assertEquals(100, withBlunder.black)
+        assertTrue("A side with one blunder: ${withBlunder.white}", withBlunder.white!! < 70)
+        assertTrue(withBlunder.white!! < withBlunder.black!!)
+
+        // A 20-point loss (0.20) scores 41 for that side, far under 80.
+        assertEquals(
+            ReviewAccuracy(white = 41, black = null),
+            accuracyOf(listOf(verdict(MoveLabel.BLUNDER, 0.20)), listOf(50.0, 50.0)),
         )
-        assertEquals(ReviewAccuracy(white = 75, black = 90), accuracyOf(verdicts))
 
         // Moves without a label do not count; a side with no move has no accuracy.
-        assertEquals(ReviewAccuracy(white = 100, black = null), accuracyOf(listOf(verdict(MoveLabel.BEST, 0.0))))
-        assertEquals(ReviewAccuracy(white = null, black = 95), accuracyOf(listOf(null, verdict(MoveLabel.GOOD, 0.05))))
-        assertEquals(ReviewAccuracy(null, null), accuracyOf(listOf(null, null)))
-
-        // Loss over 1 is clamped, so accuracy never goes below 0.
-        assertEquals(ReviewAccuracy(white = 0, black = null), accuracyOf(listOf(verdict(MoveLabel.BLUNDER, 1.5))))
-
-        // A Best move scores 100% even when the two engine scores differ.
-        assertEquals(ReviewAccuracy(white = 100, black = null), accuracyOf(listOf(verdict(MoveLabel.BEST, 0.3))))
+        assertEquals(ReviewAccuracy(null, null), accuracyOf(emptyList(), listOf(50.0)))
+        assertEquals(ReviewAccuracy(null, null), accuracyOf(listOf(verdict(MoveLabel.BEST, 0.0)), emptyList()))
+        assertEquals(
+            ReviewAccuracy(white = 100, black = null),
+            accuracyOf(listOf(verdict(MoveLabel.BEST, 0.0)), listOf(50.0, 50.0)),
+        )
+        assertEquals(
+            ReviewAccuracy(white = null, black = 100),
+            accuracyOf(listOf(null, verdict(MoveLabel.BEST, 0.0)), listOf(50.0, 50.0, 50.0)),
+        )
     }
 
     @Test

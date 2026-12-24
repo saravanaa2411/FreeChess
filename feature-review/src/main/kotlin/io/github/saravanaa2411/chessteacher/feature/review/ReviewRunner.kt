@@ -29,6 +29,8 @@ internal class ReviewRunException(message: String) : Exception(message)
 internal class ReviewRunner(
     private val manager: EngineManager,
     private val repository: ReviewRepository,
+    /** Writes the review log lines: nodes per second and time of each search and of the run. */
+    private val log: (String) -> Unit = {},
 ) {
 
     /**
@@ -42,6 +44,7 @@ internal class ReviewRunner(
         speed: ReviewSpeed,
         onProgress: (done: Int, total: Int, nodesPerSecond: Long) -> Unit,
     ) {
+        val runStart = System.nanoTime()
         val positions = reviewPositions(pgn) ?: throw ReviewRunException(UNREADABLE)
         val total = positions.moveCount
         val existing = repository.load(gameId, speed.stored)
@@ -55,6 +58,7 @@ internal class ReviewRunner(
 
         if (total == 0) {
             repository.saveMeta(gameId, speed.stored, 0, 0, null, completed = true)
+            logRun(gameId, speed, 0, runStart, measuredNps)
             onProgress(0, 0, measuredNps)
             return
         }
@@ -67,6 +71,7 @@ internal class ReviewRunner(
                 measuredNps.takeIf { it > 0 },
                 completed = true,
             )
+            logRun(gameId, speed, 0, runStart, measuredNps)
             onProgress(done, total, measuredNps)
             return
         }
@@ -78,8 +83,15 @@ internal class ReviewRunner(
             else -> 0
         }
 
+        var searches = 0
         while (position <= total) {
-            val result = search(positions.fens[position], SearchLimits(depth = speed.depth))
+            val result = search(position, positions.fens[position], speed.limits)
+            searches++
+            log(
+                "review search game=$gameId speed=${speed.stored} position=$position " +
+                    "depth=${speed.depth} movetime=${speed.moveTimeMs} " +
+                    "nps=${result.nodesPerSecond} timeMs=${result.elapsedMillis} totalTimeMs=${elapsedMillis(runStart)}",
+            )
             if (result.nodesPerSecond > measuredNps) measuredNps = result.nodesPerSecond
 
             // Search of position p finishes ply p (its score after) and starts ply p + 1 (its before data).
@@ -134,7 +146,18 @@ internal class ReviewRunner(
             onProgress(done, total, measuredNps)
             position++
         }
+        logRun(gameId, speed, searches, runStart, measuredNps)
     }
+
+    /** Logs the end of a run: number of searches, elapsed time and the nodes per second. */
+    private fun logRun(gameId: Long, speed: ReviewSpeed, searches: Int, start: Long, nps: Long) {
+        log(
+            "review run game=$gameId speed=${speed.stored} searches=$searches " +
+                "timeMs=${elapsedMillis(start)} nps=$nps",
+        )
+    }
+
+    private fun elapsedMillis(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000
 
     /** True when [review] can be resumed as it is. */
     private fun matches(review: GameReview, total: Int): Boolean {
@@ -152,8 +175,9 @@ internal class ReviewRunner(
     }
 
     /** One MultiPV 1 search at full strength; the engine manager restores the old settings. */
-    private suspend fun search(fen: String, limits: SearchLimits): SearchResult {
+    private suspend fun search(position: Int, fen: String, limits: SearchLimits): SearchResult {
         val request = AnalysisRequest(fen = fen, limits = limits, lines = 1)
+        val start = System.nanoTime()
         var done: AnalysisUpdate.Done? = null
         var nps = 0L
         manager.analyzePosition(request).collect { update ->
@@ -169,6 +193,7 @@ internal class ReviewRunner(
             bestMove = finished.bestMove ?: line?.firstMove,
             score = line?.score,
             nodesPerSecond = nps,
+            elapsedMillis = elapsedMillis(start),
             flag = finished.flag,
         )
     }
@@ -187,6 +212,7 @@ internal class ReviewRunner(
         val bestMove: String?,
         val score: AnalysisScore?,
         val nodesPerSecond: Long,
+        val elapsedMillis: Long,
         val flag: PositionFlag = PositionFlag.NONE,
     )
 

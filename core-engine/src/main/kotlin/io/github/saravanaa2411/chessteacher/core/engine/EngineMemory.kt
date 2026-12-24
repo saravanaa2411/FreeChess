@@ -32,6 +32,12 @@ object EngineMemory {
     /** Threads for play. */
     const val PLAY_THREADS: Int = 1
 
+    /**
+     * Threads for a game review: up to half the cores of the device, never less than one.
+     * Play keeps one thread, so the phone stays cool.
+     */
+    fun reviewThreads(cores: Int): Int = (cores.coerceAtLeast(1) / 2).coerceAtLeast(1).coerceAtMost(cores.coerceAtLeast(1))
+
     /** The hash size for a device with [totalMemoryBytes] of RAM. */
     fun hashMbFor(totalMemoryBytes: Long): Int = when {
         totalMemoryBytes <= SMALL_RAM_BYTES -> HASH_MB_SMALL
