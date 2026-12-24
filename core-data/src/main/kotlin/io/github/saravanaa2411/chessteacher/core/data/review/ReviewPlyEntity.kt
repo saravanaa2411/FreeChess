@@ -5,11 +5,12 @@ import androidx.room.Entity
 
 /**
  * One reviewed ply in the database. [scoreBefore] and [scoreAfter] hold text such as
- * "cp 35" or "mate 3". The pair ([gameId], [ply]) is the key.
+ * "cp 35" or "mate 3". The triple ([gameId], [speed], [ply]) is the key.
  */
-@Entity(tableName = "review_plies", primaryKeys = ["game_id", "ply"])
+@Entity(tableName = "review_plies", primaryKeys = ["game_id", "speed", "ply"])
 data class ReviewPlyEntity(
     @ColumnInfo(name = "game_id") val gameId: Long,
+    val speed: String,
     val ply: Int,
     val fen: String,
     @ColumnInfo(name = "played_move") val playedMove: String,

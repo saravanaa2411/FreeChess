@@ -11,10 +11,16 @@ import androidx.room.Transaction
 interface GameReviewDao {
 
     @Query("SELECT * FROM game_reviews WHERE game_id = :gameId")
-    suspend fun review(gameId: Long): GameReviewEntity?
+    suspend fun reviews(gameId: Long): List<GameReviewEntity>
 
-    @Query("SELECT * FROM review_plies WHERE game_id = :gameId ORDER BY ply")
-    suspend fun plies(gameId: Long): List<ReviewPlyEntity>
+    @Query("SELECT * FROM game_reviews WHERE game_id = :gameId AND speed = :speed")
+    suspend fun review(gameId: Long, speed: String): GameReviewEntity?
+
+    @Query("SELECT * FROM review_plies WHERE game_id = :gameId ORDER BY speed, ply")
+    suspend fun allPlies(gameId: Long): List<ReviewPlyEntity>
+
+    @Query("SELECT * FROM review_plies WHERE game_id = :gameId AND speed = :speed ORDER BY ply")
+    suspend fun plies(gameId: Long, speed: String): List<ReviewPlyEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReview(review: GameReviewEntity)
@@ -22,17 +28,17 @@ interface GameReviewDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPly(ply: ReviewPlyEntity)
 
-    @Query("DELETE FROM review_plies WHERE game_id = :gameId")
-    suspend fun deletePlies(gameId: Long)
+    @Query("DELETE FROM review_plies WHERE game_id = :gameId AND speed = :speed")
+    suspend fun deletePlies(gameId: Long, speed: String)
 
-    @Query("DELETE FROM game_reviews WHERE game_id = :gameId")
-    suspend fun deleteReview(gameId: Long)
+    @Query("DELETE FROM game_reviews WHERE game_id = :gameId AND speed = :speed")
+    suspend fun deleteReview(gameId: Long, speed: String)
 
-    /** Drops the review of [gameId]: the plies and the run row. */
+    /** Drops the review of [gameId] at [speed]: the plies and the run row. */
     @Transaction
-    suspend fun deleteAll(gameId: Long) {
-        deletePlies(gameId)
-        deleteReview(gameId)
+    suspend fun deleteAll(gameId: Long, speed: String) {
+        deletePlies(gameId, speed)
+        deleteReview(gameId, speed)
     }
 
     /** The newest measured speed of any review, or null when none is stored. */

@@ -43,9 +43,11 @@ import kotlinx.coroutines.sync.withLock
  * again. Only one level of variation is allowed.
  *
  * The game review runs N+1 searches for N plies with MultiPV 1 and saves each result in
- * [reviewRepository], so a finished review is never run again. When the app goes to the
- * background the run is cancelled and the engine stops; the saved plies stay, and the run
- * continues from them when the app comes back.
+ * [reviewRepository] per game and speed, so a finished review is never run again. A game can
+ * have a Quick, a Normal and a Deep review, and the user chooses which one to view. When the
+ * app goes to the background the run is cancelled and the engine stops; the saved plies stay,
+ * and the run continues from them when the app comes back. When a review is viewed, the board
+ * starts at the first move.
  */
 class ReviewViewModel(
     private val repository: GameRepository,
@@ -95,7 +97,10 @@ class ReviewViewModel(
     private var reviewJob: Job? = null
     private var reviewRunId = 0
 
-    /** The saved review plies by ply number, for the labels and the best-move arrow. */
+    /** All saved reviews of the game by speed, with their plies. */
+    private var reviews: Map<ReviewSpeed, GameReview> = emptyMap()
+
+    /** The saved plies of the chosen speed by ply number, for the labels and the best-move arrow. */
     private var reviewPlies: Map<Int, ReviewPly> = emptyMap()
 
     /** True while the app is in the background; work waits until it comes back. */
@@ -141,7 +146,7 @@ class ReviewViewModel(
                 refresh()
                 return@launch
             }
-            val stored = runCatching { reviewRepository.load(gameId) }.getOrNull()
+            val savedReviews = runCatching { reviewRepository.list(gameId) }.getOrNull().orEmpty()
             val latestNps = runCatching { reviewRepository.latestNodesPerSecond() }.getOrNull()
             if (this@ReviewViewModel.gameId != gameId) return@launch
             val board = BoardController(base)
@@ -154,12 +159,11 @@ class ReviewViewModel(
             loading = false
             failed = false
             inVariation = false
-            applySavedReview(stored, latestNps, loaded.moveCount)
-            reviewPlies = if (stored != null && stored.moveCount == loaded.moveCount) {
-                stored.plies.associateBy { it.ply }
-            } else {
-                emptyMap()
-            }
+            reviews = savedReviews.toSpeedMap(loaded.moveCount)
+            reviewSpeed = pickSpeed(latestNps)
+            applyReview()
+            // A viewed review starts at the first move of the game.
+            if (reviewPlies.isNotEmpty() && loaded.moveCount > 0) restoreGamePosition(1)
             refresh()
             startAnalysis()
         }
@@ -213,16 +217,27 @@ class ReviewViewModel(
      */
     fun jumpToMove(index: Int) {
         val game = game ?: return
-        val pgn = basePgn ?: return
-        val current = controller ?: return
         val target = index.coerceIn(0, game.moveCount)
         if (target == baseIndex && !inVariation) return
-        val state = stateAt(pgn, game.moveCount, target) ?: return
+        if (restoreGamePosition(target)) startAnalysis()
+    }
+
+    /**
+     * Shows the game position after [index] half moves and leaves a what-if move. Returns
+     * false when the position cannot be rebuilt.
+     */
+    private fun restoreGamePosition(index: Int): Boolean {
+        val game = game ?: return false
+        val pgn = basePgn ?: return false
+        val current = controller ?: return false
+        val target = index.coerceIn(0, game.moveCount)
+        if (target == baseIndex && !inVariation) return true
+        val state = stateAt(pgn, game.moveCount, target) ?: return false
         current.restore(state)
         baseIndex = target
         baseFen = state.toFen()
         inVariation = false
-        startAnalysis()
+        return true
     }
 
     /** Leaves the what-if position and analyses the game position again. */
@@ -236,11 +251,22 @@ class ReviewViewModel(
         startAnalysis()
     }
 
-    /** Chooses Quick, Normal or Deep for the next review run. Ignored while a run is on. */
+    /**
+     * Chooses Quick, Normal or Deep. When a review is saved at that speed, it is shown from the
+     * first move; else the speed is the target of the next review run. Ignored while a run is on.
+     */
     fun selectSpeed(speed: ReviewSpeed) {
         if (reviewRunning || reviewSpeed == speed) return
         reviewSpeed = speed
-        refresh()
+        applyReview()
+        if (reviews.containsKey(speed)) {
+            val before = baseIndex
+            val wasVariation = inVariation
+            restoreGamePosition(1)
+            if (baseIndex != before || wasVariation) startAnalysis() else refresh()
+        } else {
+            refresh()
+        }
     }
 
     /**
@@ -275,7 +301,8 @@ class ReviewViewModel(
             }
             try {
                 val runner = ReviewRunner(manager, reviewRepository)
-                runner.run(game.gameId, pgn, reviewSpeed) { done, total, _ ->
+                val speed = reviewSpeed
+                runner.run(game.gameId, pgn, speed) { done, total, _ ->
                     if (runId != reviewRunId) return@run
                     reviewDone = done
                     reviewTotal = total
@@ -285,6 +312,8 @@ class ReviewViewModel(
                     reviewCompleted = true
                     reviewDone = game.moveCount
                     reviewTotal = game.moveCount
+                    // A finished review shows the game from the first move.
+                    if (game.moveCount > 0) restoreGamePosition(1)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -294,7 +323,7 @@ class ReviewViewModel(
                 if (runId == reviewRunId) {
                     reviewRunning = false
                     reviewJob = null
-                    loadReviewPlies()
+                    loadReviews()
                     refresh()
                     if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
                 }
@@ -310,7 +339,7 @@ class ReviewViewModel(
         refresh()
         if (!backgrounded && game != null) {
             scope.launch {
-                loadReviewPlies()
+                loadReviews()
                 refresh()
                 startAnalysis()
             }
@@ -409,28 +438,45 @@ class ReviewViewModel(
         backgrounded = false
         resumeReviewOnForeground = false
         reviewPlies = emptyMap()
+        reviews = emptyMap()
     }
 
-    /** Reads the saved plies again, so a finished or cancelled run shows its labels. */
-    private suspend fun loadReviewPlies() {
+    /** Reads the saved reviews of the game again, so done speeds and labels are up to date. */
+    private suspend fun loadReviews() {
         val id = gameId ?: return
         val count = game?.moveCount ?: return
-        val stored = runCatching { reviewRepository.load(id) }.getOrNull() ?: return
+        val stored = runCatching { reviewRepository.list(id) }.getOrNull()
         if (gameId != id) return
-        reviewPlies = if (stored.moveCount == count) stored.plies.associateBy { it.ply } else emptyMap()
+        if (stored != null) reviews = stored.toSpeedMap(count)
+        applyReview()
     }
 
-    private fun applySavedReview(stored: GameReview?, latestNps: Long?, moveCount: Int) {
-        reviewTotal = moveCount
-        if (stored != null && stored.moveCount == moveCount) {
-            reviewDone = stored.pliesDone.coerceIn(0, moveCount)
-            reviewCompleted = stored.completed && stored.pliesDone >= moveCount
-            reviewSpeed = ReviewSpeed.defaultFor(latestNps ?: stored.nodesPerSecond)
-        } else {
-            reviewDone = 0
-            reviewCompleted = false
-            reviewSpeed = ReviewSpeed.defaultFor(latestNps)
+    /** The saved reviews of the game by speed; reviews of another game length are left out. */
+    private fun List<GameReview>.toSpeedMap(moveCount: Int): Map<ReviewSpeed, GameReview> {
+        val map = mutableMapOf<ReviewSpeed, GameReview>()
+        for (review in this) {
+            val speed = ReviewSpeed.fromStored(review.speed) ?: continue
+            if (review.moveCount != moveCount) continue
+            map[speed] = review
         }
+        return map
+    }
+
+    /** The speed to show on open: the default when its review is saved, else the first saved one. */
+    private fun pickSpeed(latestNps: Long?): ReviewSpeed {
+        val default = ReviewSpeed.defaultFor(latestNps)
+        if (reviews.containsKey(default)) return default
+        return ReviewSpeed.entries.firstOrNull { reviews.containsKey(it) } ?: default
+    }
+
+    /** Shows the saved review of the chosen speed: its plies, progress and done state. */
+    private fun applyReview() {
+        val moveCount = game?.moveCount ?: 0
+        val stored = reviews[reviewSpeed]
+        reviewTotal = moveCount
+        reviewDone = stored?.pliesDone?.coerceIn(0, moveCount) ?: 0
+        reviewCompleted = stored != null && stored.completed && stored.pliesDone >= moveCount
+        reviewPlies = stored?.plies?.associateBy { it.ply }.orEmpty()
     }
 
     /** Stops a running review job without touching the screen state. */
@@ -588,6 +634,9 @@ class ReviewViewModel(
             null
         }
         val keyMoments = keyMomentsOf(verdicts)
+        val completedSpeeds = reviews
+            .filter { (_, review) -> review.completed && review.pliesDone >= moveCount }
+            .keys
         _uiState.value = ReviewUiState(
             loading = loading,
             failed = failed,
@@ -610,6 +659,7 @@ class ReviewViewModel(
             analysisFailed = analysisFailed,
             flag = flag,
             reviewSpeed = reviewSpeed,
+            reviewCompletedSpeeds = completedSpeeds,
             reviewRunning = reviewRunning,
             reviewCompleted = reviewCompleted,
             reviewDone = reviewDone,

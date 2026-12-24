@@ -365,6 +365,7 @@ class ReviewViewModelTest {
             harness.reviewRepository.savePly(
                 ReviewPly(
                     gameId = 1L,
+                    speed = "normal",
                     ply = 1,
                     fen = GameState.START_FEN,
                     playedMove = "e2e4",
@@ -378,6 +379,7 @@ class ReviewViewModelTest {
             harness.reviewRepository.savePly(
                 ReviewPly(
                     gameId = 1L,
+                    speed = "normal",
                     ply = 2,
                     fen = afterE4,
                     playedMove = "e7e5",
@@ -392,12 +394,23 @@ class ReviewViewModelTest {
 
         vm.open(1L)
 
+        // A saved review opens on the first move of the game.
+        val firstMove = vm.uiState.value
+        assertEquals(ReviewSpeed.NORMAL, firstMove.reviewSpeed)
+        assertEquals(1, firstMove.currentIndex)
+        assertEquals(MoveLabel.GOOD, firstMove.moveLabel)
+        assertEquals(0, firstMove.moveLoss)
+        assertEquals(AnalysisScore.Centipawns(0), firstMove.moveEval)
+        assertEquals(listOf(MoveLabel.GOOD, MoveLabel.BLUNDER), firstMove.moveVerdicts.map { it?.label })
+        assertTrue("A Good move shows no best-move arrow", firstMove.arrows.isEmpty())
+
+        vm.jumpToMove(2)
+
         val finalState = vm.uiState.value
         assertEquals(2, finalState.currentIndex)
         assertEquals(MoveLabel.BLUNDER, finalState.moveLabel)
         assertEquals(36, finalState.moveLoss)
         assertEquals(AnalysisScore.Centipawns(500), finalState.moveEval)
-        assertEquals(listOf(MoveLabel.GOOD, MoveLabel.BLUNDER), finalState.moveVerdicts.map { it?.label })
         val arrow = finalState.arrows.single()
         assertEquals(square("c7"), arrow.from)
         assertEquals(square("c5"), arrow.to)
@@ -408,8 +421,6 @@ class ReviewViewModelTest {
         val earlier = vm.uiState.value
         assertEquals(1, earlier.currentIndex)
         assertEquals(MoveLabel.GOOD, earlier.moveLabel)
-        assertEquals(0, earlier.moveLoss)
-        assertEquals(AnalysisScore.Centipawns(0), earlier.moveEval)
         assertTrue("A Good move shows no best-move arrow", earlier.arrows.isEmpty())
     }
 

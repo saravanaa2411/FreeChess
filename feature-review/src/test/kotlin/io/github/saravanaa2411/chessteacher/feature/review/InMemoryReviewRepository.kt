@@ -7,6 +7,8 @@ import io.github.saravanaa2411.chessteacher.core.data.review.ReviewRepository
 /** A [ReviewRepository] in memory for tests. */
 class InMemoryReviewRepository : ReviewRepository {
 
+    private data class Key(val gameId: Long, val speed: String)
+
     private data class Meta(
         val gameId: Long,
         val speed: String,
@@ -17,22 +19,15 @@ class InMemoryReviewRepository : ReviewRepository {
         val completed: Boolean,
     )
 
-    private val metas = mutableMapOf<Long, Meta>()
-    private val plies = mutableMapOf<Long, MutableMap<Int, ReviewPly>>()
+    private val metas = mutableMapOf<Key, Meta>()
+    private val plies = mutableMapOf<Key, MutableMap<Int, ReviewPly>>()
     private var time = 1_000L
 
-    override suspend fun load(gameId: Long): GameReview? {
-        val meta = metas[gameId] ?: return null
-        return GameReview(
-            gameId = meta.gameId,
-            speed = meta.speed,
-            moveCount = meta.moveCount,
-            pliesDone = meta.pliesDone,
-            nodesPerSecond = meta.nodesPerSecond,
-            completed = meta.completed,
-            plies = plies[gameId]?.values?.sortedBy { it.ply } ?: emptyList(),
-        )
-    }
+    override suspend fun list(gameId: Long): List<GameReview> =
+        metas.values.filter { it.gameId == gameId }.map(::toModel)
+
+    override suspend fun load(gameId: Long, speed: String): GameReview? =
+        metas[Key(gameId, speed)]?.let(::toModel)
 
     override suspend fun saveMeta(
         gameId: Long,
@@ -42,7 +37,7 @@ class InMemoryReviewRepository : ReviewRepository {
         nodesPerSecond: Long?,
         completed: Boolean,
     ) {
-        metas[gameId] = Meta(
+        metas[Key(gameId, speed)] = Meta(
             gameId = gameId,
             speed = speed,
             moveCount = moveCount,
@@ -54,16 +49,27 @@ class InMemoryReviewRepository : ReviewRepository {
     }
 
     override suspend fun savePly(ply: ReviewPly) {
-        plies.getOrPut(ply.gameId) { mutableMapOf() }[ply.ply] = ply
+        plies.getOrPut(Key(ply.gameId, ply.speed)) { mutableMapOf() }[ply.ply] = ply
     }
 
-    override suspend fun delete(gameId: Long) {
-        metas.remove(gameId)
-        plies.remove(gameId)
+    override suspend fun delete(gameId: Long, speed: String) {
+        val key = Key(gameId, speed)
+        metas.remove(key)
+        plies.remove(key)
     }
 
     override suspend fun latestNodesPerSecond(): Long? = metas.values
         .filter { (it.nodesPerSecond ?: 0) > 0 }
         .maxByOrNull { it.updatedAt }
         ?.nodesPerSecond
+
+    private fun toModel(meta: Meta): GameReview = GameReview(
+        gameId = meta.gameId,
+        speed = meta.speed,
+        moveCount = meta.moveCount,
+        pliesDone = meta.pliesDone,
+        nodesPerSecond = meta.nodesPerSecond,
+        completed = meta.completed,
+        plies = plies[Key(meta.gameId, meta.speed)]?.values?.sortedBy { it.ply } ?: emptyList(),
+    )
 }

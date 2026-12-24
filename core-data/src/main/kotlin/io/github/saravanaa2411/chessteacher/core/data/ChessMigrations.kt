@@ -32,6 +32,46 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 4 stores one review per game and speed, so a game can have a Quick, a Normal
+     * and a Deep review. A review made before keeps its own speed.
+     */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `game_reviews_new` (" +
+                    "`game_id` INTEGER NOT NULL, `speed` TEXT NOT NULL, " +
+                    "`move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                    "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, " +
+                    "`completed` INTEGER NOT NULL, PRIMARY KEY(`game_id`, `speed`))",
+            )
+            db.execSQL(
+                "INSERT INTO `game_reviews_new` (`game_id`, `speed`, `move_count`, `plies_done`, " +
+                    "`nodes_per_second`, `updated_at`, `completed`) SELECT `game_id`, `speed`, " +
+                    "`move_count`, `plies_done`, `nodes_per_second`, `updated_at`, `completed` " +
+                    "FROM `game_reviews`",
+            )
+            db.execSQL("DROP TABLE `game_reviews`")
+            db.execSQL("ALTER TABLE `game_reviews_new` RENAME TO `game_reviews`")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `review_plies_new` (" +
+                    "`game_id` INTEGER NOT NULL, `speed` TEXT NOT NULL, `ply` INTEGER NOT NULL, " +
+                    "`fen` TEXT NOT NULL, `played_move` TEXT NOT NULL, `best_move` TEXT, " +
+                    "`score_before` TEXT, `score_after` TEXT, `label` TEXT, " +
+                    "PRIMARY KEY(`game_id`, `speed`, `ply`))",
+            )
+            db.execSQL(
+                "INSERT INTO `review_plies_new` (`game_id`, `speed`, `ply`, `fen`, `played_move`, " +
+                    "`best_move`, `score_before`, `score_after`, `label`) SELECT p.`game_id`, " +
+                    "COALESCE(r.`speed`, 'normal'), p.`ply`, p.`fen`, p.`played_move`, " +
+                    "p.`best_move`, p.`score_before`, p.`score_after`, p.`label` " +
+                    "FROM `review_plies` p LEFT JOIN `game_reviews` r ON r.`game_id` = p.`game_id`",
+            )
+            db.execSQL("DROP TABLE `review_plies`")
+            db.execSQL("ALTER TABLE `review_plies_new` RENAME TO `review_plies`")
+        }
+    }
+
     /** Every migration, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

@@ -62,9 +62,9 @@ class ReviewStatsTest {
     fun evalGraphAndItsDescriptionText() {
         val loss = 0.5 - UciScores.winProbabilityForWhite(-600)
         val plies = listOf(
-            ReviewPly(1L, 1, "f0", "e2e4", "d2d4", cp(0), cp(-600), "blunder"),
-            ReviewPly(1L, 2, "f1", "e7e5", "e7e5", cp(-600), cp(0), "best"),
-            ReviewPly(1L, 3, "f2", "g1f3", "g1f3", cp(0), cp(0), "best"),
+            ReviewPly(1L, "normal", 1, "f0", "e2e4", "d2d4", cp(0), cp(-600), "blunder"),
+            ReviewPly(1L, "normal", 2, "f1", "e7e5", "e7e5", cp(-600), cp(0), "best"),
+            ReviewPly(1L, "normal", 3, "f2", "g1f3", "g1f3", cp(0), cp(0), "best"),
         )
         val verdicts = listOf(
             MoveVerdict(MoveLabel.BLUNDER, loss),
@@ -110,7 +110,7 @@ class ReviewStatsTest {
     fun evalGraphCarriesScoresOverGapsAndSkipsMissingData() {
         // Ply 1 has a score before only: position 1 keeps the score of position 0.
         val gap = buildEvalGraph(
-            listOf(ReviewPly(1L, 1, "f0", "e2e4", null, cp(100), null, null)),
+            listOf(ReviewPly(1L, "normal", 1, "f0", "e2e4", null, cp(100), null, null)),
             listOf(null),
             1,
         )!!
@@ -121,7 +121,7 @@ class ReviewStatsTest {
 
         // A move with no win-probability loss makes no biggest swing.
         val plies = listOf(
-            ReviewPly(1L, 1, "f0", "e2e4", "e2e4", cp(0), cp(0), "best"),
+            ReviewPly(1L, "normal", 1, "f0", "e2e4", "e2e4", cp(0), cp(0), "best"),
         )
         val flat = buildEvalGraph(plies, listOf(verdict(MoveLabel.BEST, 0.0)), 1)!!
         assertNull(flat.summary.biggestSwing)

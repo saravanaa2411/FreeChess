@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The moves to database version 3 keep the old games. */
+/** The moves to the current database version keep the old games and reviews. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ChessDatabaseMigrationTest {
@@ -116,6 +116,7 @@ class ChessDatabaseMigrationTest {
         reviewRepository.savePly(
             ReviewPly(
                 gameId = 1L,
+                speed = "normal",
                 ply = 1,
                 fen = GameState.START_FEN,
                 playedMove = "e2e4",
@@ -126,7 +127,7 @@ class ChessDatabaseMigrationTest {
             ),
         )
 
-        val review = reviewRepository.load(1L)!!
+        val review = reviewRepository.load(1L, "normal")!!
         assertTrue(review.completed)
         assertEquals("normal", review.speed)
         assertEquals(1, review.moveCount)
@@ -151,7 +152,54 @@ class ChessDatabaseMigrationTest {
 
         reviewRepository.saveMeta(1L, "quick", 1, 0, null, completed = false)
 
-        assertEquals("quick", reviewRepository.load(1L)!!.speed)
+        assertEquals("quick", reviewRepository.load(1L, "quick")!!.speed)
+        database.close()
+    }
+
+    @Test
+    fun aVersion3ReviewKeepsItsSpeedAndMoreSpeedsCanBeAdded() = runBlocking {
+        createVersion3Database()
+        val database = openCurrent()
+        val reviewRepository = RoomReviewRepository(database.gameReviewDao())
+
+        val normal = reviewRepository.load(1L, "normal")!!
+        assertTrue(normal.completed)
+        assertEquals(1, normal.moveCount)
+        assertEquals(1, normal.pliesDone)
+        assertEquals(120_000L, normal.nodesPerSecond)
+        val ply = normal.plies.single()
+        assertEquals("normal", ply.speed)
+        assertEquals("e2e4", ply.playedMove)
+        assertEquals("e2e4", ply.bestMove)
+        assertEquals(ReviewScore(isMate = false, value = 35), ply.scoreBefore)
+        assertEquals(ReviewScore(isMate = true, value = 3), ply.scoreAfter)
+        assertEquals("good", ply.label)
+
+        // A second review of the same game at another speed sits beside the old one.
+        reviewRepository.saveMeta(1L, "quick", 1, 1, 90_000L, completed = true)
+        reviewRepository.savePly(
+            ReviewPly(
+                gameId = 1L,
+                speed = "quick",
+                ply = 1,
+                fen = GameState.START_FEN,
+                playedMove = "e2e4",
+                bestMove = "e2e4",
+                scoreBefore = ReviewScore(isMate = false, value = 20),
+                scoreAfter = ReviewScore(isMate = false, value = 15),
+                label = "best",
+            ),
+        )
+
+        val all = reviewRepository.list(1L).associateBy { it.speed }
+        assertEquals(setOf("normal", "quick"), all.keys)
+        assertEquals("good", all.getValue("normal").plies.single().label)
+        assertEquals("best", all.getValue("quick").plies.single().label)
+        assertEquals("normal", all.getValue("normal").plies.single().speed)
+        assertEquals("quick", all.getValue("quick").plies.single().speed)
+
+        reviewRepository.delete(1L, "normal")
+        assertEquals(listOf("quick"), reviewRepository.list(1L).map { it.speed })
         database.close()
     }
 
@@ -183,6 +231,45 @@ class ChessDatabaseMigrationTest {
             arrayOf(game.toPgn(), game.toFen()),
         )
         db.version = 1
+        db.close()
+    }
+
+    /** Writes a database as version 3 of the app left it: one review per game, keyed by game. */
+    private fun createVersion3Database() {
+        val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_games` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pgn` TEXT NOT NULL, " +
+                "`fen` TEXT NOT NULL, `human_color` TEXT NOT NULL, `level` INTEGER NOT NULL, " +
+                "`result` TEXT NOT NULL, `title` TEXT, `bot_id` TEXT)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_reviews` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`game_id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `review_plies` (`game_id` INTEGER NOT NULL, " +
+                "`ply` INTEGER NOT NULL, `fen` TEXT NOT NULL, `played_move` TEXT NOT NULL, " +
+                "`best_move` TEXT, `score_before` TEXT, `score_after` TEXT, `label` TEXT, " +
+                "PRIMARY KEY(`game_id`, `ply`))",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, '5f47f5327518342b6d77b0a68c24eb0c')",
+        )
+        db.execSQL(
+            "INSERT INTO game_reviews (game_id, speed, move_count, plies_done, nodes_per_second, " +
+                "updated_at, completed) VALUES (1, 'normal', 1, 1, 120000, 200, 1)",
+        )
+        db.execSQL(
+            "INSERT INTO review_plies (game_id, ply, fen, played_move, best_move, score_before, " +
+                "score_after, label) VALUES (1, 1, ?, 'e2e4', 'e2e4', 'cp 35', 'mate 3', 'good')",
+            arrayOf(GameState.START_FEN),
+        )
+        db.version = 3
         db.close()
     }
 

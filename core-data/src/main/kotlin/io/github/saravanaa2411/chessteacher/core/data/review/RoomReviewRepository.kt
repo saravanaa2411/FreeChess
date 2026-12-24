@@ -6,17 +6,16 @@ class RoomReviewRepository(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ReviewRepository {
 
-    override suspend fun load(gameId: Long): GameReview? {
-        val meta = dao.review(gameId) ?: return null
-        return GameReview(
-            gameId = meta.gameId,
-            speed = meta.speed,
-            moveCount = meta.moveCount,
-            pliesDone = meta.pliesDone,
-            nodesPerSecond = meta.nodesPerSecond,
-            completed = meta.completed,
-            plies = dao.plies(gameId).map(::toModel),
-        )
+    override suspend fun list(gameId: Long): List<GameReview> {
+        val metas = dao.reviews(gameId)
+        if (metas.isEmpty()) return emptyList()
+        val pliesBySpeed = dao.allPlies(gameId).groupBy { it.speed }
+        return metas.map { meta -> toModel(meta, pliesBySpeed[meta.speed].orEmpty()) }
+    }
+
+    override suspend fun load(gameId: Long, speed: String): GameReview? {
+        val meta = dao.review(gameId, speed) ?: return null
+        return toModel(meta, dao.plies(gameId, speed))
     }
 
     override suspend fun saveMeta(
@@ -44,6 +43,7 @@ class RoomReviewRepository(
         dao.upsertPly(
             ReviewPlyEntity(
                 gameId = ply.gameId,
+                speed = ply.speed,
                 ply = ply.ply,
                 fen = ply.fen,
                 playedMove = ply.playedMove,
@@ -55,14 +55,25 @@ class RoomReviewRepository(
         )
     }
 
-    override suspend fun delete(gameId: Long) {
-        dao.deleteAll(gameId)
+    override suspend fun delete(gameId: Long, speed: String) {
+        dao.deleteAll(gameId, speed)
     }
 
     override suspend fun latestNodesPerSecond(): Long? = dao.latestNodesPerSecond()
 
-    private fun toModel(entity: ReviewPlyEntity): ReviewPly = ReviewPly(
+    private fun toModel(meta: GameReviewEntity, plies: List<ReviewPlyEntity>): GameReview = GameReview(
+        gameId = meta.gameId,
+        speed = meta.speed,
+        moveCount = meta.moveCount,
+        pliesDone = meta.pliesDone,
+        nodesPerSecond = meta.nodesPerSecond,
+        completed = meta.completed,
+        plies = plies.map(::toPly),
+    )
+
+    private fun toPly(entity: ReviewPlyEntity): ReviewPly = ReviewPly(
         gameId = entity.gameId,
+        speed = entity.speed,
         ply = entity.ply,
         fen = entity.fen,
         playedMove = entity.playedMove,

@@ -1,6 +1,6 @@
 package io.github.saravanaa2411.chessteacher.core.data.review
 
-/** The saved review of one game: how far it got and the plies done so far. */
+/** The saved review of one game at one speed: how far it got and the plies done so far. */
 data class GameReview(
     val gameId: Long,
     /** The speed used: "quick", "normal" or "deep". */

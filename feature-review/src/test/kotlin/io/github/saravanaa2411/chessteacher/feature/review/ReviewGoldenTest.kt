@@ -79,7 +79,7 @@ class ReviewGoldenTest {
             manager.stop()
         }
 
-        val saved = runBlocking { repository.load(1L) }!!
+        val saved = runBlocking { repository.load(1L, "normal") }!!
         assertEquals(7, saved.plies.size)
         assertEquals(
             listOf("best", "good", "good", "good", "good", "blunder", "best"),

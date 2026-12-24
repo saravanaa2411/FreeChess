@@ -48,7 +48,9 @@ class MainViewModelTest {
 
     /** No reviews stored. The app tests never read one back. */
     private class EmptyReviewRepository : ReviewRepository {
-        override suspend fun load(gameId: Long): GameReview? = null
+        override suspend fun list(gameId: Long): List<GameReview> = emptyList()
+
+        override suspend fun load(gameId: Long, speed: String): GameReview? = null
 
         override suspend fun saveMeta(
             gameId: Long,
@@ -61,7 +63,7 @@ class MainViewModelTest {
 
         override suspend fun savePly(ply: ReviewPly) = Unit
 
-        override suspend fun delete(gameId: Long) = Unit
+        override suspend fun delete(gameId: Long, speed: String) = Unit
 
         override suspend fun latestNodesPerSecond(): Long? = null
     }

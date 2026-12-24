@@ -46,8 +46,10 @@ data class ReviewUiState(
     val analysisFailed: Boolean = false,
     /** Mated, stalemate or forced-move position, when the engine reports it. */
     val flag: PositionFlag = PositionFlag.NONE,
-    /** The review speed chosen for the next run. */
+    /** The review speed chosen: the review shown, or the target of the next run. */
     val reviewSpeed: ReviewSpeed = ReviewSpeed.NORMAL,
+    /** Speeds that have a complete saved review of the game. */
+    val reviewCompletedSpeeds: Set<ReviewSpeed> = emptySet(),
     /** True while the game review run is on. */
     val reviewRunning: Boolean = false,
     /** True when the whole game review is saved. */

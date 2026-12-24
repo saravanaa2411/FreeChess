@@ -24,6 +24,8 @@
     <string name="review_resume">Resume review</string>
     <string name="review_cancel">Cancel</string>
     <string name="review_done">Review done</string>
+    <string name="review_all_done">3 reviews done. Choose a speed to view.</string>
+    <string name="review_speed_done">%1$s ✓</string>
     <string name="review_progress">Reviewing move %1$d of %2$d</string>
     <string name="review_paused">Paused at move %1$d of %2$d</string>
     <string name="review_run_failed">The review stopped. Try again.</string>

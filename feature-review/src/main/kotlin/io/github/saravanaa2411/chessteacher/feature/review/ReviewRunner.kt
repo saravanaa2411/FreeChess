@@ -22,8 +22,9 @@ internal class ReviewRunException(message: String) : Exception(message)
  * are from White's point of view; the engine's side-to-move score is flipped once, inside
  * [EngineManager.analyzePosition].
  *
- * Results are saved after every search. A cancelled run keeps its partial rows, and the
- * next run continues from them without searching finished positions again.
+ * Results are saved after every search, one review per game and speed. A cancelled run keeps
+ * its partial rows, and the next run at the same speed continues from them without searching
+ * finished positions again.
  */
 internal class ReviewRunner(
     private val manager: EngineManager,
@@ -43,9 +44,9 @@ internal class ReviewRunner(
     ) {
         val positions = reviewPositions(pgn) ?: throw ReviewRunException(UNREADABLE)
         val total = positions.moveCount
-        val existing = repository.load(gameId)
+        val existing = repository.load(gameId, speed.stored)
         val resumable = existing != null && matches(existing, total)
-        if (existing != null && !resumable) repository.delete(gameId)
+        if (existing != null && !resumable) repository.delete(gameId, speed.stored)
         val saved = if (resumable) existing else null
         val stored = sortedMapOf<Int, ReviewPly>()
         saved?.plies?.forEach { stored[it.ply] = it }
@@ -93,6 +94,7 @@ internal class ReviewRunner(
                 val afterScore = (result.score ?: terminalScore(ply, result.flag))?.toReviewScore()
                 val finished = ReviewPly(
                     gameId = gameId,
+                    speed = speed.stored,
                     ply = ply,
                     fen = before?.fen ?: positions.fens[ply - 1],
                     playedMove = playedMove,
@@ -109,6 +111,7 @@ internal class ReviewRunner(
                 val next = position + 1
                 val pending = ReviewPly(
                     gameId = gameId,
+                    speed = speed.stored,
                     ply = next,
                     fen = positions.fens[position],
                     playedMove = positions.ucis[position],

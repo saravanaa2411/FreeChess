@@ -120,7 +120,10 @@ fun ReviewScreen(
     }
 }
 
-/** The game review controls: speed choice, Start/Resume, a progress bar and Cancel. */
+/**
+ * The game review controls: speed choice, Start/Resume, a progress bar and Cancel. A speed
+ * with a saved review shows a tick; a tap on a speed with a saved review shows that review.
+ */
 @Composable
 private fun ReviewPanel(
     state: ReviewUiState,
@@ -133,12 +136,10 @@ private fun ReviewPanel(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (!state.reviewRunning) {
+            SpeedRow(state = state, onSelectSpeed = onSelectSpeed)
+        }
         when {
-            state.reviewCompleted -> Text(
-                text = stringResource(R.string.review_done),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
             state.reviewRunning -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,34 +161,23 @@ private fun ReviewPanel(
                 )
             }
 
+            state.reviewCompleted -> Text(
+                text = stringResource(
+                    if (state.reviewCompletedSpeeds.size == ReviewSpeed.entries.size) {
+                        R.string.review_all_done
+                    } else {
+                        R.string.review_done
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
             else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ReviewSpeed.entries.forEach { speed ->
-                        val selected = speed == state.reviewSpeed
-                        TextButton(onClick = { onSelectSpeed(speed) }) {
-                            Text(
-                                text = stringResource(speedLabel(speed)),
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
-                    }
-                    if (state.reviewDone > 0) {
-                        Text(
-                            text = stringResource(R.string.review_paused, state.reviewDone, state.reviewTotal),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
                 if (state.reviewDone > 0) {
+                    Text(
+                        text = stringResource(R.string.review_paused, state.reviewDone, state.reviewTotal),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     val total = state.reviewTotal.coerceAtLeast(1)
                     LinearProgressIndicator(
                         progress = { (state.reviewDone.toFloat() / total).coerceIn(0f, 1f) },
@@ -210,6 +200,33 @@ private fun ReviewPanel(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Quick, Normal and Deep. A speed with a saved review gets a tick after its name. */
+@Composable
+private fun SpeedRow(state: ReviewUiState, onSelectSpeed: (ReviewSpeed) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ReviewSpeed.entries.forEach { speed ->
+            val selected = speed == state.reviewSpeed
+            val done = speed in state.reviewCompletedSpeeds
+            val name = stringResource(speedLabel(speed))
+            TextButton(onClick = { onSelectSpeed(speed) }) {
+                Text(
+                    text = if (done) stringResource(R.string.review_speed_done, name) else name,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
             }
         }
     }

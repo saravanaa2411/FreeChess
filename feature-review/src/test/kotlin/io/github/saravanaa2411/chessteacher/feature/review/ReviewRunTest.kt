@@ -116,7 +116,7 @@ class ReviewRunTest {
         assertEquals(3, state.reviewDone)
         assertEquals(3, state.reviewTotal)
 
-        val saved = runBlocking { harness.reviewRepository.load(1L) }!!
+        val saved = runBlocking { harness.reviewRepository.load(1L, "normal") }!!
         assertTrue(saved.completed)
         assertEquals("normal", saved.speed)
         assertEquals(3, saved.moveCount)
@@ -130,6 +130,7 @@ class ReviewRunTest {
         // Position after e4 has Black to move; +10 for Black is -10 for White.
         assertEquals(ReviewScore(isMate = false, value = -10), first.scoreAfter)
         assertEquals("best", first.label)
+        assertEquals("normal", first.speed)
         assertEquals(listOf("e2e4", "e7e5", "g1f3"), saved.plies.map { it.playedMove })
     }
 
@@ -160,7 +161,7 @@ class ReviewRunTest {
         harness.viewModel.open(1L)
         harness.viewModel.startReview()
 
-        val plies = runBlocking { harness.reviewRepository.load(1L) }!!.plies
+        val plies = runBlocking { harness.reviewRepository.load(1L, "normal") }!!.plies
         // White to move at f0: +50. Black to move after e4: +20 for Black is -20 for White.
         assertEquals(ReviewScore(isMate = false, value = 50), plies[0].scoreBefore)
         assertEquals(ReviewScore(isMate = false, value = -20), plies[0].scoreAfter)
@@ -180,7 +181,7 @@ class ReviewRunTest {
 
         harness.viewModel.startReview()
 
-        val saved = runBlocking { harness.reviewRepository.load(1L) }!!
+        val saved = runBlocking { harness.reviewRepository.load(1L, "normal") }!!
         assertTrue(saved.completed)
         assertEquals(4, saved.plies.size)
         val forced = saved.plies.single { it.ply == 4 }
@@ -224,7 +225,7 @@ class ReviewRunTest {
 
         val reviewed = vm.uiState.value
         assertTrue(reviewed.reviewCompleted)
-        val saved = runBlocking { harness.reviewRepository.load(1L) }!!.plies
+        val saved = runBlocking { harness.reviewRepository.load(1L, "normal") }!!.plies
         assertEquals(listOf("blunder", "best", "best"), saved.map { it.label })
 
         // 1. e4 dropped White's win chance from 50% to winProbability(-600); then Best moves.
@@ -303,10 +304,10 @@ class ReviewRunTest {
                 completed = false,
             )
             repository.savePly(
-                ReviewPly(7L, 1, GameState.START_FEN, "e2e4", "e2e4", ReviewScore(false, 10), ReviewScore(false, -10), null),
+                ReviewPly(7L, "normal", 1, GameState.START_FEN, "e2e4", "e2e4", ReviewScore(false, 10), ReviewScore(false, -10), null),
             )
             repository.savePly(
-                ReviewPly(7L, 2, afterE4, "e7e5", "e7e5", ReviewScore(false, -10), null, null),
+                ReviewPly(7L, "normal", 2, afterE4, "e7e5", "e7e5", ReviewScore(false, -10), null, null),
             )
         }
         val harness = Harness(listOf(savedGame(7L, "1. e4 e5 2. Nf3 *")), reviewRepository = repository)
@@ -323,7 +324,7 @@ class ReviewRunTest {
 
         // Only positions 2 and 3 are searched, plus one analysis search when the review ends.
         assertEquals("Only positions 2 and 3 are searched", 3, harness.fake.commands("go").size - beforeReview)
-        val saved = runBlocking { repository.load(7L) }!!
+        val saved = runBlocking { repository.load(7L, "normal") }!!
         assertTrue(saved.completed)
         assertEquals(3, saved.pliesDone)
         assertEquals(3, saved.plies.size)
@@ -355,22 +356,99 @@ class ReviewRunTest {
         first.viewModel.startReview()
 
         assertTrue(first.viewModel.uiState.value.reviewCompleted)
-        assertEquals(900_000L, runBlocking { repository.load(1L) }!!.nodesPerSecond)
+        assertEquals(900_000L, runBlocking { repository.load(1L, "normal") }!!.nodesPerSecond)
 
-        // A new screen for the same game picks the default from the measured speed.
+        // A new screen for the same game would pick Deep from the measured speed, but only the
+        // Normal review is saved, so it shows that review from the first move.
         val second = Harness(listOf(game), reviewRepository = repository)
         second.viewModel.open(1L)
         val state = second.viewModel.uiState.value
-        assertEquals(ReviewSpeed.DEEP, state.reviewSpeed)
+        assertEquals(ReviewSpeed.NORMAL, state.reviewSpeed)
+        assertEquals(setOf(ReviewSpeed.NORMAL), state.reviewCompletedSpeeds)
         assertTrue(state.reviewCompleted)
         assertEquals(2, state.reviewDone)
         assertEquals(2, state.reviewTotal)
+        assertEquals(1, state.currentIndex)
         val searchCountAtOpen = second.fake.commands("go").size
 
         second.viewModel.startReview()
 
         assertEquals("A finished review does not run again", searchCountAtOpen, second.fake.commands("go").size)
         assertEquals(1, second.fake.commands("go").size)
+
+        // Deep has no review yet, so it can run and keeps the Normal review as it is.
+        second.viewModel.selectSpeed(ReviewSpeed.DEEP)
+        assertFalse(second.viewModel.uiState.value.reviewCompleted)
+        assertEquals(setOf(ReviewSpeed.NORMAL), second.viewModel.uiState.value.reviewCompletedSpeeds)
+        second.viewModel.startReview()
+
+        val afterDeep = second.viewModel.uiState.value
+        assertTrue(afterDeep.reviewCompleted)
+        assertEquals(ReviewSpeed.DEEP, afterDeep.reviewSpeed)
+        assertEquals(setOf(ReviewSpeed.NORMAL, ReviewSpeed.DEEP), afterDeep.reviewCompletedSpeeds)
+        // 3 searches for 2 plies and 1 analysis search of the first move after the run.
+        assertEquals(4, second.fake.commands("go").size - searchCountAtOpen)
+        assertTrue(runBlocking { repository.load(1L, "normal") }!!.completed)
+        assertTrue(runBlocking { repository.load(1L, "deep") }!!.completed)
+    }
+
+    @Test
+    fun eachSpeedIsStoredSeparatelyAndTheUserChoosesWhichToView() {
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 2. Nf3 *")))
+        val vm = harness.viewModel
+        vm.open(1L)
+
+        // Quick first, then Normal, then Deep on the same game.
+        vm.selectSpeed(ReviewSpeed.QUICK)
+        vm.startReview()
+        assertEquals(ReviewSpeed.QUICK, vm.uiState.value.reviewSpeed)
+        assertEquals(setOf(ReviewSpeed.QUICK), vm.uiState.value.reviewCompletedSpeeds)
+        assertEquals("The board goes to the first move", 1, vm.uiState.value.currentIndex)
+
+        vm.selectSpeed(ReviewSpeed.NORMAL)
+        assertFalse("Normal has no review yet", vm.uiState.value.reviewCompleted)
+        vm.startReview()
+        assertEquals(setOf(ReviewSpeed.QUICK, ReviewSpeed.NORMAL), vm.uiState.value.reviewCompletedSpeeds)
+
+        vm.selectSpeed(ReviewSpeed.DEEP)
+        vm.startReview()
+        val allDone = vm.uiState.value
+        assertTrue(allDone.reviewCompleted)
+        assertEquals(ReviewSpeed.DEEP, allDone.reviewSpeed)
+        assertEquals(ReviewSpeed.entries.toSet(), allDone.reviewCompletedSpeeds)
+        assertEquals(1, allDone.currentIndex)
+
+        val saved = runBlocking { harness.reviewRepository.list(1L) }.associateBy { it.speed }
+        assertEquals(setOf("quick", "normal", "deep"), saved.keys)
+        for ((speed, review) in saved) {
+            assertTrue("$speed is complete", review.completed)
+            assertEquals(3, review.moveCount)
+            assertEquals(3, review.pliesDone)
+            assertEquals(listOf(1, 2, 3), review.plies.map { it.ply })
+            assertTrue("Every ply belongs to $speed", review.plies.all { it.speed == speed })
+        }
+        // Each run used the depth of its speed.
+        val searches = harness.fake.commands("go")
+        assertTrue(searches.contains("go depth ${ReviewSpeed.QUICK.depth}"))
+        assertTrue(searches.contains("go depth ${ReviewSpeed.NORMAL.depth}"))
+        assertTrue(searches.contains("go depth ${ReviewSpeed.DEEP.depth}"))
+
+        // The user picks which review to view. Every view starts at the first move.
+        vm.jumpToMove(3)
+        assertEquals(3, vm.uiState.value.currentIndex)
+        vm.selectSpeed(ReviewSpeed.QUICK)
+        val quickView = vm.uiState.value
+        assertEquals(ReviewSpeed.QUICK, quickView.reviewSpeed)
+        assertTrue(quickView.reviewCompleted)
+        assertEquals(1, quickView.currentIndex)
+        val quickLabels = saved.getValue("quick").plies.map { it.label }
+        assertEquals(quickLabels, quickView.moveVerdicts.map { it?.label?.stored })
+
+        vm.selectSpeed(ReviewSpeed.DEEP)
+        assertEquals(ReviewSpeed.DEEP, vm.uiState.value.reviewSpeed)
+        assertEquals(1, vm.uiState.value.currentIndex)
+        val deepLabels = saved.getValue("deep").plies.map { it.label }
+        assertEquals(deepLabels, vm.uiState.value.moveVerdicts.map { it?.label?.stored })
     }
 
     @Test
@@ -416,13 +494,14 @@ class ReviewRunTest {
             vm.startReview()
 
             await("the review reaches the second search") {
-                fake.commands("go").size >= 3 && runBlocking { repository.load(1L) }?.plies?.any { it.ply == 1 } == true
+                fake.commands("go").size >= 3 &&
+                    runBlocking { repository.load(1L, "normal") }?.plies?.any { it.ply == 1 } == true
             }
             vm.onAppBackgrounded()
             await("the review stops") { !vm.uiState.value.reviewRunning }
             await("the engine stops") { fake.commands("quit").isNotEmpty() && !fake.isAliveNow }
 
-            val partial = runBlocking { repository.load(1L) }!!
+            val partial = runBlocking { repository.load(1L, "normal") }!!
             assertFalse(partial.completed)
             assertEquals(0, partial.pliesDone)
             val pending = partial.plies.single { it.ply == 1 }
@@ -435,7 +514,7 @@ class ReviewRunTest {
             vm.onAppForegrounded()
 
             await("the review finishes after the resume") { vm.uiState.value.reviewCompleted }
-            val done = runBlocking { repository.load(1L) }!!
+            val done = runBlocking { repository.load(1L, "normal") }!!
             assertTrue(done.completed)
             assertEquals(2, done.pliesDone)
             assertEquals(2, done.plies.size)
