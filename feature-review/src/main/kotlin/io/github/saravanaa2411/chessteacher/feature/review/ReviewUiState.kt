@@ -32,6 +32,8 @@ data class ReviewUiState(
     val evalGraph: EvalGraph? = null,
     /** Mistakes and Blunders of the reviewed moves, in move order. */
     val keyMoments: List<KeyMoment> = emptyList(),
+    /** Small variations under the main line: the top engine line and the what-if moves. */
+    val variations: List<ReviewVariation> = emptyList(),
     /** The engine lines of the shown position, best first. */
     val lines: List<AnalysisLine> = emptyList(),
     /** Rank of the line whose first move is drawn as an arrow, or null. */

@@ -101,6 +101,12 @@ fun ReviewScreen(
                     notes = moveNotes,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                VariationsPanel(
+                    state = state,
+                    onVariationClick = viewModel::onVariationClick,
+                    onCloseVariation = viewModel::closeVariation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 CurrentMoveInfo(state = state, kids = kids)
                 ReviewStatsPanel(
                     state = state,

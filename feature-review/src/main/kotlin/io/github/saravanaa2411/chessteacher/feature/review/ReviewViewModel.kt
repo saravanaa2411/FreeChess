@@ -78,7 +78,15 @@ class ReviewViewModel(
 
     /** The game position to return to after a what-if move. */
     private var baseFen: String? = null
-    private var inVariation = false
+
+    /** The what-if moves tried at the shown game position, in the order they were played. */
+    private var whatIfs: List<WhatIf> = emptyList()
+
+    /** The what-if on the board, or null when the board shows a game position. */
+    private var activeWhatIf: WhatIf? = null
+
+    /** True while the board shows one what-if move instead of a game position. */
+    private val inVariation: Boolean get() = activeWhatIf != null
 
     private var lines: List<AnalysisLine> = emptyList()
     private var selectedRank: Int? = null
@@ -130,7 +138,8 @@ class ReviewViewModel(
         basePgn = null
         baseIndex = 0
         baseFen = null
-        inVariation = false
+        activeWhatIf = null
+        whatIfs = emptyList()
         clearAnalysis()
         clearReview()
         busy = false
@@ -158,7 +167,6 @@ class ReviewViewModel(
             game = loaded
             loading = false
             failed = false
-            inVariation = false
             reviews = savedReviews.toSpeedMap(loaded.moveCount)
             reviewSpeed = pickSpeed(latestNps)
             applyReview()
@@ -212,6 +220,34 @@ class ReviewViewModel(
     }
 
     /**
+     * Opens or closes a variation under the main line. The top engine line is shown as an
+     * arrow on the board, and a what-if move is shown on the board with its arrow. A variation
+     * never opens inside another variation.
+     */
+    fun onVariationClick(variation: ReviewVariation) {
+        if (variation.engine) {
+            onLineClick(1)
+            return
+        }
+        val whatIf = whatIfs.getOrNull(variation.whatIfIndex) ?: return
+        if (activeWhatIf == whatIf) {
+            backToGame()
+            return
+        }
+        if (openWhatIf(whatIf)) startAnalysis()
+    }
+
+    /** Closes the open variation: a what-if move leaves the board and its arrow goes away. */
+    fun closeVariation() {
+        if (inVariation) {
+            backToGame()
+        } else if (selectedRank != null) {
+            selectedRank = null
+            refresh()
+        }
+    }
+
+    /**
      * Shows the game position after [index] half moves and analyses it. A what-if move is
      * left first. The move strip highlights the move at [index] and scrolls to it.
      */
@@ -236,7 +272,8 @@ class ReviewViewModel(
         current.restore(state)
         baseIndex = target
         baseFen = state.toFen()
-        inVariation = false
+        activeWhatIf = null
+        whatIfs = emptyList()
         return true
     }
 
@@ -247,7 +284,7 @@ class ReviewViewModel(
         val current = controller ?: return
         val base = GameState.fromFen(fen) ?: return
         current.restore(base)
-        inVariation = false
+        activeWhatIf = null
         startAnalysis()
     }
 
@@ -394,7 +431,8 @@ class ReviewViewModel(
         basePgn = null
         baseIndex = 0
         baseFen = null
-        inVariation = false
+        activeWhatIf = null
+        whatIfs = emptyList()
         backgrounded = false
         resumeReviewOnForeground = false
         clearAnalysis()
@@ -413,12 +451,66 @@ class ReviewViewModel(
     private fun afterBoardInput() {
         val current = controller ?: return
         val played = current.takeLastResult() as? MoveResult.Played
-        if (played != null) {
-            inVariation = true
-            startAnalysis()
-        } else {
+        if (played == null) {
             refresh()
+            return
         }
+        // The played move is the last move of the board history at the shown game position.
+        val uci = current.game.uciHistory.lastOrNull()
+        val san = current.game.moveHistory.lastOrNull()
+        if (uci != null && san != null) {
+            val whatIf = WhatIf(startIndex = baseIndex, uci = uci, san = san)
+            whatIfs = whatIfs.filterNot { it.startIndex == baseIndex && it.uci == uci } + whatIf
+            activeWhatIf = whatIf
+        }
+        startAnalysis()
+    }
+
+    /** Shows [whatIf] on the board from the game position it starts at. */
+    private fun openWhatIf(whatIf: WhatIf): Boolean {
+        val game = game ?: return false
+        val pgn = basePgn ?: return false
+        val current = controller ?: return false
+        if (whatIf.startIndex != baseIndex) return false
+        val state = stateAt(pgn, game.moveCount, baseIndex) ?: return false
+        if (state.makeMoveUci(whatIf.uci) !is MoveResult.Played) return false
+        current.restore(state)
+        activeWhatIf = whatIf
+        return true
+    }
+
+    /** The small variations under the main line: the top engine line or the what-if moves. */
+    private fun buildVariations(ordered: List<AnalysisLine>): List<ReviewVariation> {
+        val variations = mutableListOf<ReviewVariation>()
+        // Inside a what-if the engine lines belong to that position: they are not a second level.
+        if (!inVariation) {
+            val top = ordered.firstOrNull { it.rank == 1 }
+            val fen = baseFen
+            if (top != null && fen != null && top.pv.isNotEmpty()) {
+                val sans = variationSans(fen, top.pv)
+                if (sans.isNotEmpty()) {
+                    variations += ReviewVariation(
+                        engine = true,
+                        sans = sans,
+                        startIndex = baseIndex,
+                        firstMove = top.pv.first(),
+                        open = selectedRank == top.rank,
+                        truncated = top.pv.size > sans.size,
+                    )
+                }
+            }
+        }
+        whatIfs.forEachIndexed { index, whatIf ->
+            variations += ReviewVariation(
+                engine = false,
+                sans = listOf(whatIf.san),
+                startIndex = whatIf.startIndex,
+                firstMove = whatIf.uci,
+                open = activeWhatIf == whatIf,
+                whatIfIndex = index,
+            )
+        }
+        return variations
     }
 
     private fun clearAnalysis() {
@@ -439,6 +531,8 @@ class ReviewViewModel(
         resumeReviewOnForeground = false
         reviewPlies = emptyMap()
         reviews = emptyMap()
+        whatIfs = emptyList()
+        activeWhatIf = null
     }
 
     /** Reads the saved reviews of the game again, so done speeds and labels are up to date. */
@@ -634,6 +728,8 @@ class ReviewViewModel(
             null
         }
         val keyMoments = keyMomentsOf(verdicts)
+        val variations = buildVariations(ordered)
+        val variationArrow = activeWhatIf?.let { arrowFor(it.uci, ArrowStyle.ALTERNATIVE) }
         val completedSpeeds = reviews
             .filter { (_, review) -> review.completed && review.pliesDone >= moveCount }
             .keys
@@ -651,9 +747,10 @@ class ReviewViewModel(
             accuracy = accuracy,
             evalGraph = graph,
             keyMoments = keyMoments,
+            variations = variations,
             lines = ordered,
             selectedRank = selectedRank,
-            arrows = arrowsFor(selectedRank, ordered) + listOfNotNull(bestArrow),
+            arrows = arrowsFor(selectedRank, ordered) + listOfNotNull(bestArrow, variationArrow),
             eval = evalDisplay(best?.score, orientation),
             busy = busy,
             analysisFailed = analysisFailed,
@@ -692,6 +789,9 @@ class ReviewViewModel(
         if (from == to) return null
         return BoardArrow(from = from, to = to, style = style)
     }
+
+    /** One what-if move the user played at the game position after [startIndex] moves. */
+    private data class WhatIf(val startIndex: Int, val uci: String, val san: String)
 
     private companion object {
         const val ANALYSIS_DEPTH = 12

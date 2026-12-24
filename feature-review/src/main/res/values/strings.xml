@@ -51,4 +51,8 @@
     <string name="review_side_black">Black</string>
     <string name="review_move_number">%1$d. %2$s</string>
     <string name="review_move_number_black">%1$d... %2$s</string>
+    <string name="review_variations_title">Variations</string>
+    <string name="review_variation_engine">Top engine line</string>
+    <string name="review_variation_whatif">Your move</string>
+    <string name="review_variation_close">Close variation</string>
 </resources>

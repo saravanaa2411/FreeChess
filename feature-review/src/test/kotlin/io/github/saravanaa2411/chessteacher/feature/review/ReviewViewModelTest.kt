@@ -260,7 +260,8 @@ class ReviewViewModelTest {
         assertEquals(2, harness.fake.commands("go").size)
 
         vm.onLineClick(1)
-        assertEquals(1, vm.uiState.value.arrows.size)
+        // The what-if arrow and the first-move arrow of the chosen engine line.
+        assertEquals(2, vm.uiState.value.arrows.size)
 
         vm.backToGame()
 
@@ -422,6 +423,110 @@ class ReviewViewModelTest {
         assertEquals(1, earlier.currentIndex)
         assertEquals(MoveLabel.GOOD, earlier.moveLabel)
         assertTrue("A Good move shows no best-move arrow", earlier.arrows.isEmpty())
+    }
+
+    @Test
+    fun theTopEngineLineShowsAsAVariationAndOpensAndClosesWithAnArrow() {
+        val harness = Harness(savedGame(1L, "1. e4 e5 2. Nf3 *"))
+        harness.fake.infoLines = listOf(
+            "info depth 6 multipv 1 score cp 35 nodes 10 nps 1000 time 1 pv g8f6 d2d4 d7d5",
+        )
+        val vm = harness.viewModel
+        vm.open(1L)
+
+        val shown = vm.uiState.value
+        val variation = shown.variations.single()
+        assertTrue(variation.engine)
+        assertEquals(listOf("Nf6", "d4", "d5"), variation.sans)
+        assertEquals(3, variation.startIndex)
+        assertEquals("g8f6", variation.firstMove)
+        assertFalse(variation.open)
+        assertTrue("A closed variation shows no arrow", shown.arrows.isEmpty())
+        assertEquals(
+            "2... Nf6 3. d4 d5",
+            variationText(variation.startIndex, variation.sans, variation.truncated),
+        )
+
+        vm.onVariationClick(variation)
+
+        val open = vm.uiState.value
+        assertTrue(open.variations.single().open)
+        val arrow = open.arrows.single()
+        assertEquals(square("g8"), arrow.from)
+        assertEquals(square("f6"), arrow.to)
+        assertEquals(ArrowStyle.ALTERNATIVE, arrow.style)
+
+        // A tap on the open row closes the variation again.
+        vm.onVariationClick(open.variations.single())
+        assertFalse(vm.uiState.value.variations.single().open)
+        assertTrue(vm.uiState.value.arrows.isEmpty())
+
+        // The Close variation button closes it too.
+        vm.onVariationClick(vm.uiState.value.variations.single())
+        assertTrue(vm.uiState.value.variations.single().open)
+        vm.closeVariation()
+        assertFalse(vm.uiState.value.variations.single().open)
+        assertTrue(vm.uiState.value.arrows.isEmpty())
+    }
+
+    @Test
+    fun aWhatIfMoveBecomesAVariationThatOpensAndCloses() {
+        val harness = Harness(savedGame(1L, "1. e4 e5 *"))
+        harness.fake.infoLines = listOf(
+            "info depth 5 multipv 1 score cp 30 nodes 10 nps 1000 time 1 pv d2d4 d7d5",
+        )
+        val vm = harness.viewModel
+        vm.open(1L)
+        // The top engine line is the first variation at the shown game position.
+        assertTrue(vm.uiState.value.variations.single().engine)
+        assertTrue(vm.uiState.value.arrows.isEmpty())
+
+        vm.onDrop(square("d2"), square("d4"))
+
+        // While the what-if is open, the list shows only Your move: one level of variation.
+        val open = vm.uiState.value
+        assertTrue(open.inVariation)
+        val whatIf = open.variations.single()
+        assertFalse(whatIf.engine)
+        assertEquals(listOf("d4"), whatIf.sans)
+        assertEquals(2, whatIf.startIndex)
+        assertTrue(whatIf.open)
+        assertEquals("2. d4", variationText(whatIf.startIndex, whatIf.sans))
+        val variationArrow = open.arrows.single()
+        assertEquals(square("d2"), variationArrow.from)
+        assertEquals(square("d4"), variationArrow.to)
+        assertEquals(ArrowStyle.ALTERNATIVE, variationArrow.style)
+
+        // The Close variation button leaves the what-if and shows the game position again.
+        vm.closeVariation()
+
+        val closed = vm.uiState.value
+        assertFalse(closed.inVariation)
+        assertEquals(2, closed.currentIndex)
+        assertEquals(Color.WHITE, closed.board!!.pieces[square("d2")]?.color)
+        assertNull(closed.board!!.pieces[square("d4")])
+        assertTrue(closed.arrows.isEmpty())
+        assertEquals(2, closed.variations.size)
+        assertTrue(closed.variations[0].engine)
+        assertFalse(closed.variations[1].engine)
+        assertFalse(closed.variations[1].open)
+        assertEquals(0, closed.variations[1].whatIfIndex)
+
+        // A tap on the Your move row opens it on the board again.
+        vm.onVariationClick(closed.variations[1])
+
+        val reopened = vm.uiState.value
+        assertTrue(reopened.inVariation)
+        assertEquals(Color.WHITE, reopened.board!!.pieces[square("d4")]?.color)
+        assertNull(reopened.board!!.pieces[square("d2")])
+        assertTrue(reopened.variations.single().open)
+        assertEquals(square("d2"), reopened.arrows.single().from)
+
+        // A tap on the open Your move row closes it.
+        vm.onVariationClick(reopened.variations.single())
+        assertFalse(vm.uiState.value.inVariation)
+        assertEquals(Color.WHITE, vm.uiState.value.board!!.pieces[square("d2")]?.color)
+        assertNull(vm.uiState.value.board!!.pieces[square("d4")])
     }
 
     @Test
