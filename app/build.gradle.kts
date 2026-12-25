@@ -32,6 +32,46 @@ android {
         }
     }
 
+    signingConfigs {
+        // Shared DEBUG-ONLY key for local and CI debug builds. It is NOT the release key.
+        // Because every debug build uses this key, a new debug APK installs over an older
+        // debug APK. See keystore/README.md. The release key is never stored in this repo.
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/freechess-debug-only-not-release.keystore")
+            storePassword = "android"
+            keyAlias = "freechess-debug-only"
+            keyPassword = "android"
+        }
+    }
+
+    // Future release signing. The release key and its passwords come from the
+    // environment (GitHub secrets in CI). Without them, release builds stay unsigned.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")
+    val releaseStorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+    val hasReleaseKey = listOf(releaseKeystore, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+        .all { !it.isNullOrBlank() }
+    if (hasReleaseKey) {
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(releaseKeystore!!)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        getByName("release") {
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
     }
