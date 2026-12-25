@@ -32,7 +32,7 @@ The future release (upload) key is **not** in this repo. Keep it in GitHub
 secrets (and in a safe backup). Never reuse the debug key for a release.
 
 The release build takes its signing data from these environment variables.
-The CI workflow maps GitHub secrets to them:
+A release workflow will map GitHub secrets to them:
 
 | Environment variable | GitHub secret | Meaning |
 |---|---|---|
@@ -42,6 +42,6 @@ The CI workflow maps GitHub secrets to them:
 | `RELEASE_KEY_PASSWORD` | `RELEASE_KEY_PASSWORD` | Key password |
 
 Store the release keystore in GitHub as a base64 secret (for example
-`RELEASE_KEYSTORE_BASE64`). The release workflow decodes it to a temporary file
-and sets `RELEASE_KEYSTORE_FILE` to that path. If these variables are not set,
-release builds stay unsigned.
+`RELEASE_KEYSTORE_BASE64`). When a release workflow is added, it should decode
+that secret to a temporary file and set `RELEASE_KEYSTORE_FILE` to that path.
+If these variables are not set, release builds stay unsigned.
