@@ -20,6 +20,9 @@ captures/
 # Signing keys and secrets
 *.jks
 *.keystore
+# Exception: shared DEBUG-ONLY key so local and CI debug builds use one key.
+# It is NOT the release key and is safe to commit. See keystore/README.md.
+!keystore/freechess-debug-only-not-release.keystore
 *.p12
 keystore.properties
 
