@@ -87,6 +87,18 @@ Set the SDK path in `local.properties`. This file is not committed.
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Signing
+
+Debug builds, local and in CI, use the shared debug-only key in
+`keystore/freechess-debug-only-not-release.keystore`. Every debug APK uses the
+same key, so a new debug build installs over an older one. This key is public:
+it is **NOT** the release key. See [keystore/README.md](keystore/README.md).
+
+Release builds read the release key from environment variables
+(`RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`,
+`RELEASE_KEY_PASSWORD`). The release key lives in GitHub secrets only and is
+never in this repo.
+
 ## Building Stockfish
 
 The engine is not committed. You must build it before the app can start it.
