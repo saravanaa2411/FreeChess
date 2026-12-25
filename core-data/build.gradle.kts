@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.saravanaa2411.chessteacher.core.data"
+    namespace = "io.github.saravanaa2411.kuttyknight.core.data"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

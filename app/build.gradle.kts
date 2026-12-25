@@ -7,7 +7,7 @@ plugins {
 val allAbis = providers.gradleProperty("allAbis").map(String::toBoolean).getOrElse(false)
 
 android {
-    namespace = "io.github.saravanaa2411.chessteacher"
+    namespace = "io.github.saravanaa2411.kuttyknight"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.saravanaa2411.chessteacher"
+        applicationId = "io.github.saravanaa2411.kuttyknight"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

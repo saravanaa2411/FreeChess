@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.saravanaa2411.chessteacher.feature.play"
+    namespace = "io.github.saravanaa2411.kuttyknight.feature.play"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

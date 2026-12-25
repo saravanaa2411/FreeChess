@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Common -->
+    <string name="app_name">KuttyKnight</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
 
@@ -127,7 +128,8 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_license">License: GPLv3</string>
     <string name="about_repo">github.com/saravanaa2411/FreeChess</string>
-    <string name="about_tagline">No ads, no tracking, works offline</string>
+    <string name="about_tagline">Chess for everyone</string>
+    <string name="about_offline">No ads, no tracking, works offline</string>
 
     <!-- My games -->
     <string name="back_to_play">Back to play</string>

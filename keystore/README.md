@@ -1,7 +1,7 @@
 # Debug keystore (NOT the release key)
 
 `freechess-debug-only-not-release.keystore` is the shared **debug-only** signing key
-for FreeChess.
+for KuttyKnight.
 
 - Local debug builds and CI debug builds both use this key.
 - Every debug APK uses the same key, so a new debug APK installs over an older

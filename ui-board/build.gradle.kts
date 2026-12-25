@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.saravanaa2411.chessteacher.ui.board"
+    namespace = "io.github.saravanaa2411.kuttyknight.ui.board"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

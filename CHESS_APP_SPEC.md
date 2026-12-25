@@ -1,4 +1,4 @@
-# Free Chess Teacher (working name) — Requirements & Roadmap
+# KuttyKnight — Requirements & Roadmap
 
 ## 1. Vision
 A free, offline, open-source Android app that teaches chess from absolute beginner to master level. Fun for kids and elders alike. No accounts, no servers, no ads, no payments. Distributed via GitHub Releases (APK).
@@ -45,7 +45,7 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 ## 5. Milestones and Requirements
 
 ### M0 — Project setup
-- Placeholder app name `ChessTeacher`, applicationId `io.github.saravanaa2411.chessteacher`. Rename both before M8.
+- App name KuttyKnight, applicationId `io.github.saravanaa2411.kuttyknight`.
 - Multi-module Gradle project builds and runs on emulator.
 - GPLv3 LICENSE, README, CONTRIBUTING, `AGENTS.md` (see section 8).
 - GitHub Actions: build debug APK on every push.
@@ -197,7 +197,7 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 ## 9. Housekeeping (before release)
 - **Public repo:** clean before release. No secrets, no keystores, no private data in the history. `LICENSE`, `README.md` and `THIRD_PARTY.md` must be current.
 - **CI artifact retention:** keep debug APKs from GitHub Actions for a short time (30 days), so the storage stays small. Keep release APKs and their checksums for good.
-- **Final app name:** replace the placeholder `ChessTeacher` name and `applicationId` before M8, in the manifest, the Gradle files, the README and the screenshots.
+- **Final app name:** the app is now KuttyKnight with `applicationId` `io.github.saravanaa2411.kuttyknight`. Keep the manifest label, the Gradle files, the README and the screenshots in sync.
 - **Low-end phone test:** run the release build on a 2 GB RAM, Android 7+ phone. Check the memory use (engine Hash 16 MB there), the cold start (under 3 seconds) and the APK size (under ~100 MB).
 - **Release signing:** keep the upload key and its passwords only in GitHub secrets and in a safe backup, never in the repo. Record who holds the key.
 

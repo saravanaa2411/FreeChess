@@ -1,14 +1,15 @@
-# Chess Teacher
+# KuttyKnight
 
 A free, offline chess teacher for Android. It teaches chess from first move to
-master level: lessons, puzzles, openings, bots and game review.
+master level: lessons, puzzles, openings, bots and game review. Tagline:
+"Chess for everyone".
 
 - No accounts.
 - No ads.
 - No network permission at all.
 - Everything runs on the phone.
 
-Working name: **ChessTeacher**. The final name is chosen before the release.
+KuttyKnight was formerly ChessTeacher / FreeChess.
 
 ## Status
 

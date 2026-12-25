@@ -1,0 +1,280 @@
+package io.github.saravanaa2411.kuttyknight.feature.review
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.saravanaa2411.kuttyknight.core.chess.Color
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
+import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
+
+/**
+ * The review screen: the title, Flip, Back, the analysis board, the game review controls,
+ * and the moves of the game as the sideways move strip. A tap on a move jumps to that
+ * position. [mode] picks the Kids or Adult words of the move labels.
+ *
+ * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
+ */
+@Composable
+fun ReviewScreen(
+    viewModel: ReviewViewModel,
+    modifier: Modifier = Modifier,
+    mode: AppMode = AppMode.ADULT,
+    onBack: () -> Unit = {},
+) {
+    val state by viewModel.uiState.collectAsState()
+    val kids = mode == AppMode.KIDS
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.review_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = viewModel::flip) {
+                Text(stringResource(R.string.review_flip))
+            }
+            TextButton(onClick = onBack) {
+                Text(stringResource(R.string.review_back))
+            }
+        }
+
+        val game = state.game
+        when {
+            state.loading -> CircularProgressIndicator()
+            state.failed || game == null -> Text(
+                text = stringResource(R.string.review_error_read),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AnalysisBoard(
+                    state = state,
+                    onSquareTap = viewModel::onSquareTap,
+                    onDrop = viewModel::onDrop,
+                    onPromotionChoice = viewModel::onPromotionChoice,
+                    onPromotionCancel = viewModel::onPromotionCancel,
+                    onLineClick = viewModel::onLineClick,
+                    onBackToGame = viewModel::backToGame,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+                val moveNotes = ArrayList<String?>(game.moves.size)
+                game.moves.indices.forEach { index ->
+                    moveNotes += state.moveVerdicts.getOrNull(index)?.let { verdict ->
+                        moveNote(verdict.label, verdict.lossPercent, kids)
+                    }
+                }
+                MoveStrip(
+                    moves = game.moves,
+                    currentIndex = state.currentIndex,
+                    review = true,
+                    onMoveClick = { index -> viewModel.jumpToMove(index + 1) },
+                    notes = moveNotes,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                VariationsPanel(
+                    state = state,
+                    onVariationClick = viewModel::onVariationClick,
+                    onCloseVariation = viewModel::closeVariation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                CurrentMoveInfo(state = state, kids = kids)
+                ReviewStatsPanel(
+                    state = state,
+                    kids = kids,
+                    onKeyMomentClick = viewModel::jumpToMove,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ReviewPanel(
+                    state = state,
+                    onSelectSpeed = viewModel::selectSpeed,
+                    onStart = viewModel::startReview,
+                    onCancel = viewModel::cancelReview,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The game review controls: speed choice, Start/Resume, a progress bar and Cancel. A speed
+ * with a saved review shows a tick; a tap on a speed with a saved review shows that review.
+ */
+@Composable
+private fun ReviewPanel(
+    state: ReviewUiState,
+    onSelectSpeed: (ReviewSpeed) -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (!state.reviewRunning) {
+            SpeedRow(state = state, onSelectSpeed = onSelectSpeed)
+        }
+        when {
+            state.reviewRunning -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val total = state.reviewTotal.coerceAtLeast(1)
+                    LinearProgressIndicator(
+                        progress = { (state.reviewDone.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(stringResource(R.string.review_cancel))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.review_progress, state.reviewDone, state.reviewTotal),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            state.reviewCompleted -> Text(
+                text = stringResource(
+                    if (state.reviewCompletedSpeeds.size == ReviewSpeed.entries.size) {
+                        R.string.review_all_done
+                    } else {
+                        R.string.review_done
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            else -> {
+                if (state.reviewDone > 0) {
+                    Text(
+                        text = stringResource(R.string.review_paused, state.reviewDone, state.reviewTotal),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val total = state.reviewTotal.coerceAtLeast(1)
+                    LinearProgressIndicator(
+                        progress = { (state.reviewDone.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onStart) {
+                        Text(
+                            stringResource(
+                                if (state.reviewDone > 0) R.string.review_resume else R.string.review_start,
+                            ),
+                        )
+                    }
+                }
+                if (state.reviewFailed) {
+                    Text(
+                        text = stringResource(R.string.review_run_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Quick, Normal and Deep. A speed with a saved review gets a tick after its name. */
+@Composable
+private fun SpeedRow(state: ReviewUiState, onSelectSpeed: (ReviewSpeed) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ReviewSpeed.entries.forEach { speed ->
+            val selected = speed == state.reviewSpeed
+            val done = speed in state.reviewCompletedSpeeds
+            val name = stringResource(speedLabel(speed))
+            TextButton(onClick = { onSelectSpeed(speed) }) {
+                Text(
+                    text = if (done) stringResource(R.string.review_speed_done, name) else name,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun speedLabel(speed: ReviewSpeed): Int = when (speed) {
+    ReviewSpeed.QUICK -> R.string.review_quick
+    ReviewSpeed.NORMAL -> R.string.review_normal
+    ReviewSpeed.DEEP -> R.string.review_deep
+}
+
+/** The label and eval of the shown move, each only when it exists. */
+@Composable
+private fun CurrentMoveInfo(state: ReviewUiState, kids: Boolean) {
+    val orientation = state.board?.orientation ?: Color.WHITE
+    val evalText = scoreText(state.moveEval, orientation)
+    val label = state.moveLabel
+    if (label == null && evalText == null) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (label != null) {
+            Text(
+                text = moveNote(label, state.moveLoss, kids),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        evalText?.let { eval ->
+            Text(text = eval, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** "Mistake · loss 24%" in Adult words, or the Kids words; the loss only when it is not zero. */
+@Composable
+internal fun moveNote(label: MoveLabel, lossPercent: Int?, kids: Boolean): String {
+    val name = stringResource(moveLabelText(label, kids))
+    return if (lossPercent != null && lossPercent > 0) {
+        stringResource(R.string.review_move_note, name, stringResource(R.string.review_loss, lossPercent))
+    } else {
+        name
+    }
+}

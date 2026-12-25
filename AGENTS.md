@@ -5,7 +5,7 @@ Read `CHESS_APP_SPEC.md` first. It is the source of truth for scope and mileston
 ## Project
 Free, offline, open-source Android chess teacher (beginner to master). GPLv3. No network permission, no accounts, no analytics, no ads.
 
-App name (placeholder): ChessTeacher. applicationId: `io.github.saravanaa2411.chessteacher`. We rename both before M8.
+App name: KuttyKnight. applicationId: `io.github.saravanaa2411.kuttyknight`.
 
 ## Stack
 - Kotlin, Jetpack Compose, Material 3
