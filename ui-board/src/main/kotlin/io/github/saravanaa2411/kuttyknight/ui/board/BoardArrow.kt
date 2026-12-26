@@ -21,19 +21,24 @@ enum class ArrowStyle {
 /**
  * One arrow on the board, from [from] to [to]. [label] is an optional extra text, for example
  * an opening name. The board does not know what the arrow means.
+ *
+ * [spokenLabel] replaces the style word in the screen reader text, for example "Best move"
+ * for an arrow whose meaning the caller knows. When it is null the style word is used.
  */
 data class BoardArrow(
     val from: Square,
     val to: Square,
     val style: ArrowStyle = ArrowStyle.HINT,
     val label: String? = null,
+    val spokenLabel: String? = null,
 )
 
 /** A text for the screen reader, for example "Hint: knight from g1 to f3". */
 fun BoardArrow.describe(pieceType: PieceType? = null): String {
     val piece = pieceType?.name?.lowercase() ?: "piece"
     val extra = label?.let { " ($it)" } ?: ""
-    return "${style.label}: $piece from ${from.name} to ${to.name}$extra"
+    val first = spokenLabel ?: style.label
+    return "$first: $piece from ${from.name} to ${to.name}$extra"
 }
 
 /** A point on the board in cells: x to the right, y down, 0 to 8 at the board edge. */

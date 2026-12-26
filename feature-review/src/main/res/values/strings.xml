@@ -50,6 +50,7 @@
     <string name="review_key_moments_none">No key moments.</string>
     <string name="review_side_white">White</string>
     <string name="review_side_black">Black</string>
+    <string name="review_best_move">Best move</string>
     <string name="review_move_number">%1$d. %2$s</string>
     <string name="review_move_number_black">%1$d... %2$s</string>
     <string name="review_variations_title">Variations</string>

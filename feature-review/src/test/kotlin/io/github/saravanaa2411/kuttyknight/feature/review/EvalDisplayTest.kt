@@ -69,4 +69,37 @@ class EvalDisplayTest {
         assertNull(evalDisplay(null, Color.WHITE))
         assertNull(evalDisplay(null, Color.BLACK))
     }
+
+    @Test
+    fun evalBarDescriptionNamesTheSideAndTheValue() {
+        assertEquals(
+            "Eval bar: White ahead by 0.35",
+            evalBarDescription(AnalysisScore.Centipawns(35), "White", "Black"),
+        )
+        assertEquals(
+            "Eval bar: Black ahead by 1.20",
+            evalBarDescription(AnalysisScore.Centipawns(-120), "White", "Black"),
+        )
+        assertEquals(
+            "Eval bar: level",
+            evalBarDescription(AnalysisScore.Centipawns(0), "White", "Black"),
+        )
+        assertEquals(
+            "Eval bar: White mates in 3",
+            evalBarDescription(AnalysisScore.Mate(3), "White", "Black"),
+        )
+        assertEquals(
+            "Eval bar: Black mates in 2",
+            evalBarDescription(AnalysisScore.Mate(-2), "White", "Black"),
+        )
+        assertNull(evalBarDescription(null, "White", "Black"))
+    }
+
+    @Test
+    fun evalBarDescriptionUsesTheWordsOfTheMode() {
+        assertEquals(
+            "Eval bar: White side ahead by 0.50",
+            evalBarDescription(AnalysisScore.Centipawns(50), "White side", "Black side"),
+        )
+    }
 }

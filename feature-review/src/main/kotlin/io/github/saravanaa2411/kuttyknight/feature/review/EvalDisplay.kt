@@ -39,6 +39,33 @@ fun scoreText(score: AnalysisScore?, orientation: Color): String? {
     }
 }
 
+/**
+ * The screen reader text of the eval bar: "Eval bar: White ahead by 0.35", "Eval bar: level"
+ * or "Eval bar: White mates in 3". The side is always named, so the text is true for either
+ * board orientation. [whiteWord] and [blackWord] come from string resources.
+ */
+fun evalBarDescription(score: AnalysisScore?, whiteWord: String, blackWord: String): String? {
+    if (score == null) return null
+    return when (score) {
+        is AnalysisScore.Centipawns -> when {
+            score.cp == 0 -> "Eval bar: level"
+            score.cp > 0 -> "Eval bar: $whiteWord ahead by ${formatUnsigned(score.cp)}"
+            else -> "Eval bar: $blackWord ahead by ${formatUnsigned(score.cp)}"
+        }
+
+        is AnalysisScore.Mate -> {
+            val side = if (score.moves >= 0) whiteWord else blackWord
+            "Eval bar: $side mates in ${kotlin.math.abs(score.moves)}"
+        }
+    }
+}
+
+/** "0.35" or "1.20", without a sign. */
+private fun formatUnsigned(cp: Int): String {
+    val abs = kotlin.math.abs(cp)
+    return "${abs / 100}.${(abs % 100).toString().padStart(2, '0')}"
+}
+
 /** "+0.35", "-1.20" or "0.00". */
 private fun formatCentipawns(cp: Int): String {
     if (cp == 0) return "0.00"

@@ -14,17 +14,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
 
 /**
  * The eval bar: a bar filled for the side at the bottom of the board, and the score as text.
  * The text is a number like "+0.35", or "M3" / "-M3" for a mate, so it does not rely on color.
+ *
+ * The screen reader reads [description] (for example "Eval bar: White ahead by 0.35") as one
+ * item in place of the bar and the raw score text.
  */
 @Composable
-fun EvalBar(display: EvalDisplay, orientation: Color, modifier: Modifier = Modifier) {
+fun EvalBar(
+    display: EvalDisplay,
+    orientation: Color,
+    modifier: Modifier = Modifier,
+    description: String = display.text,
+) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

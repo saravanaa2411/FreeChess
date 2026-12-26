@@ -122,4 +122,24 @@ class ArrowGeometryTest {
         ).describe(io.github.saravanaa2411.kuttyknight.core.chess.PieceType.PAWN)
         assertEquals("Alternative: pawn from e2 to e4", alternative)
     }
+
+    @Test
+    fun aSpokenLabelReplacesTheStyleWord() {
+        val best = BoardArrow(
+            square("d2"),
+            square("d4"),
+            ArrowStyle.HINT,
+            spokenLabel = "Best move",
+        ).describe(io.github.saravanaa2411.kuttyknight.core.chess.PieceType.PAWN)
+        assertEquals("Best move: pawn from d2 to d4", best)
+
+        val withBoth = BoardArrow(
+            square("g1"),
+            square("f3"),
+            ArrowStyle.ALTERNATIVE,
+            label = "Opening",
+            spokenLabel = "Best move",
+        ).describe(io.github.saravanaa2411.kuttyknight.core.chess.PieceType.KNIGHT)
+        assertEquals("Best move: knight from g1 to f3 (Opening)", withBoth)
+    }
 }

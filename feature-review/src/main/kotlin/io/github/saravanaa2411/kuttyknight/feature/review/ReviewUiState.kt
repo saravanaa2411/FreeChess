@@ -48,6 +48,8 @@ data class ReviewUiState(
     val arrows: List<BoardArrow> = emptyList(),
     /** The eval bar for the board orientation, or null when there is no score yet. */
     val eval: EvalDisplay? = null,
+    /** The score behind [eval], from White's point of view, for the screen reader text. */
+    val evalScore: AnalysisScore? = null,
     /** True while the engine searches the shown position. */
     val busy: Boolean = false,
     /** True when the engine could not analyse the shown position. */

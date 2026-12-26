@@ -809,6 +809,7 @@ class ReviewViewModel(
             selectedRank = selectedRank,
             arrows = arrowsFor(selectedRank, ordered) + listOfNotNull(bestArrow, variationArrow),
             eval = evalDisplay(best?.score, orientation),
+            evalScore = best?.score,
             busy = busy,
             analysisFailed = analysisFailed,
             flag = flag,

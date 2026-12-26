@@ -49,8 +49,14 @@ fun AnalysisBoard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val whiteWord = stringResource(R.string.review_side_white)
+        val blackWord = stringResource(R.string.review_side_black)
         state.eval?.let { display ->
-            EvalBar(display = display, orientation = orientation)
+            EvalBar(
+                display = display,
+                orientation = orientation,
+                description = evalBarDescription(state.evalScore, whiteWord, blackWord) ?: display.text,
+            )
         }
         ChessBoard(
             state = board,
@@ -58,7 +64,7 @@ fun AnalysisBoard(
             onDrop = onDrop,
             onPromotionChoice = onPromotionChoice,
             onPromotionCancel = onPromotionCancel,
-            arrows = state.arrows,
+            arrows = spokenArrows(state.arrows, stringResource(R.string.review_best_move)),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),

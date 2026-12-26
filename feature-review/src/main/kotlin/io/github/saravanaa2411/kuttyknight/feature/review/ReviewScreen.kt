@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -441,7 +443,14 @@ private fun CurrentMoveInfo(state: ReviewUiState, kids: Boolean) {
             )
         }
         evalText?.let { eval ->
-            Text(text = eval, style = MaterialTheme.typography.bodyMedium)
+            val whiteWord = stringResource(R.string.review_side_white)
+            val blackWord = stringResource(R.string.review_side_black)
+            val description = evalBarDescription(state.moveEval, whiteWord, blackWord) ?: eval
+            Text(
+                text = eval,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            )
         }
     }
 }
