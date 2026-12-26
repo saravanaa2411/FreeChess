@@ -20,7 +20,10 @@ interface SavedGameDao {
     @Query("SELECT * FROM saved_games WHERE id = :id")
     suspend fun byId(id: Long): SavedGameEntity?
 
-    @Query("SELECT * FROM saved_games WHERE result = 'ongoing' ORDER BY updated_at DESC, id DESC LIMIT 1")
+    @Query(
+        "SELECT * FROM saved_games WHERE result = 'ongoing' AND imported = 0 " +
+            "ORDER BY updated_at DESC, id DESC LIMIT 1",
+    )
     suspend fun unfinished(): SavedGameEntity?
 
     @Insert
@@ -32,7 +35,7 @@ interface SavedGameDao {
     @Query("DELETE FROM saved_games WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("UPDATE saved_games SET result = 'abandoned' WHERE result = 'ongoing'")
+    @Query("UPDATE saved_games SET result = 'abandoned' WHERE result = 'ongoing' AND imported = 0")
     suspend fun abandonUnfinished()
 
     /** Abandons the running game and stores [game] as the new one, in one step. */

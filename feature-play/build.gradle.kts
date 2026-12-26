@@ -24,6 +24,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    // The system file picker and the share sheet, already used by the app module.
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)
 
     // api: PlayViewModel's public constructor takes a factory that gives an EngineManager.

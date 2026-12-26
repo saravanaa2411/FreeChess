@@ -11,14 +11,18 @@ data class ReviewGame(
     val gameId: Long,
     val title: String?,
     val outcome: GameOutcome,
-    val humanColor: Color,
-    val level: Int,
+    /** The color the human played, or null for an imported game. */
+    val humanColor: Color?,
+    /** The level of the bot, or null for an imported game. */
+    val level: Int?,
     val startedAt: Long,
     val botId: String?,
     val board: BoardUiState,
     val moves: List<String>,
     /** The number of moves played: the board shows the position after this many moves. */
     val index: Int,
+    /** True when the game came from PGN import. */
+    val imported: Boolean = false,
 ) {
 
     val moveCount: Int get() = moves.size
@@ -39,8 +43,9 @@ internal fun loadReviewGame(game: SavedGame): ReviewGame? {
         level = game.level,
         startedAt = game.startedAt,
         botId = game.botId,
-        board = BoardUiState.fromGame(state, orientation = game.humanColor),
+        board = BoardUiState.fromGame(state, orientation = game.humanColor ?: Color.WHITE),
         moves = sans,
         index = sans.size,
+        imported = game.imported,
     )
 }

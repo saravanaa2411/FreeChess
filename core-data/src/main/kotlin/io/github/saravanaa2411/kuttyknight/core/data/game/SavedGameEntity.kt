@@ -19,14 +19,16 @@ data class SavedGameEntity(
     val pgn: String,
     /** The FEN of the position after the last move. */
     val fen: String,
-    /** "white" or "black": the color the human played. */
-    @ColumnInfo(name = "human_color") val humanColor: String,
-    /** The level of the engine, 1 to 20. */
-    val level: Int,
-    /** "ongoing", "abandoned", "1-0", "0-1" or "1/2-1/2". */
+    /** "white" or "black": the color the human played. Null for an imported game. */
+    @ColumnInfo(name = "human_color") val humanColor: String?,
+    /** The level of the engine, 1 to 20. Null for an imported game. */
+    val level: Int?,
+    /** "ongoing", "abandoned", "1-0", "0-1", "1/2-1/2" or "no_result". */
     val result: String,
     /** The opening or another title for the game list. Null while there is no text. */
     val title: String?,
     /** The id of the bot the human played, or null for an old game without one. */
     @ColumnInfo(name = "bot_id") val botId: String? = null,
+    /** 1 for a game that came from PGN import, 0 for a played game. */
+    @ColumnInfo(name = "imported", defaultValue = "0") val imported: Boolean = false,
 )

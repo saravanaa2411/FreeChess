@@ -30,6 +30,14 @@ class GameState private constructor(private val board: Board) {
 
     val isCheck: Boolean get() = board.isKingAttacked()
 
+    /** The headers of the PGN this game was loaded from, when it came from PGN text. */
+    val pgnHeaders: Map<String, String> get() = importedHeaders
+
+    /** The full move number of the side to move now, for example 1 before White's first move. */
+    val moveNumber: Int
+        get() = startFullMoveNumber() +
+            (ucis.size + if (startSideToMove() == Color.BLACK) 1 else 0) / 2
+
     fun toFen(): String = board.fen
 
     fun legalMoves(): List<Move> {
@@ -107,8 +115,13 @@ class GameState private constructor(private val board: Board) {
         return undone.toModel()
     }
 
-    /** The game as PGN text. [headers] replace the default header values. */
-    fun toPgn(headers: Map<String, String> = emptyMap()): String {
+    /**
+     * The game as PGN text. [headers] replace the default header values and the headers the
+     * game was loaded with. When [result] is given, it is the Result tag and the last token of
+     * the movetext; otherwise the result of the position on the board is used.
+     */
+    fun toPgn(headers: Map<String, String> = emptyMap(), result: String? = null): String {
+        val token = result ?: resultToken()
         val tags = LinkedHashMap<String, String>()
         tags["Event"] = "?"
         tags["Site"] = "?"
@@ -116,16 +129,17 @@ class GameState private constructor(private val board: Board) {
         tags["Round"] = "?"
         tags["White"] = "?"
         tags["Black"] = "?"
-        tags["Result"] = resultToken()
+        tags["Result"] = token
 
         if (startFen != START_FEN) {
             tags["SetUp"] = "1"
             tags["FEN"] = startFen
         }
         for ((key, value) in importedHeaders) {
-            if (key != "Result" && key !in tags) tags[key] = value
+            if (key != "Result") tags[key] = value
         }
         for ((key, value) in headers) tags[key] = value
+        tags["Result"] = token
 
         val tokens = mutableListOf<String>()
         var number = startFullMoveNumber()
@@ -144,7 +158,7 @@ class GameState private constructor(private val board: Board) {
                 number++
             }
         }
-        tokens += resultToken()
+        tokens += token
 
         return PgnWriter.headers(tags) + "\n" + PgnWriter.body(tokens) + "\n"
     }
@@ -227,20 +241,51 @@ class GameState private constructor(private val board: Board) {
 
         fun startPosition(): GameState = GameState(Board())
 
-        /** Loads a position from FEN text. Returns null when the text is not a valid FEN. */
+        /**
+         * Loads a position from FEN text. Returns null when the text is not a valid FEN,
+         * for example when the piece rows are wrong or a king is missing.
+         */
         fun fromFen(fen: String): GameState? = runCatching {
+            val text = fen.trim()
+            if (!looksLikeFen(text)) return@runCatching null
             val board = Board()
-            board.loadFromFen(fen.trim())
+            board.loadFromFen(text)
             GameState(board)
-        }.getOrNull()
+        }.getOrNull()?.takeIf {
+            it.kingSquare(Color.WHITE) != null && it.kingSquare(Color.BLACK) != null
+        }
+
+        /** Checks the shape of a FEN: eight ranks of eight squares and the side to move. */
+        private fun looksLikeFen(fen: String): Boolean {
+            val parts = fen.split(Regex("\\s+"))
+            if (parts.size < 4) return false
+            val ranks = parts[0].split('/')
+            if (ranks.size != 8) return false
+            for (rank in ranks) {
+                var squares = 0
+                for (char in rank) {
+                    when {
+                        char in '1'..'8' -> squares += char - '0'
+                        char in "pnbrqkPNBRQK" -> squares++
+                        else -> return false
+                    }
+                }
+                if (squares != 8) return false
+            }
+            if (parts[1] != "w" && parts[1] != "b") return false
+            if (parts[2].any { it !in "KQkq-" }) return false
+            if (parts[3] != "-" && !Regex("[a-h][36]").matches(parts[3])) return false
+            return true
+        }
 
         /**
-         * Loads a game from PGN text, with all its headers and moves.
-         * Returns null when a move cannot be read or played.
+         * Loads the first game of PGN text, with all its headers and moves.
+         * Returns null when the start FEN is bad or a move cannot be read or played.
          */
         fun fromPgn(pgn: String): GameState? {
-            val parsed = PgnReader.parse(pgn)
-            val state = parsed.startFen?.let { fromFen(it) } ?: startPosition()
+            val parsed = PgnReader.parseGames(pgn).firstOrNull() ?: return null
+            val fen = parsed.headers["FEN"]?.trim()?.takeIf { it.isNotEmpty() }
+            val state = if (fen != null) (fromFen(fen) ?: return null) else startPosition()
             state.importedHeaders = parsed.headers
             for (token in parsed.moves) {
                 if (!state.makeMoveSan(token).isPlayed) return null

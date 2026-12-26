@@ -43,6 +43,8 @@ fun AnalysisBoard(
     val game = state.game ?: return
     val board = state.board ?: game.board
     val orientation = board.orientation
+    // The board shows a what-if move or a pasted FEN position, not a game position.
+    val showingOther = state.inVariation || state.pastedFen
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -76,6 +78,11 @@ fun AnalysisBoard(
                     text = stringResource(R.string.review_what_if),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            } else if (state.pastedFen) {
+                Text(
+                    text = stringResource(R.string.review_pasted_position),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             } else {
                 Text(
                     text = resultText(game.outcome),
@@ -83,7 +90,7 @@ fun AnalysisBoard(
                 )
             }
         }
-        if (state.inVariation) {
+        if (showingOther) {
             TextButton(onClick = onBackToGame) {
                 Text(stringResource(R.string.review_back_to_game))
             }
@@ -174,5 +181,6 @@ private fun resultText(outcome: GameOutcome): String = stringResource(
         GameOutcome.WHITE_WINS -> R.string.review_result_white_wins
         GameOutcome.BLACK_WINS -> R.string.review_result_black_wins
         GameOutcome.DRAW -> R.string.review_result_draw
+        GameOutcome.NO_RESULT -> R.string.review_result_no_result
     },
 )

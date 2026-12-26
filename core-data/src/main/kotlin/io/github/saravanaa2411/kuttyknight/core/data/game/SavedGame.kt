@@ -8,7 +8,10 @@ enum class GameOutcome(val stored: String, val pgnToken: String) {
     ABANDONED("abandoned", "*"),
     WHITE_WINS("1-0", "1-0"),
     BLACK_WINS("0-1", "0-1"),
-    DRAW("1/2-1/2", "1/2-1/2");
+    DRAW("1/2-1/2", "1/2-1/2"),
+
+    /** An imported game whose PGN result is "*". It is never an unfinished game. */
+    NO_RESULT("no_result", "*");
 
     /** True when the game is over. */
     val isFinished: Boolean get() = this != ONGOING
@@ -21,6 +24,7 @@ enum class GameOutcome(val stored: String, val pgnToken: String) {
             WHITE_WINS -> "White wins"
             BLACK_WINS -> "Black wins"
             DRAW -> "Draw"
+            NO_RESULT -> "No result"
         }
 
     /** The outcome of a game for [humanColor], after the human resigned. */
@@ -40,15 +44,22 @@ data class SavedGame(
     val updatedAt: Long,
     val pgn: String,
     val fen: String,
-    /** The color the human played. */
-    val humanColor: Color,
-    val level: Int,
+    /** The color the human played, or null for an imported game. */
+    val humanColor: Color?,
+    /** The level of the bot, or null for an imported game. */
+    val level: Int?,
     val outcome: GameOutcome,
     val title: String?,
     /** The number of moves in the game, both players together. */
     val moveCount: Int,
     /** The id of the bot the human played, or null for an old game without one. */
     val botId: String? = null,
+    /** True when the game came from a PGN file or pasted text. */
+    val imported: Boolean = false,
+    /** The White player from the PGN tags, or null when the tag is missing or "?". */
+    val whiteName: String? = null,
+    /** The Black player from the PGN tags, or null when the tag is missing or "?". */
+    val blackName: String? = null,
 ) {
 
     /** True when the game is over, by a result or as abandoned. */
@@ -63,10 +74,14 @@ data class GameRecord(
     val startedAt: Long,
     val pgn: String,
     val fen: String,
-    val humanColor: Color,
-    val level: Int,
+    /** The color the human played, or null for an imported game. */
+    val humanColor: Color?,
+    /** The level of the bot, or null for an imported game. */
+    val level: Int?,
     val outcome: GameOutcome,
     val title: String? = null,
     /** The id of the bot the human played, or null when there is no bot. */
     val botId: String? = null,
+    /** True when the game came from PGN import. */
+    val imported: Boolean = false,
 )

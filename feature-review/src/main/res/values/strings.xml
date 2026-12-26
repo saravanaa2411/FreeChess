@@ -10,6 +10,7 @@
     <string name="review_result_white_wins">White wins</string>
     <string name="review_result_black_wins">Black wins</string>
     <string name="review_result_draw">Draw</string>
+    <string name="review_result_no_result">No result</string>
     <string name="review_error_read">This game cannot be read.</string>
     <string name="review_back_to_game">Back to game</string>
     <string name="review_what_if">What-if move</string>
@@ -55,4 +56,18 @@
     <string name="review_variation_engine">Top engine line</string>
     <string name="review_variation_whatif">Your move</string>
     <string name="review_variation_close">Close variation</string>
+    <string name="review_paste_fen">Paste FEN</string>
+    <string name="review_copy_fen">Copy FEN</string>
+    <string name="review_share_pgn">Share PGN</string>
+    <string name="review_save_pgn">Save PGN</string>
+    <string name="review_pgn_file_name">kuttyknight-game.pgn</string>
+    <string name="review_fen_copied">FEN copied</string>
+    <string name="review_pgn_saved">PGN saved</string>
+    <string name="review_pgn_save_failed">The PGN could not be saved.</string>
+    <string name="review_paste_fen_title">Paste FEN</string>
+    <string name="review_paste_fen_label">Position (FEN)</string>
+    <string name="review_paste_fen_open">Open</string>
+    <string name="review_paste_fen_bad">This FEN is not a valid position.</string>
+    <string name="review_paste_fen_bad_kids">This is not a chess position we can read.</string>
+    <string name="review_pasted_position">Pasted position</string>
 </resources>

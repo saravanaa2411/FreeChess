@@ -5,6 +5,8 @@ import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.chess.MoveResult
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
+import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
+import io.github.saravanaa2411.kuttyknight.core.data.game.GameExport
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReview
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPly
@@ -62,6 +64,8 @@ class ReviewViewModel(
     private val cores: Int = Runtime.getRuntime().availableProcessors(),
     /** Receiver of the review log lines (nodes per second and time per search and run). */
     private val logger: (String) -> Unit = {},
+    /** The bots, so PGN export can name the bot the human played. */
+    private val bots: List<Bot> = emptyList(),
 ) {
 
     private val cleanupDispatcher = dispatcher
@@ -92,8 +96,17 @@ class ReviewViewModel(
     /** The what-if on the board, or null when the board shows a game position. */
     private var activeWhatIf: WhatIf? = null
 
+    /** True while the board shows a pasted FEN position instead of a game position. */
+    private var pastedFen = false
+
+    /** The PGN of the whole game for Share PGN and Save PGN. */
+    private var exportPgn: String? = null
+
     /** True while the board shows one what-if move instead of a game position. */
     private val inVariation: Boolean get() = activeWhatIf != null
+
+    /** True while the board shows a position that is not a game position. */
+    private val boardOverride: Boolean get() = inVariation || pastedFen
 
     private var lines: List<AnalysisLine> = emptyList()
     private var selectedRank: Int? = null
@@ -146,6 +159,8 @@ class ReviewViewModel(
         baseIndex = 0
         baseFen = null
         activeWhatIf = null
+        pastedFen = false
+        exportPgn = null
         whatIfs = emptyList()
         clearAnalysis()
         clearReview()
@@ -166,11 +181,13 @@ class ReviewViewModel(
             val latestNps = runCatching { reviewRepository.latestNodesPerSecond() }.getOrNull()
             if (this@ReviewViewModel.gameId != gameId) return@launch
             val board = BoardController(base)
-            board.setOrientation(loaded.humanColor)
+            board.setOrientation(loaded.humanColor ?: Color.WHITE)
             controller = board
             basePgn = saved.pgn
             baseIndex = loaded.moveCount
             baseFen = base.toFen()
+            val botName = saved.botId?.let { id -> bots.firstOrNull { it.id == id }?.name }
+            exportPgn = GameExport.exportPgn(saved, botName)
             game = loaded
             loading = false
             failed = false
@@ -187,21 +204,21 @@ class ReviewViewModel(
     // Board input. In a what-if position the board takes no more moves.
 
     fun onSquareTap(square: Square) {
-        if (inVariation) return
+        if (boardOverride) return
         val current = controller ?: return
         current.tap(square)
         afterBoardInput()
     }
 
     fun onDrop(from: Square, to: Square) {
-        if (inVariation) return
+        if (boardOverride) return
         val current = controller ?: return
         current.drop(from, to)
         afterBoardInput()
     }
 
     fun onPromotionChoice(type: PieceType) {
-        if (inVariation) return
+        if (boardOverride) return
         val current = controller ?: return
         current.choosePromotion(type)
         afterBoardInput()
@@ -246,12 +263,30 @@ class ReviewViewModel(
 
     /** Closes the open variation: a what-if move leaves the board and its arrow goes away. */
     fun closeVariation() {
-        if (inVariation) {
+        if (boardOverride) {
             backToGame()
         } else if (selectedRank != null) {
             selectedRank = null
             refresh()
         }
+    }
+
+    /**
+     * Shows a pasted FEN position on the analysis board without saving anything. The game and
+     * its saved review stay as they are; Back to game returns to the game position. Returns
+     * false when the text is not a position we can play.
+     */
+    fun pasteFen(text: String): Boolean {
+        val current = controller ?: return false
+        val state = GameState.fromFen(text) ?: return false
+        current.restore(state)
+        activeWhatIf = null
+        whatIfs = emptyList()
+        selectedRank = null
+        pastedFen = true
+        refresh()
+        startAnalysis()
+        return true
     }
 
     /**
@@ -261,7 +296,7 @@ class ReviewViewModel(
     fun jumpToMove(index: Int) {
         val game = game ?: return
         val target = index.coerceIn(0, game.moveCount)
-        if (target == baseIndex && !inVariation) return
+        if (target == baseIndex && !boardOverride) return
         if (restoreGamePosition(target)) startAnalysis()
     }
 
@@ -274,24 +309,26 @@ class ReviewViewModel(
         val pgn = basePgn ?: return false
         val current = controller ?: return false
         val target = index.coerceIn(0, game.moveCount)
-        if (target == baseIndex && !inVariation) return true
+        if (target == baseIndex && !boardOverride) return true
         val state = stateAt(pgn, game.moveCount, target) ?: return false
         current.restore(state)
         baseIndex = target
         baseFen = state.toFen()
         activeWhatIf = null
+        pastedFen = false
         whatIfs = emptyList()
         return true
     }
 
-    /** Leaves the what-if position and analyses the game position again. */
+    /** Leaves the what-if or pasted-FEN position and analyses the game position again. */
     fun backToGame() {
-        if (!inVariation) return
+        if (!boardOverride) return
         val fen = baseFen ?: return
         val current = controller ?: return
         val base = GameState.fromFen(fen) ?: return
         current.restore(base)
         activeWhatIf = null
+        pastedFen = false
         startAnalysis()
     }
 
@@ -305,9 +342,9 @@ class ReviewViewModel(
         applyReview()
         if (reviews.containsKey(speed)) {
             val before = baseIndex
-            val wasVariation = inVariation
+            val wasOther = boardOverride
             restoreGamePosition(1)
-            if (baseIndex != before || wasVariation) startAnalysis() else refresh()
+            if (baseIndex != before || wasOther) startAnalysis() else refresh()
         } else {
             refresh()
         }
@@ -445,6 +482,8 @@ class ReviewViewModel(
         baseIndex = 0
         baseFen = null
         activeWhatIf = null
+        pastedFen = false
+        exportPgn = null
         whatIfs = emptyList()
         backgrounded = false
         resumeReviewOnForeground = false
@@ -495,8 +534,9 @@ class ReviewViewModel(
     /** The small variations under the main line: the top engine line or the what-if moves. */
     private fun buildVariations(ordered: List<AnalysisLine>): List<ReviewVariation> {
         val variations = mutableListOf<ReviewVariation>()
-        // Inside a what-if the engine lines belong to that position: they are not a second level.
-        if (!inVariation) {
+        // Inside a what-if or a pasted FEN the engine lines belong to that position: they are
+        // not a second level of the game.
+        if (!boardOverride) {
             val top = ordered.firstOrNull { it.rank == 1 }
             val fen = baseFen
             if (top != null && fen != null && top.pv.isNotEmpty()) {
@@ -724,9 +764,9 @@ class ReviewViewModel(
         val ordered = lines.sortedBy { it.rank }
         val orientation = snapshot?.orientation ?: Color.WHITE
         val best = ordered.firstOrNull { it.rank == 1 } ?: ordered.firstOrNull()
-        val shownPly = if (!inVariation && baseIndex > 0) reviewPlies[baseIndex] else null
+        val shownPly = if (!boardOverride && baseIndex > 0) reviewPlies[baseIndex] else null
         val verdict = shownPly?.let(::verdictOf)
-        val bestArrow = if (!inVariation) bestMoveArrow(shownPly, verdict) else null
+        val bestArrow = if (!boardOverride) bestMoveArrow(shownPly, verdict) else null
         val moveCount = game?.moveCount ?: 0
         val verdicts = if (moveCount > 0) {
             (1..moveCount).map { ply -> reviewPlies[ply]?.let(::verdictOf) }
@@ -754,6 +794,9 @@ class ReviewViewModel(
             board = snapshot,
             currentIndex = baseIndex,
             inVariation = inVariation,
+            pastedFen = pastedFen,
+            exportPgn = exportPgn,
+            boardFen = controller?.game?.toFen(),
             moveLabel = verdict?.label,
             moveLoss = verdict?.lossPercent,
             moveEval = shownPly?.scoreAfter?.toAnalysisScore(),

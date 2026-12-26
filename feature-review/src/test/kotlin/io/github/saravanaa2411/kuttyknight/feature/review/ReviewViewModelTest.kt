@@ -30,7 +30,17 @@ import org.junit.Test
 class ReviewViewModelTest {
 
     private class FakeRepository(private val games: Map<Long, SavedGame>) : GameRepository {
-        override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
+        var saves = 0
+
+        override suspend fun save(id: Long?, record: GameRecord): Long {
+            saves++
+            return id ?: 1L
+        }
+
+        override suspend fun importGame(record: GameRecord): Long {
+            saves++
+            return 1L
+        }
 
         override suspend fun discard(id: Long) = Unit
 
@@ -78,8 +88,9 @@ class ReviewViewModelTest {
             searchTimeoutMillis = 5_000,
         )
         val reviewRepository = InMemoryReviewRepository()
+        val repository = FakeRepository(games.associateBy { it.id })
         val viewModel = ReviewViewModel(
-            repository = FakeRepository(games.associateBy { it.id }),
+            repository = repository,
             reviewRepository = reviewRepository,
             createEngine = { manager },
             dispatcher = dispatcher,
@@ -562,5 +573,87 @@ class ReviewViewModelTest {
         assertFalse(state.busy)
         assertNull(state.eval)
         assertTrue(state.lines.isEmpty())
+    }
+
+    @Test
+    fun pastedFenOpensOnTheBoardWithoutSavingAndBackToGameReturns() {
+        val harness = Harness(savedGame(1L, "1. e4 e5 *"))
+        harness.fake.infoLines = listOf(
+            "info depth 5 multipv 1 score cp 30 nodes 10 nps 1000 time 1 pv e2e4 e7e5",
+        )
+        val vm = harness.viewModel
+        vm.open(1L)
+        val before = vm.uiState.value.boardFen!!
+        assertEquals(1, harness.fake.commands("go").size)
+
+        val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+        assertTrue(vm.pasteFen(kiwipete))
+
+        val pasted = vm.uiState.value
+        assertTrue(pasted.pastedFen)
+        assertFalse(pasted.inVariation)
+        assertEquals(kiwipete, pasted.boardFen)
+        assertEquals(32, pasted.board!!.pieces.size)
+        assertEquals(Color.WHITE, pasted.board!!.sideToMove)
+        assertNull(pasted.moveLabel)
+        assertEquals(2, harness.fake.commands("go").size)
+        assertTrue("The pasted position is analysed", pasted.lines.isNotEmpty())
+        assertEquals(listOf("e4", "e5"), pasted.game!!.moves)
+
+        // Bad FEN text changes nothing.
+        assertFalse(vm.pasteFen("not a fen"))
+        assertTrue(vm.uiState.value.pastedFen)
+        assertEquals(kiwipete, vm.uiState.value.boardFen)
+
+        vm.backToGame()
+
+        val back = vm.uiState.value
+        assertFalse(back.pastedFen)
+        assertFalse(back.inVariation)
+        assertEquals(before, back.boardFen)
+        assertEquals(Color.WHITE, back.board!!.pieces[square("e4")]?.color)
+        assertEquals(3, harness.fake.commands("go").size)
+        assertEquals("A pasted FEN is never saved", 0, harness.repository.saves)
+    }
+
+    @Test
+    fun anImportedGameOpensAndShowsItsExportPgnAndFen() {
+        val pgn = "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *\n"
+        val state = GameState.fromPgn(pgn)!!
+        val imported = SavedGame(
+            id = 9L,
+            startedAt = 1_000L,
+            updatedAt = 2_000L,
+            pgn = pgn,
+            fen = state.toFen(),
+            humanColor = null,
+            level = null,
+            outcome = GameOutcome.NO_RESULT,
+            title = null,
+            moveCount = 2,
+            imported = true,
+            whiteName = "Alice",
+            blackName = "Bob",
+        )
+        val harness = Harness(imported)
+        val vm = harness.viewModel
+
+        vm.open(9L)
+
+        val shown = vm.uiState.value
+        assertFalse(shown.failed)
+        val game = shown.game!!
+        assertTrue(game.imported)
+        assertNull(game.humanColor)
+        assertNull(game.level)
+        assertEquals(Color.WHITE, game.board.orientation)
+        assertEquals(listOf("d4", "d5"), game.moves)
+        assertEquals(state.toFen(), shown.boardFen)
+        val export = shown.exportPgn
+        assertNotNull(export)
+        assertTrue("Export keeps White: $export", export!!.contains("[White \"Alice\"]"))
+        assertTrue("Export keeps Black: $export", export.contains("[Black \"Bob\"]"))
+        assertTrue("Export keeps the star result: $export", export.trimEnd().endsWith("*"))
+        assertEquals(1, harness.fake.commands("go").size)
     }
 }

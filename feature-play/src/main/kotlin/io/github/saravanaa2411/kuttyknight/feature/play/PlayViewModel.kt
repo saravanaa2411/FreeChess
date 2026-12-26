@@ -380,13 +380,19 @@ class PlayViewModel(
             deleteLater(saved.id)
             return
         }
+        // Only a game played against the bot is ever unfinished, so it has a human color.
+        val savedHuman = saved.humanColor ?: run {
+            refresh()
+            deleteLater(saved.id)
+            return
+        }
         controller.restore(game)
-        controller.setOrientation(saved.humanColor)
-        humanColor = saved.humanColor
+        controller.setOrientation(savedHuman)
+        humanColor = savedHuman
         val bot = botFor(saved)
-        level = bot?.level ?: saved.level
+        level = bot?.level ?: saved.level ?: LevelMapping.DEFAULT_LEVEL
         setup = GameSetup(
-            colorChoice = if (saved.humanColor == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
+            colorChoice = if (savedHuman == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
             level = level,
             bot = bot,
         )

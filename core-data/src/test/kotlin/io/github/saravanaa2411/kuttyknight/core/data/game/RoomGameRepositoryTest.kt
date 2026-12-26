@@ -210,6 +210,65 @@ class RoomGameRepositoryTest {
         assertEquals(GameOutcome.BLACK_WINS, repository.game(id)!!.outcome)
     }
 
+    @Test
+    fun anImportedGameNeverReplacesTheUnfinishedGame() = runBlocking {
+        val ongoing = repository.save(null, record(startedAt = 100L))
+        val importedPgn = """
+            [White "Alice"]
+            [Black "Bob"]
+
+            1. d4 d5 *
+        """.trimIndent()
+        val importedGame = GameState.fromPgn(importedPgn)!!
+
+        val importedId = repository.importGame(
+            GameRecord(
+                startedAt = 500L,
+                pgn = importedPgn,
+                fen = importedGame.toFen(),
+                humanColor = null,
+                level = null,
+                outcome = GameOutcome.NO_RESULT,
+                imported = true,
+            ),
+        )
+
+        val unfinished = repository.unfinished()!!
+        assertEquals(ongoing, unfinished.id)
+        assertEquals(GameOutcome.ONGOING, unfinished.outcome)
+        assertEquals(2, games().size)
+
+        val imported = repository.game(importedId)!!
+        assertEquals(true, imported.imported)
+        assertNull(imported.humanColor)
+        assertNull(imported.level)
+        assertEquals(GameOutcome.NO_RESULT, imported.outcome)
+        assertEquals("*", imported.outcome.pgnToken)
+        assertEquals("No result", imported.resultText)
+        assertEquals("Alice", imported.whiteName)
+        assertEquals("Bob", imported.blackName)
+        assertEquals(2, imported.moveCount)
+    }
+
+    @Test
+    fun anImportedGameWithResultOneZeroIsFinishedButStillNotUnfinished() = runBlocking {
+        repository.importGame(
+            record(pgnMoves = listOf("e2e4", "e7e5"), outcome = GameOutcome.WHITE_WINS).copy(
+                humanColor = null,
+                level = null,
+                imported = true,
+            ),
+        )
+
+        val imported = games().single()
+
+        assertTrue(imported.imported)
+        assertEquals(GameOutcome.WHITE_WINS, imported.outcome)
+        assertNull(repository.unfinished())
+        assertNull(imported.humanColor)
+        assertNull(imported.level)
+    }
+
     private suspend fun games(): List<SavedGame> = withTimeout(5_000) {
         repository.observeGames().first()
     }

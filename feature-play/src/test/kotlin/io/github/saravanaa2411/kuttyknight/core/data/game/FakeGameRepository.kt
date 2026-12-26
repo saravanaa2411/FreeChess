@@ -57,6 +57,12 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
             publish()
             return@synchronized id
         }
+        if (record.imported) {
+            val newId = nextId++
+            rows[newId] = Row(newId, now, record)
+            publish()
+            return@synchronized newId
+        }
         val abandoned = rows.values.map { row ->
             if (row.record.outcome == GameOutcome.ONGOING) {
                 row.copy(record = row.record.copy(outcome = GameOutcome.ABANDONED))
@@ -68,6 +74,14 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
         for (row in abandoned) rows[row.id] = row
         val newId = nextId++
         rows[newId] = Row(newId, now, record)
+        publish()
+        newId
+    }
+
+    override suspend fun importGame(record: GameRecord): Long = synchronized(lock) {
+        saveCount++
+        val newId = nextId++
+        rows[newId] = Row(newId, clock(), record.copy(imported = true))
         publish()
         newId
     }
@@ -113,6 +127,7 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
 
     private fun toSavedGame(row: Row): SavedGame? {
         val moves = GameState.fromPgn(row.record.pgn) ?: return null
+        val headers = moves.pgnHeaders
         return SavedGame(
             id = row.id,
             startedAt = row.record.startedAt,
@@ -125,8 +140,14 @@ class FakeGameRepository(private val clock: () -> Long = { 1_000L }) : GameRepos
             title = row.record.title,
             moveCount = moves.uciHistory.size,
             botId = row.record.botId,
+            imported = row.record.imported,
+            whiteName = playerName(headers["White"]),
+            blackName = playerName(headers["Black"]),
         )
     }
+
+    private fun playerName(value: String?): String? =
+        value?.trim()?.takeIf { it.isNotEmpty() && it != "?" }
 
     private fun publish() {
         synchronized(lock) {

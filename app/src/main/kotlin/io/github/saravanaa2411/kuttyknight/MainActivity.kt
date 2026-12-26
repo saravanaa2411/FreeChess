@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { viewModel.onBack() }
                         GamesScreen(
                             viewModel = viewModel.games,
+                            mode = viewModel.mode ?: AppMode.ADULT,
                             onBack = viewModel::showPlay,
                             onSettings = viewModel::openSettings,
                             onOpenReview = viewModel::openReview,

@@ -29,7 +29,9 @@ import org.robolectric.annotation.Config
 class ChessDatabaseMigrationTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val name = "migration-test.db"
+
+    // A short file name: Robolectric puts it under a long temp folder path on Windows.
+    private val name = "m.db"
 
     @Before
     fun removeOldFile() {
@@ -201,6 +203,101 @@ class ChessDatabaseMigrationTest {
         reviewRepository.delete(1L, "normal")
         assertEquals(listOf("quick"), reviewRepository.list(1L).map { it.speed })
         database.close()
+    }
+
+    @Test
+    fun version4SurvivesImport() = runBlocking {
+        createVersion4Database()
+        val database = openCurrent()
+        val games = RoomGameRepository(database.savedGameDao())
+        val reviews = RoomReviewRepository(database.gameReviewDao())
+
+        val game = games.game(1L)!!
+        assertEquals(1, game.moveCount)
+        assertEquals(Color.WHITE, game.humanColor)
+        assertEquals(5, game.level)
+        assertEquals(GameOutcome.ONGOING, game.outcome)
+        assertEquals("nora", game.botId)
+        assertEquals(false, game.imported)
+
+        val review = reviews.load(1L, "normal")!!
+        assertTrue(review.completed)
+        assertEquals(1, review.pliesDone)
+        assertEquals("e2e4", review.plies.single().playedMove)
+        assertEquals("good", review.plies.single().label)
+
+        // An imported game goes in beside the unfinished game and leaves it alone.
+        val importedPgn = "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *\n"
+        val importedState = GameState.fromPgn(importedPgn)!!
+        val importedId = games.importGame(
+            GameRecord(
+                startedAt = 300L,
+                pgn = importedPgn,
+                fen = importedState.toFen(),
+                humanColor = null,
+                level = null,
+                outcome = GameOutcome.NO_RESULT,
+                imported = true,
+            ),
+        )
+
+        assertEquals(1L, games.unfinished()!!.id)
+        assertEquals(GameOutcome.ONGOING, games.game(1L)!!.outcome)
+        val imported = games.game(importedId)!!
+        assertEquals(true, imported.imported)
+        assertNull(imported.humanColor)
+        assertNull(imported.level)
+        assertEquals(GameOutcome.NO_RESULT, imported.outcome)
+        assertEquals("Alice", imported.whiteName)
+        assertEquals("Bob", imported.blackName)
+        assertEquals(2, imported.moveCount)
+        database.close()
+    }
+
+    /** Writes a database as version 4 of the app left it: the schema of schema file 4. */
+    private fun createVersion4Database() {
+        val game = GameState.startPosition()
+        game.makeMoveUci("e2e4")
+        val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_games` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pgn` TEXT NOT NULL, " +
+                "`fen` TEXT NOT NULL, `human_color` TEXT NOT NULL, `level` INTEGER NOT NULL, " +
+                "`result` TEXT NOT NULL, `title` TEXT, `bot_id` TEXT)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_reviews` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`game_id`, `speed`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `review_plies` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `ply` INTEGER NOT NULL, `fen` TEXT NOT NULL, " +
+                "`played_move` TEXT NOT NULL, `best_move` TEXT, `score_before` TEXT, " +
+                "`score_after` TEXT, `label` TEXT, PRIMARY KEY(`game_id`, `speed`, `ply`))",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, 'eda86038b0f74c55abec4bbb10b48610')",
+        )
+        db.execSQL(
+            "INSERT INTO saved_games (started_at, updated_at, pgn, fen, human_color, level, result, title, bot_id) " +
+                "VALUES (100, 200, ?, ?, 'white', 5, 'ongoing', NULL, 'nora')",
+            arrayOf(game.toPgn(), game.toFen()),
+        )
+        db.execSQL(
+            "INSERT INTO game_reviews (game_id, speed, move_count, plies_done, nodes_per_second, " +
+                "updated_at, completed) VALUES (1, 'normal', 1, 1, 50000, 200, 1)",
+        )
+        db.execSQL(
+            "INSERT INTO review_plies (game_id, speed, ply, fen, played_move, best_move, score_before, " +
+                "score_after, label) VALUES (1, 'normal', 1, ?, 'e2e4', 'e2e4', 'cp 35', 'cp 30', 'good')",
+            arrayOf(GameState.START_FEN),
+        )
+        db.version = 4
+        db.close()
     }
 
     private fun openCurrent(): ChessDatabase =

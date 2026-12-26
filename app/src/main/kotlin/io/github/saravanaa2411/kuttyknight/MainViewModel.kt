@@ -84,6 +84,7 @@ class MainViewModel(
         engineOptions = engineOptions,
         // The review log: nodes per second and elapsed time per search and per run.
         logger = { message -> runCatching { android.util.Log.i("Review", message) } },
+        bots = bots,
     )
 
     /** The engine of the Engine test screen, or null while that screen is closed. */

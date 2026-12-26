@@ -1,32 +1,54 @@
 package io.github.saravanaa2411.kuttyknight.feature.review
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * The review screen: the title, Flip, Back, the analysis board, the game review controls,
- * and the moves of the game as the sideways move strip. A tap on a move jumps to that
- * position. [mode] picks the Kids or Adult words of the move labels.
+ * The review screen: the title, Flip, Back, the analysis board, PGN/FEN actions, the game
+ * review controls and the moves of the game as the sideways move strip. A tap on a move jumps
+ * to that position. [mode] picks the Kids or Adult words of the move labels.
  *
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  */
@@ -39,6 +61,28 @@ fun ReviewScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val kids = mode == AppMode.KIDS
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var showPaste by remember { mutableStateOf(false) }
+    var pasteInitial by remember { mutableStateOf("") }
+    var pendingSave by remember { mutableStateOf<String?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/x-chess-pgn"),
+    ) { uri ->
+        val text = pendingSave
+        pendingSave = null
+        if (uri != null && text != null) {
+            scope.launch {
+                val saved = writeDocument(context, uri, text)
+                Toast.makeText(
+                    context,
+                    context.getString(if (saved) R.string.review_pgn_saved else R.string.review_pgn_save_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -75,6 +119,27 @@ fun ReviewScreen(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                ReviewActions(
+                    state = state,
+                    onPasteFen = {
+                        pasteInitial = clipboard.getText()?.text.orEmpty()
+                        showPaste = true
+                    },
+                    onCopyFen = {
+                        val fen = state.boardFen ?: return@ReviewActions
+                        clipboard.setText(AnnotatedString(fen))
+                        Toast.makeText(context, context.getString(R.string.review_fen_copied), Toast.LENGTH_SHORT).show()
+                    },
+                    onSharePgn = {
+                        val pgn = state.exportPgn ?: return@ReviewActions
+                        sharePgn(context, pgn)
+                    },
+                    onSavePgn = {
+                        val pgn = state.exportPgn ?: return@ReviewActions
+                        pendingSave = pgn
+                        saveLauncher.launch(context.getString(R.string.review_pgn_file_name))
+                    },
+                )
                 AnalysisBoard(
                     state = state,
                     onSquareTap = viewModel::onSquareTap,
@@ -124,7 +189,120 @@ fun ReviewScreen(
             }
         }
     }
+
+    if (showPaste) {
+        PasteFenDialog(
+            initial = pasteInitial,
+            kids = kids,
+            onDismiss = { showPaste = false },
+            onOpen = { text ->
+                val opened = viewModel.pasteFen(text)
+                if (opened) showPaste = false
+                opened
+            },
+        )
+    }
 }
+
+/** Paste FEN, Copy FEN, Share PGN and Save PGN. The row scrolls sideways on small screens. */
+@Composable
+private fun ReviewActions(
+    state: ReviewUiState,
+    onPasteFen: () -> Unit,
+    onCopyFen: () -> Unit,
+    onSharePgn: () -> Unit,
+    onSavePgn: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onPasteFen) {
+            Text(stringResource(R.string.review_paste_fen))
+        }
+        TextButton(onClick = onCopyFen, enabled = state.boardFen != null) {
+            Text(stringResource(R.string.review_copy_fen))
+        }
+        TextButton(onClick = onSharePgn, enabled = state.exportPgn != null) {
+            Text(stringResource(R.string.review_share_pgn))
+        }
+        TextButton(onClick = onSavePgn, enabled = state.exportPgn != null) {
+            Text(stringResource(R.string.review_save_pgn))
+        }
+    }
+}
+
+/** Asks for a FEN text and opens it on the analysis board. Nothing is saved. */
+@Composable
+private fun PasteFenDialog(
+    initial: String,
+    kids: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Boolean,
+) {
+    var text by remember { mutableStateOf(initial) }
+    var bad by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.review_paste_fen_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        bad = false
+                    },
+                    label = { Text(stringResource(R.string.review_paste_fen_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (bad) {
+                    Text(
+                        text = stringResource(
+                            if (kids) R.string.review_paste_fen_bad_kids else R.string.review_paste_fen_bad,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (!onOpen(text.trim())) bad = true }) {
+                Text(stringResource(R.string.review_paste_fen_open))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.review_cancel))
+            }
+        },
+    )
+}
+
+private fun sharePgn(context: Context, pgn: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, pgn)
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.review_share_pgn))
+    }
+    val chooser = Intent.createChooser(send, context.getString(R.string.review_share_pgn))
+    if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(chooser)
+}
+
+private suspend fun writeDocument(context: Context, uri: Uri, text: String): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+        }.getOrDefault(false)
+    }
 
 /**
  * The game review controls: speed choice, Start/Resume, a progress bar and Cancel. A speed

@@ -26,11 +26,29 @@ class RoomGameRepository(
             result = record.outcome.stored,
             title = record.title,
             botId = record.botId,
+            imported = record.imported,
         )
-        if (id == null) return dao.startNew(entity)
+        // An imported game never replaces the unfinished game.
+        if (id == null) return if (record.imported) dao.insert(entity) else dao.startNew(entity)
         dao.update(entity)
         return id
     }
+
+    override suspend fun importGame(record: GameRecord): Long = dao.insert(
+        SavedGameEntity(
+            id = 0,
+            startedAt = record.startedAt,
+            updatedAt = clock(),
+            pgn = record.pgn,
+            fen = record.fen,
+            humanColor = SavedGameMapper.colorToStored(record.humanColor),
+            level = record.level,
+            result = record.outcome.stored,
+            title = record.title,
+            botId = record.botId,
+            imported = true,
+        ),
+    )
 
     override suspend fun discard(id: Long) {
         dao.delete(id)

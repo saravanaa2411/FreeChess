@@ -153,4 +153,41 @@
     <string name="error_games_read">The games could not be read.</string>
     <string name="error_game_read">This game cannot be read.</string>
     <string name="error_game_delete">This game could not be deleted.</string>
+
+    <!-- PGN and FEN import and export -->
+    <string name="import_pgn">Import</string>
+    <string name="import_pick_file">Pick a PGN file</string>
+    <string name="import_paste">Paste PGN text</string>
+    <string name="import_paste_title">Paste PGN</string>
+    <string name="import_paste_label">PGN text</string>
+    <string name="import_paste_confirm">Import</string>
+    <string name="import_busy">Reading the PGN…</string>
+    <string name="import_choose_title">Choose a game</string>
+    <string name="import_choice_detail">%1$s · %2$s</string>
+    <string name="players_pair">%1$s vs %2$s</string>
+    <string name="unknown_player">?</string>
+    <string name="imported_mark">Imported</string>
+    <string name="imported_no_players">Imported game</string>
+    <string name="imported_row_detail">%1$s · %2$s</string>
+    <string name="imported_game_detail">%1$s · %2$s · %3$s</string>
+    <string name="result_abandoned">Abandoned</string>
+    <string name="result_draw">Draw</string>
+    <string name="result_no_result">No result</string>
+    <string name="share_pgn">Share PGN</string>
+    <string name="save_pgn">Save PGN</string>
+    <string name="copy_fen">Copy FEN</string>
+    <string name="fen_copied">FEN copied</string>
+    <string name="pgn_saved">PGN saved</string>
+    <string name="pgn_save_failed">The PGN could not be saved.</string>
+    <string name="pgn_file_name">kuttyknight-game.pgn</string>
+    <string name="import_error_too_large">This file is larger than 1 MB. This app reads only small PGN files to keep the phone fast.</string>
+    <string name="import_error_too_large_kids">This file is too big. The app reads only small game files so the phone stays fast.</string>
+    <string name="import_error_not_pgn">This is not a PGN game.</string>
+    <string name="import_error_not_pgn_kids">We could not find a chess game in this text.</string>
+    <string name="import_error_bad_fen">The starting position FEN in this file is not valid.</string>
+    <string name="import_error_bad_fen_kids">The starting position in this file is not a chess position we can read.</string>
+    <string name="import_error_read_failed">The file could not be read.</string>
+    <string name="import_error_save_failed">The imported game could not be saved.</string>
+    <string name="import_error_illegal_move">Move %2$d%3$s %1$s is not legal or cannot be read.</string>
+    <string name="import_error_illegal_move_kids">Oops! Move %2$d%3$s %1$s is not allowed.</string>
 </resources>

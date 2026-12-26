@@ -578,9 +578,9 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
                     text = when {
                         saved == null -> stringResource(R.string.resume_unfinished)
                         saved.moveCount == 1 ->
-                            stringResource(R.string.resume_unfinished_one, saved.level)
+                            stringResource(R.string.resume_unfinished_one, saved.level ?: 0)
 
-                        else -> stringResource(R.string.resume_unfinished_many, saved.moveCount, saved.level)
+                        else -> stringResource(R.string.resume_unfinished_many, saved.moveCount, saved.level ?: 0)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

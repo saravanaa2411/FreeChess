@@ -28,8 +28,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReviewRunTest {
 
-    private class FakeGameRepository(private val games: Map<Long, SavedGame>) : GameRepository {
+        private class FakeGameRepository(private val games: Map<Long, SavedGame>) : GameRepository {
         override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
+
+        override suspend fun importGame(record: GameRecord): Long = 1L
+
         override suspend fun discard(id: Long) = Unit
         override suspend fun unfinished(): SavedGame? = null
         override fun observeGames(): Flow<List<SavedGame>> = flowOf(games.values.toList())

@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.kuttyknight.feature.play
 
+import io.github.saravanaa2411.kuttyknight.core.chess.PgnGameSummary
 import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import java.text.SimpleDateFormat
@@ -11,6 +12,27 @@ enum class GamesError {
     LIST,
     OPEN,
     DELETE,
+}
+
+/** What went wrong when a PGN file or pasted text was imported. */
+sealed interface GamesImportError {
+    /** The file or text is bigger than the 1 MB limit. */
+    data object TooLarge : GamesImportError
+
+    /** The text holds no PGN game. */
+    data object NotPgn : GamesImportError
+
+    /** The FEN tag of the game is not a position we can play. */
+    data object BadFen : GamesImportError
+
+    /** The file could not be read from the picker. */
+    data object ReadFailed : GamesImportError
+
+    /** The imported game could not be saved in the database. */
+    data object SaveFailed : GamesImportError
+
+    /** A move is not legal or not readable. */
+    data class IllegalMove(val move: String, val moveNumber: Int, val black: Boolean) : GamesImportError
 }
 
 /** What the "My games" screen shows. */
@@ -25,6 +47,12 @@ data class GamesUiState(
     val deleteTarget: SavedGame? = null,
     /** The bots, so a game can show the name and avatar of its bot. */
     val bots: List<Bot> = emptyList(),
+    /** The games of an imported PGN file, while the user picks one. */
+    val importChoices: List<PgnGameSummary> = emptyList(),
+    /** The import problem the user must see, or null while all is well. */
+    val importError: GamesImportError? = null,
+    /** True while an imported game is being read or saved. */
+    val importBusy: Boolean = false,
 ) {
 
     val isEmpty: Boolean get() = !loading && games.isEmpty() && error == null && review == null

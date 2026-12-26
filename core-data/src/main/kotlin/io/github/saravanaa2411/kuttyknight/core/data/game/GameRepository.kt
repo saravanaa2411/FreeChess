@@ -16,6 +16,13 @@ interface GameRepository {
      */
     suspend fun save(id: Long?, record: GameRecord): Long
 
+    /**
+     * Stores an imported game as a new game. It never touches the unfinished game, so the
+     * player can import a file without losing the game in progress.
+     * Returns the id of the saved game.
+     */
+    suspend fun importGame(record: GameRecord): Long
+
     /** Saves [record] and drops the game [id]. Used when a game turns out to be unreadable. */
     suspend fun discard(id: Long)
 

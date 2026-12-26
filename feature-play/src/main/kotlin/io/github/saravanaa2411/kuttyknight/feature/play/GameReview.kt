@@ -1,6 +1,9 @@
 package io.github.saravanaa2411.kuttyknight.feature.play
 
+import io.github.saravanaa2411.kuttyknight.core.chess.Color
 import io.github.saravanaa2411.kuttyknight.core.chess.GameState
+import io.github.saravanaa2411.kuttyknight.core.data.game.GameExport
+import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardUiState
 
@@ -16,9 +19,22 @@ data class GameReview(
     /** The number of moves played: the board shows the position after this many moves. */
     val index: Int,
     val startedAt: Long,
-    val level: Int,
+    /** The level of the bot, or null for an imported game. */
+    val level: Int?,
     /** The id of the bot the human played, or null for an old game without one. */
     val botId: String? = null,
+    /** The outcome of the game. */
+    val outcome: GameOutcome = GameOutcome.ONGOING,
+    /** The FEN of the position shown on the board, for Copy FEN. */
+    val fen: String = GameState.START_FEN,
+    /** The PGN of the whole game for Share PGN and Save PGN, or null when it cannot be read. */
+    val exportPgn: String? = null,
+    /** True when the game came from PGN import. */
+    val imported: Boolean = false,
+    /** The White player from the PGN tags, or null when it is missing. */
+    val whiteName: String? = null,
+    /** The Black player from the PGN tags, or null when it is missing. */
+    val blackName: String? = null,
 ) {
 
     val moveCount: Int get() = moves.size
@@ -36,6 +52,7 @@ internal class GameReviewSource private constructor(
     private val game: SavedGame,
     private val fens: List<String>,
     private val sans: List<String>,
+    private val exportPgn: String?,
 ) {
 
     /** The review at move [index], or null for an index outside the game. */
@@ -46,12 +63,18 @@ internal class GameReviewSource private constructor(
             gameId = game.id,
             title = game.title,
             resultText = game.resultText,
-            board = BoardUiState.fromGame(position, orientation = game.humanColor),
+            board = BoardUiState.fromGame(position, orientation = game.humanColor ?: Color.WHITE),
             moves = sans,
             index = index,
             startedAt = game.startedAt,
             level = game.level,
             botId = game.botId,
+            outcome = game.outcome,
+            fen = fen,
+            exportPgn = exportPgn,
+            imported = game.imported,
+            whiteName = game.whiteName,
+            blackName = game.blackName,
         )
     }
 
@@ -60,12 +83,17 @@ internal class GameReviewSource private constructor(
 
     companion object {
         /** Reads [game], or returns null when its PGN cannot be replayed. */
-        fun of(game: SavedGame): GameReviewSource? {
+        fun of(game: SavedGame, botName: String? = null): GameReviewSource? {
             val state = GameState.fromPgn(game.pgn) ?: return null
             val sans = state.moveHistory.toList()
             val fens = mutableListOf(state.toFen())
             while (state.undo() != null) fens += state.toFen()
-            return GameReviewSource(game, fens.asReversed(), sans)
+            return GameReviewSource(
+                game = game,
+                fens = fens.asReversed(),
+                sans = sans,
+                exportPgn = GameExport.exportPgn(game, botName),
+            )
         }
     }
 }

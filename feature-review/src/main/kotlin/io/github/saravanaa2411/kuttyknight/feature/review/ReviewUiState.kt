@@ -18,6 +18,12 @@ data class ReviewUiState(
     val currentIndex: Int = 0,
     /** True while the board shows one what-if move. */
     val inVariation: Boolean = false,
+    /** True while the board shows a position pasted as FEN. Nothing of it is saved. */
+    val pastedFen: Boolean = false,
+    /** The PGN of the whole game for Share PGN and Save PGN, or null when it cannot be read. */
+    val exportPgn: String? = null,
+    /** The FEN of the position shown on the board, for Copy FEN. */
+    val boardFen: String? = null,
     /** The label of the shown move, when it exists. */
     val moveLabel: MoveLabel? = null,
     /** The win-probability loss of the shown move in percentage points, when it exists. */

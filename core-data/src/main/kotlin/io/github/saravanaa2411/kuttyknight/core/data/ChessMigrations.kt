@@ -72,6 +72,31 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 5 adds imported games: the human color and the level can be empty, and the
+     * imported flag marks a game that came from a file. Old games keep their values.
+     */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `saved_games_new` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                    "`pgn` TEXT NOT NULL, `fen` TEXT NOT NULL, `human_color` TEXT, " +
+                    "`level` INTEGER, `result` TEXT NOT NULL, `title` TEXT, `bot_id` TEXT, " +
+                    "`imported` INTEGER NOT NULL DEFAULT 0)",
+            )
+            db.execSQL(
+                "INSERT INTO `saved_games_new` (`id`, `started_at`, `updated_at`, `pgn`, `fen`, " +
+                    "`human_color`, `level`, `result`, `title`, `bot_id`, `imported`) " +
+                    "SELECT `id`, `started_at`, `updated_at`, `pgn`, `fen`, `human_color`, " +
+                    "`level`, `result`, `title`, `bot_id`, 0 FROM `saved_games`",
+            )
+            db.execSQL("DROP TABLE `saved_games`")
+            db.execSQL("ALTER TABLE `saved_games_new` RENAME TO `saved_games`")
+        }
+    }
+
     /** Every migration, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }

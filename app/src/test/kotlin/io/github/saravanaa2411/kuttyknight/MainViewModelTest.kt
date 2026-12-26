@@ -33,6 +33,8 @@ class MainViewModelTest {
     private class EmptyRepository : GameRepository {
         override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
 
+        override suspend fun importGame(record: GameRecord): Long = 1L
+
         override suspend fun discard(id: Long) = Unit
 
         override suspend fun unfinished(): SavedGame? = null

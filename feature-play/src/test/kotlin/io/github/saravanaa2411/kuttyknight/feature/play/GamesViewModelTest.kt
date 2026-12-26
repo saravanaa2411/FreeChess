@@ -2,6 +2,7 @@ package io.github.saravanaa2411.kuttyknight.feature.play
 
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
 import io.github.saravanaa2411.kuttyknight.core.chess.GameState
+import io.github.saravanaa2411.kuttyknight.core.chess.PgnImport
 import io.github.saravanaa2411.kuttyknight.core.data.game.FakeGameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
@@ -167,6 +168,222 @@ class GamesViewModelTest {
         await("the error is shown") { viewModel.uiState.value.error != null }
         assertFalse(viewModel.uiState.value.loading)
         assertTrue(viewModel.uiState.value.games.isEmpty())
+        viewModel.close()
+    }
+
+    private val realPgn = """
+        [Event "Club night"]
+        [Site "London"]
+        [Date "2024.01.15"]
+        [Round "1"]
+        [White "Alice"]
+        [Black "Bob"]
+        [Result "1-0"]
+
+        1. e4 {[%clk 0:03:00]} e5 2. Nf3! Nc6 1-0
+    """.trimIndent()
+
+    @Test
+    fun importingTextSavesAnImportedGameWithPlayersAndNoInventedFields() {
+        val viewModel = viewModel()
+
+        viewModel.importText(realPgn)
+
+        await("the import is done") {
+            !viewModel.uiState.value.importBusy && runBlocking { repository.games().size == 1 }
+        }
+        val saved = runBlocking { repository.games() }.single()
+        assertTrue(saved.imported)
+        assertNull(saved.humanColor)
+        assertNull(saved.level)
+        assertEquals(GameOutcome.WHITE_WINS, saved.outcome)
+        assertEquals(4, saved.moveCount)
+        assertEquals("Alice", saved.whiteName)
+        assertEquals("Bob", saved.blackName)
+        assertEquals("2024.01.15", GameState.fromPgn(saved.pgn)!!.pgnHeaders["Date"])
+        assertTrue("Headers are kept: ${saved.pgn}", saved.pgn.contains("[White \"Alice\"]"))
+        assertFalse("Clock comments are dropped: ${saved.pgn}", saved.pgn.contains("clk"))
+        assertNull(viewModel.uiState.value.importError)
+        viewModel.close()
+    }
+
+    @Test
+    fun bytesFromAFileAreImported() {
+        val viewModel = viewModel()
+
+        viewModel.importBytes(realPgn.toByteArray(Charsets.UTF_8))
+
+        await("the import is done") {
+            !viewModel.uiState.value.importBusy && runBlocking { repository.games().size == 1 }
+        }
+        val saved = runBlocking { repository.games() }.single()
+        assertTrue(saved.imported)
+        assertEquals("Alice", saved.whiteName)
+        viewModel.close()
+    }
+
+    @Test
+    fun anImportedGameOpensInMyGamesAndHasAnExportPgn() {
+        val viewModel = viewModel()
+        viewModel.importText(realPgn)
+        await("the import is done") { runBlocking { repository.games().size == 1 } }
+        val saved = runBlocking { repository.games() }.single()
+
+        viewModel.open(saved.id)
+
+        await("the game opens") { viewModel.uiState.value.review != null }
+        val review = viewModel.uiState.value.review!!
+        assertTrue(review.imported)
+        assertNull(review.level)
+        assertEquals(4, review.moveCount)
+        assertNotNull(review.exportPgn)
+        assertTrue("Export keeps the players: ${review.exportPgn}", review.exportPgn!!.contains("[White \"Alice\"]"))
+        assertEquals(GameState.fromPgn(saved.pgn)!!.toFen(), review.fen)
+        viewModel.close()
+    }
+
+    @Test
+    fun importingDoesNotTouchTheUnfinishedGame() {
+        val ongoingId = saveGame(outcome = GameOutcome.ONGOING, moves = listOf("e2e4", "e7e5"))
+        val viewModel = viewModel()
+
+        viewModel.importText("[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *\n")
+
+        await("the import is done") {
+            !viewModel.uiState.value.importBusy && runBlocking { repository.games().size == 2 }
+        }
+        val ongoing = runBlocking { repository.game(ongoingId) }!!
+        assertEquals(GameOutcome.ONGOING, ongoing.outcome)
+        assertEquals(ongoingId, runBlocking { repository.unfinished() }?.id)
+        val imported = runBlocking { repository.games() }.first { it.imported }
+        assertEquals(GameOutcome.NO_RESULT, imported.outcome)
+        assertEquals("*", imported.outcome.pgnToken)
+        assertTrue(imported.outcome.isFinished)
+        assertNull(viewModel.uiState.value.importError)
+        viewModel.close()
+    }
+
+    @Test
+    fun aFileLargerThanOneMegabyteIsRefusedWithAReason() {
+        val viewModel = viewModel()
+
+        viewModel.importBytes(ByteArray(PgnImport.MAX_BYTES + 1) { ' '.code.toByte() })
+        assertEquals(GamesImportError.TooLarge, viewModel.uiState.value.importError)
+        assertEquals(0, repository.saveCount)
+
+        viewModel.importText(" ".repeat(PgnImport.MAX_BYTES + 1))
+        await("the pasted text is refused") {
+            viewModel.uiState.value.importError == GamesImportError.TooLarge && !viewModel.uiState.value.importBusy
+        }
+        assertEquals(0, repository.saveCount)
+        assertTrue(runBlocking { repository.games() }.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
+    fun aBadMoveIsNamedAndNoGameIsSaved() {
+        val viewModel = viewModel()
+
+        viewModel.importText("1. e4 e5 2. Nf3 Nc6 3. Bb5 Qxz9 1-0")
+
+        await("the error is shown") {
+            viewModel.uiState.value.importError != null && !viewModel.uiState.value.importBusy
+        }
+        val error = viewModel.uiState.value.importError
+        assertTrue("A bad move names the move", error is GamesImportError.IllegalMove)
+        val move = error as GamesImportError.IllegalMove
+        assertEquals("Qxz9", move.move)
+        assertEquals(3, move.moveNumber)
+        assertTrue(move.black)
+        assertTrue(runBlocking { repository.games() }.isEmpty())
+        assertEquals(0, repository.saveCount)
+        viewModel.close()
+    }
+
+    @Test
+    fun textWithoutAGameShowsAClearError() {
+        val viewModel = viewModel()
+
+        viewModel.importText("   \n  ")
+
+        await("the error is shown") {
+            viewModel.uiState.value.importError == GamesImportError.NotPgn && !viewModel.uiState.value.importBusy
+        }
+        assertEquals(0, repository.saveCount)
+        viewModel.close()
+    }
+
+    @Test
+    fun aFileWithSeveralGamesLetsTheUserPickOne() {
+        val pgn = """
+            [White "Alice"]
+            [Black "Bob"]
+            [Date "2024.01.15"]
+            [Result "1-0"]
+
+            1. e4 e5 1-0
+
+            [White "Carol"]
+            [Black "Dave"]
+            [Date "2024.02.20"]
+            [Result "0-1"]
+
+            1. d4 d5 2. c4 0-1
+        """.trimIndent()
+        val viewModel = viewModel()
+
+        viewModel.importText(pgn)
+
+        await("the list is shown") {
+            viewModel.uiState.value.importChoices.size == 2 && !viewModel.uiState.value.importBusy
+        }
+        val choices = viewModel.uiState.value.importChoices
+        assertEquals("Alice", choices[0].white)
+        assertEquals("Bob", choices[0].black)
+        assertEquals("2024.01.15", choices[0].date)
+        assertEquals("1-0", choices[0].result)
+        assertEquals("Carol", choices[1].white)
+        assertEquals("0-1", choices[1].result)
+        assertTrue(runBlocking { repository.games() }.isEmpty())
+
+        viewModel.chooseImport(1)
+
+        await("the chosen game is saved") {
+            !viewModel.uiState.value.importBusy && runBlocking { repository.games().size == 1 }
+        }
+        val saved = runBlocking { repository.games() }.single()
+        assertEquals("Carol", saved.whiteName)
+        assertEquals("Dave", saved.blackName)
+        assertEquals(GameOutcome.BLACK_WINS, saved.outcome)
+        assertEquals(3, saved.moveCount)
+        assertTrue(viewModel.uiState.value.importChoices.isEmpty())
+        viewModel.close()
+    }
+
+    @Test
+    fun pickingABadGameShowsItsErrorAndSavesNothing() {
+        val pgn = """
+            [White "Alice"]
+
+            1. e4 e5 1-0
+
+            [White "Carol"]
+
+            1. d4 Qxz9 0-1
+        """.trimIndent()
+        val viewModel = viewModel()
+        viewModel.importText(pgn)
+        await("the list is shown") {
+            viewModel.uiState.value.importChoices.size == 2 && !viewModel.uiState.value.importBusy
+        }
+
+        viewModel.chooseImport(1)
+
+        await("the error is shown") { viewModel.uiState.value.importError is GamesImportError.IllegalMove }
+        val error = viewModel.uiState.value.importError as GamesImportError.IllegalMove
+        assertEquals("Qxz9", error.move)
+        assertTrue(runBlocking { repository.games() }.isEmpty())
+        assertEquals(0, repository.saveCount)
         viewModel.close()
     }
 }
