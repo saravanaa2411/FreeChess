@@ -3,6 +3,7 @@ package io.github.saravanaa2411.kuttyknight.feature.review
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,9 +66,11 @@ fun AnalysisBoard(
             onPromotionChoice = onPromotionChoice,
             onPromotionCancel = onPromotionCancel,
             arrows = spokenArrows(state.arrows, stringResource(R.string.review_best_move)),
+            // The board is always a square as wide as the screen, so it never changes
+            // size when the content under it changes.
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .aspectRatio(1f),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

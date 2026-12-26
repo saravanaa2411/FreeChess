@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,7 +119,8 @@ fun ReviewScreen(
             else -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReviewActions(
@@ -150,9 +152,14 @@ fun ReviewScreen(
                     onPromotionCancel = viewModel::onPromotionCancel,
                     onLineClick = viewModel::onLineClick,
                     onBackToGame = viewModel::backToGame,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                StepRow(
+                    currentIndex = state.currentIndex,
+                    moveCount = game.moves.size,
+                    onPrevious = { viewModel.jumpToMove(state.currentIndex - 1) },
+                    onNext = { viewModel.jumpToMove(state.currentIndex + 1) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 val moveNotes = ArrayList<String?>(game.moves.size)
                 game.moves.indices.forEach { index ->
@@ -203,6 +210,32 @@ fun ReviewScreen(
                 opened
             },
         )
+    }
+}
+
+/**
+ * Previous and Next move the board one half move back or forward. A button is off at the
+ * first or the last move.
+ */
+@Composable
+private fun StepRow(
+    currentIndex: Int,
+    moveCount: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onPrevious, enabled = currentIndex > 0) {
+            Text(stringResource(R.string.review_prev))
+        }
+        TextButton(onClick = onNext, enabled = currentIndex < moveCount) {
+            Text(stringResource(R.string.review_next))
+        }
     }
 }
 
