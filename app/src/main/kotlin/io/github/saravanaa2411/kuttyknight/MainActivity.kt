@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +43,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.SoundPoolPlayer
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.VibratorHaptics
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -104,6 +110,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The text size is the size of the phone times the choice in Settings.
             KuttyKnightTheme(fontScale = viewModel.textSize.scale) {
+                // The loading screen shows once at the start, not again on a rotation.
+                var showSplash by rememberSaveable { mutableStateOf(true) }
+                if (showSplash) {
+                    LaunchedEffect(Unit) {
+                        delay(SPLASH_MILLIS)
+                        showSplash = false
+                    }
+                    SplashScreen()
+                    return@KuttyKnightTheme
+                }
                 if (viewModel.askForMode) {
                     // The first launch: the app cannot go on without this choice.
                     ModeChoiceScreen(onChoose = viewModel::chooseMode)
