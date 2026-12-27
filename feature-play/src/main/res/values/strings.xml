@@ -81,6 +81,8 @@
     <string name="color_random">Random</string>
     <string name="level_note">The Elo is about right, not exact.</string>
     <string name="choose_bot">Choose a bot</string>
+    <string name="no_bot">No bot</string>
+    <string name="elo_tile">~%1$d</string>
     <string name="elo_about">about %1$d Elo</string>
     <string name="elo_unknown">rating unknown</string>
     <string name="bot_name_elo">%1$s · %2$s</string>

@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -605,9 +607,14 @@ private fun ResumeGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
     )
 }
 
+/** The number of bot tiles in one row of the start dialog grid. */
+private const val BOT_GRID_COLUMNS = 4
+
 /**
  * The start dialog: pick a color and a bot.
  *
+ * The bots sit in a small 4-column grid, so all 20 fit on most phones without scrolling.
+ * Start stays pinned at the bottom, below the grid.
  * It stays open until the human presses Start, because there is no game to go back to yet.
  */
 @Composable
@@ -635,114 +642,181 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
                     .fillMaxWidth()
                     .heightIn(max = maxDialogHeight),
             ) {
-                LazyColumn(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
-                    item(key = "title") {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.new_game),
                             style = MaterialTheme.typography.headlineSmall,
                         )
-                    }
-                    item(key = "color-title") {
-                        Text(stringResource(R.string.your_color), style = MaterialTheme.typography.titleSmall)
-                    }
-                    item(key = "colors") {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            for (choice in ColorChoice.entries) {
-                                val label = stringResource(
-                                    when (choice) {
-                                        ColorChoice.WHITE -> R.string.color_white
-                                        ColorChoice.BLACK -> R.string.color_black
-                                        ColorChoice.RANDOM -> R.string.color_random
-                                    },
-                                )
-                                if (choice == state.setup.colorChoice) {
-                                    Button(onClick = { viewModel.onColorChoice(choice) }) {
-                                        Text(label)
-                                    }
-                                } else {
-                                    OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
-                                        Text(label)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.your_color), style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                for (choice in ColorChoice.entries) {
+                                    val label = stringResource(
+                                        when (choice) {
+                                            ColorChoice.WHITE -> R.string.color_white
+                                            ColorChoice.BLACK -> R.string.color_black
+                                            ColorChoice.RANDOM -> R.string.color_random
+                                        },
+                                    )
+                                    if (choice == state.setup.colorChoice) {
+                                        Button(onClick = { viewModel.onColorChoice(choice) }) {
+                                            Text(label)
+                                        }
+                                    } else {
+                                        OutlinedButton(onClick = { viewModel.onColorChoice(choice) }) {
+                                            Text(label)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    item(key = "bot-title") {
                         Text(stringResource(R.string.choose_bot), style = MaterialTheme.typography.titleSmall)
-                    }
-                    if (state.setup.bot == null) {
-                        item(key = "level") { LevelRow(state, viewModel) }
-                    }
-                    item(key = "random") {
-                        OutlinedButton(
-                            onClick = viewModel::onRandomBotChoice,
-                            enabled = state.bots.isNotEmpty(),
+                        BotGrid(state, viewModel)
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            Text(stringResource(R.string.random_bot))
+                            TextButton(
+                                onClick = viewModel::onRandomBotChoice,
+                                enabled = state.bots.isNotEmpty(),
+                            ) {
+                                Text(stringResource(R.string.random_bot))
+                            }
+                            TextButton(onClick = viewModel::onNoBotChoice) {
+                                Text(stringResource(R.string.no_bot))
+                            }
                         }
-                    }
-                    item(key = "no-bot") {
                         if (state.setup.bot == null) {
-                            Button(
-                                onClick = viewModel::onNoBotChoice,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.choose_level_without_bot))
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = viewModel::onNoBotChoice,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.choose_level_without_bot))
-                            }
+                            LevelRow(state, viewModel)
                         }
                     }
-                    items(state.bots, key = { it.id }) { bot ->
-                        if (bot == state.setup.bot) {
-                            Button(
-                                onClick = { viewModel.onBotChoice(bot) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                BotInfo(bot, state.mode)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { viewModel.onBotChoice(bot) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                BotInfo(bot, state.mode)
-                            }
-                        }
-                    }
-                    if (!state.engineReady && state.engineError == null) {
-                        item(key = "engine") {
+                    // The footer stays outside the scrolling part, so Start never scrolls away.
+                    Column(
+                        modifier = Modifier.padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (!state.engineReady && state.engineError == null) {
                             Text(
                                 text = stringResource(R.string.engine_starting),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                    }
-                    item(key = "start") {
-                        Row(
+                        Text(
+                            text = setupSummary(state),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(
+                            onClick = viewModel::startGame,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
                         ) {
-                            Button(onClick = viewModel::startGame) {
-                                Text(stringResource(R.string.start))
-                            }
+                            Text(stringResource(R.string.start))
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** The 4-column grid of small bot tiles. */
+@Composable
+private fun BotGrid(state: PlayUiState, viewModel: PlayViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in state.bots.chunked(BOT_GRID_COLUMNS)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (bot in row) {
+                    BotTile(
+                        bot = bot,
+                        selected = bot == state.setup.bot,
+                        onClick = { viewModel.onBotChoice(bot) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // Keep the last row aligned with the columns above when the bot count is not a full row.
+                repeat(BOT_GRID_COLUMNS - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** One small bot tile: avatar, name and a short Elo line. The picked tile gets a ring. */
+@Composable
+private fun BotTile(
+    bot: Bot,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .clip(shape)
+            .background(
+                if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+            )
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        ) {
+            BotAvatar(bot.avatar, size = 24.dp)
+            Text(
+                text = bot.name,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = botTileEloLabel(bot),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The short Elo line inside a bot tile, for example "~400". */
+@Composable
+private fun botTileEloLabel(bot: Bot): String {
+    val elo = StrengthLabels.botElo(bot.id)
+    return if (elo != null) stringResource(R.string.elo_tile, elo) else stringResource(R.string.elo_unknown)
+}
+
+/** The one line above Start that names the pick: bot and style, or the plain level. */
+@Composable
+private fun setupSummary(state: PlayUiState): String {
+    val bot = state.setup.bot
+    return if (bot != null) {
+        "${bot.name} · ${botStyleLabel(bot.style, state.mode)}"
+    } else {
+        stringResource(R.string.level_plain, state.setup.level)
     }
 }
 
@@ -775,31 +849,6 @@ private fun LevelRow(state: PlayUiState, viewModel: PlayViewModel) {
         ) {
             Text("+")
         }
-    }
-}
-
-/** The avatar, name, style, approximate Elo and bio of one bot in the picker. */
-@Composable
-private fun BotInfo(bot: Bot, mode: AppMode) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BotAvatar(bot.avatar, size = 32.dp)
-            Text(text = bot.name, style = MaterialTheme.typography.titleSmall)
-        }
-        Text(
-            text = "${botStyleLabel(bot.style, mode)} · ${botEloLabel(bot)}",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            text = bot.bio,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
 
