@@ -40,21 +40,7 @@ enum class ReviewSpeed(val stored: String, val depth: Int, val moveTimeMs: Long)
         /** Worst case time of a whole review at [speed], in milliseconds. */
         fun worstCaseMillis(speed: ReviewSpeed): Long = WORST_CASE_SEARCHES * speed.moveTimeMs
 
-        /** Below this measured speed (nodes per second), Quick is the default. */
-        const val SLOW_NODES_PER_SECOND: Long = 150_000
-
-        /** From this measured speed (nodes per second), Deep is the default. */
-        const val FAST_NODES_PER_SECOND: Long = 500_000
-
         /** Reads a stored speed, or null for unknown text. */
         fun fromStored(text: String?): ReviewSpeed? = entries.firstOrNull { it.stored == text }
-
-        /** The default speed for a phone that measured [nodesPerSecond], or null before any run. */
-        fun defaultFor(nodesPerSecond: Long?): ReviewSpeed = when {
-            nodesPerSecond == null || nodesPerSecond <= 0 -> NORMAL
-            nodesPerSecond < SLOW_NODES_PER_SECOND -> QUICK
-            nodesPerSecond < FAST_NODES_PER_SECOND -> NORMAL
-            else -> DEEP
-        }
     }
 }

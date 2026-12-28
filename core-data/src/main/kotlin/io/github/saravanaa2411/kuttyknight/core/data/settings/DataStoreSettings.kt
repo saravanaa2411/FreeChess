@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,13 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         dataStore.edit { it[BOT_CHAT_ENABLED] = enabled }
     }
 
+    override val reviewCalibrationNps: Flow<Long?> =
+        preferences.map { prefs -> prefs[REVIEW_CALIBRATION_NPS]?.takeIf { it > 0L } }
+
+    override suspend fun setReviewCalibrationNps(nps: Long) {
+        dataStore.edit { it[REVIEW_CALIBRATION_NPS] = nps.coerceAtLeast(1L) }
+    }
+
     companion object {
         private const val FILE_NAME = "settings"
         private val MODE = stringPreferencesKey("mode")
@@ -102,6 +110,7 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         private val TEXT_SIZE = stringPreferencesKey("text_size")
         private val SHOW_COORDINATES = booleanPreferencesKey("show_coordinates")
         private val BOT_CHAT_ENABLED = booleanPreferencesKey("bot_chat_enabled")
+        private val REVIEW_CALIBRATION_NPS = longPreferencesKey("review_calibration_nps")
 
         /** Reads a stored enum name. A name from a newer version gives null, not a crash. */
         private inline fun <reified T : Enum<T>> enumOf(name: String): T? =

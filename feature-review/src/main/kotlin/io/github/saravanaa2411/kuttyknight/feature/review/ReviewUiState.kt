@@ -58,6 +58,8 @@ data class ReviewUiState(
     val flag: PositionFlag = PositionFlag.NONE,
     /** The review speed chosen: the review shown, or the target of the next run. */
     val reviewSpeed: ReviewSpeed = ReviewSpeed.NORMAL,
+    /** Speed of the main Review game button: Normal, or Quick on a slow phone. */
+    val mainSpeed: ReviewSpeed = ReviewSpeed.NORMAL,
     /** Speeds that have a complete saved review of the game. */
     val reviewCompletedSpeeds: Set<ReviewSpeed> = emptySet(),
     /** True while the game review run is on. */

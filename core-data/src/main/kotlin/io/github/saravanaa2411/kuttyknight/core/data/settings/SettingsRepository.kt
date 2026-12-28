@@ -48,4 +48,12 @@ interface SettingsRepository {
     val botChatEnabled: Flow<Boolean>
 
     suspend fun setBotChatEnabled(enabled: Boolean)
+
+    /**
+     * Engine speed in nodes per second of the one fixed short review calibration search.
+     * Null until that search ran. It is stored, so the search runs only once per install.
+     */
+    val reviewCalibrationNps: Flow<Long?>
+
+    suspend fun setReviewCalibrationNps(nps: Long)
 }

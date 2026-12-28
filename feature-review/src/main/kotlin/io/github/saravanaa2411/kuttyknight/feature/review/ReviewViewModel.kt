@@ -75,6 +75,8 @@ class ReviewViewModel(
     private val newStallMonitor: () -> StallMonitor = { NoStallMonitor },
     /** Reads the resident memory of the engine process, in bytes. */
     private val engineMemoryReader: (Long?) -> Long? = { pid -> pid?.let(EngineMemory::residentBytes) },
+    /** Keeps the stored result of the one-time calibration search; null in tests (Normal). */
+    private val calibration: ReviewCalibrationStore? = null,
 ) {
 
     private val cleanupDispatcher = dispatcher
@@ -125,6 +127,10 @@ class ReviewViewModel(
     private var analysisJob: Job? = null
     private var analysisRunId = 0
 
+    /** Speed of the main Review game button: Normal, or Quick on a slow phone. */
+    private var mainSpeed = ReviewSpeed.NORMAL
+    /** Stored calibration speed in nodes per second, or null until the calibration ran. */
+    private var calibrationNps: Long? = null
     private var reviewSpeed = ReviewSpeed.NORMAL
     private var reviewRunning = false
     private var reviewCompleted = false
@@ -205,7 +211,10 @@ class ReviewViewModel(
                 return@launch
             }
             val savedReviews = runCatching { reviewRepository.list(gameId) }.getOrNull().orEmpty()
-            val latestNps = runCatching { reviewRepository.latestNodesPerSecond() }.getOrNull()
+            // One stored calibration search decides the main speed; never the last review.
+            val storedCalibration = calibration?.let { store ->
+                runCatching { store.readNps() }.getOrNull()
+            }
             if (this@ReviewViewModel.gameId != gameId) return@launch
             val board = BoardController(base)
             board.setOrientation(loaded.humanColor ?: Color.WHITE)
@@ -219,11 +228,15 @@ class ReviewViewModel(
             loading = false
             failed = false
             reviews = savedReviews.toSpeedMap(loaded.moveCount)
-            reviewSpeed = pickSpeed(latestNps)
+            if (storedCalibration != null) calibrationNps = storedCalibration
+            mainSpeed = mainReviewSpeed(calibrationNps)
+            reviewSpeed = pickSpeed()
             applyReview()
             // A viewed review starts at the first move of the game.
             if (reviewPlies.isNotEmpty() && loaded.moveCount > 0) restoreGamePosition(1)
             refresh()
+            if (calibration != null && storedCalibration == null) runCalibration()
+            if (this@ReviewViewModel.gameId != gameId) return@launch
             startAnalysis()
         }
     }
@@ -360,8 +373,35 @@ class ReviewViewModel(
     }
 
     /**
-     * Chooses Quick, Normal or Deep. When a review is saved at that speed, it is shown from the
-     * first move; else the speed is the target of the next review run. Ignored while a run is on.
+     * The main Review game button: runs the main speed (Normal, or Quick on a slow phone),
+     * or shows that saved review when it is already complete. The Deep check button uses
+     * [deepCheck].
+     */
+    fun reviewMain() = startAtSpeed(mainSpeed)
+
+    /** The smaller Deep check button. Deep is never picked by the app itself. */
+    fun deepCheck() = startAtSpeed(ReviewSpeed.DEEP)
+
+    /** Runs [speed], or shows its saved review when it is already complete. */
+    private fun startAtSpeed(speed: ReviewSpeed) {
+        if (reviewRunning) return
+        val moves = game?.moveCount ?: 0
+        val saved = reviews[speed]
+        if (saved != null && saved.completed && saved.pliesDone >= moves) {
+            selectSpeed(speed)
+            return
+        }
+        if (reviewSpeed != speed) {
+            reviewSpeed = speed
+            applyReview()
+            refresh()
+        }
+        startReview()
+    }
+
+    /**
+     * Shows the saved review of [speed] from the first move, or makes it the target of the
+     * next run. Ignored while a run is on. The screen calls this only to show a saved review.
      */
     fun selectSpeed(speed: ReviewSpeed) {
         if (reviewRunning || reviewSpeed == speed) return
@@ -628,7 +668,8 @@ class ReviewViewModel(
     }
 
     private fun clearReview() {
-        reviewSpeed = ReviewSpeed.NORMAL
+        mainSpeed = mainReviewSpeed(calibrationNps)
+        reviewSpeed = mainSpeed
         reviewRunning = false
         reviewCompleted = false
         reviewDone = 0
@@ -664,11 +705,29 @@ class ReviewViewModel(
         return map
     }
 
-    /** The speed to show on open: the default when its review is saved, else the first saved one. */
-    private fun pickSpeed(latestNps: Long?): ReviewSpeed {
-        val default = ReviewSpeed.defaultFor(latestNps)
-        if (reviews.containsKey(default)) return default
-        return ReviewSpeed.entries.firstOrNull { reviews.containsKey(it) } ?: default
+    /** The speed to show on open: the deepest saved review, else the main speed. */
+    private fun pickSpeed(): ReviewSpeed = deepestSavedSpeed(reviews.keys) ?: mainSpeed
+
+    /**
+     * The one fixed short calibration search. It runs only when no result is stored, and its
+     * nodes per second are stored. A slow phone gets Quick for the main Review game button.
+     */
+    private suspend fun runCalibration() {
+        val store = calibration ?: return
+        val manager = ensureEngine() ?: return
+        val result = runCatching {
+            reviewSearch(manager, GameState.START_FEN, CALIBRATION_LIMITS, clockNanos)
+        }.getOrNull() ?: return
+        val nps = result.nodesPerSecond
+        if (nps <= 0L) return
+        calibrationNps = nps
+        runCatching { store.writeNps(nps) }
+        mainSpeed = mainReviewSpeed(nps)
+        if (!reviews.containsKey(reviewSpeed)) {
+            reviewSpeed = pickSpeed()
+            applyReview()
+        }
+        refresh()
     }
 
     /** Shows the saved review of the chosen speed: its plies, progress and done state. */
@@ -869,6 +928,7 @@ class ReviewViewModel(
             analysisFailed = analysisFailed,
             flag = flag,
             reviewSpeed = reviewSpeed,
+            mainSpeed = mainSpeed,
             reviewCompletedSpeeds = completedSpeeds,
             reviewRunning = reviewRunning,
             reviewCompleted = reviewCompleted,

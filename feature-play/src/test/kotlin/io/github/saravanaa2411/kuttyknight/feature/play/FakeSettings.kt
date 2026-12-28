@@ -27,6 +27,7 @@ class FakeSettings(
     private val text = MutableStateFlow(initialTextSize)
     private val coordinates = MutableStateFlow(initialCoordinates)
     private val botChat = MutableStateFlow(initialBotChat)
+    private val reviewCalibration = MutableStateFlow<Long?>(null)
 
     /** The last hints value the app stored, or null when it stored nothing. */
     var stored: Boolean? = null
@@ -58,6 +59,10 @@ class FakeSettings(
 
     /** The last bot chat value the app stored, or null when it stored nothing. */
     var storedBotChat: Boolean? = null
+        private set
+
+    /** The last review calibration value the app stored, or null when it stored nothing. */
+    var storedReviewCalibrationNps: Long? = null
         private set
 
     override val hintsEnabled: Flow<Boolean> = hints
@@ -114,6 +119,13 @@ class FakeSettings(
     override suspend fun setBotChatEnabled(enabled: Boolean) {
         storedBotChat = enabled
         botChat.value = enabled
+    }
+
+    override val reviewCalibrationNps: Flow<Long?> = reviewCalibration
+
+    override suspend fun setReviewCalibrationNps(nps: Long) {
+        storedReviewCalibrationNps = nps
+        reviewCalibration.value = nps
     }
 
     /** Lets a test change the bot chat setting from outside the screen. */

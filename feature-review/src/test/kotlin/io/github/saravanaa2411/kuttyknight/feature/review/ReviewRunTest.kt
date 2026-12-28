@@ -64,6 +64,18 @@ class ReviewRunTest {
     }
 
     /** A view model with a fake engine that answers at once. */
+    /** The stored calibration result in memory, for the speed choice tests. */
+    private class FakeCalibrationStore(var nps: Long? = null) : ReviewCalibrationStore {
+        var writes = 0
+
+        override suspend fun readNps(): Long? = nps
+
+        override suspend fun writeNps(nps: Long) {
+            writes++
+            this.nps = nps
+        }
+    }
+
     private class Harness(
         private val games: List<SavedGame>,
         val reviewRepository: InMemoryReviewRepository = InMemoryReviewRepository(),
@@ -71,6 +83,7 @@ class ReviewRunTest {
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = UnconfinedTestDispatcher(),
         private val cores: Int = 8,
         private val logger: (String) -> Unit = {},
+        private val calibration: ReviewCalibrationStore? = null,
     ) {
         var enginesCreated = 0
             private set
@@ -90,6 +103,7 @@ class ReviewRunTest {
             dispatcher = dispatcher,
             cores = cores,
             logger = logger,
+            calibration = calibration,
         )
     }
 
@@ -342,59 +356,138 @@ class ReviewRunTest {
     }
 
     @Test
-    fun defaultSpeedComesFromTheMeasuredNodesPerSecondAndAFinishedReviewDoesNotRunAgain() {
-        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(null))
-        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(0))
-        assertEquals(ReviewSpeed.QUICK, ReviewSpeed.defaultFor(50_000))
-        assertEquals(ReviewSpeed.NORMAL, ReviewSpeed.defaultFor(200_000))
-        assertEquals(ReviewSpeed.DEEP, ReviewSpeed.defaultFor(900_000))
-
-        val repository = InMemoryReviewRepository()
-        val game = savedGame(1L, "1. e4 e5 *")
-        val fastFake = FakeEngineProcess().apply {
-            infoLines = listOf("info depth 1 multipv 1 score cp 10 nodes 90000 nps 900000 time 1 pv e2e4")
+    fun mainSpeedIsNormalExceptQuickOnASlowPhoneAndNeverDeep() {
+        // The rule: Normal, or Quick only from a slow calibration result. Deep is never picked.
+        assertEquals(ReviewSpeed.NORMAL, mainReviewSpeed(null))
+        assertEquals(ReviewSpeed.NORMAL, mainReviewSpeed(0))
+        assertEquals(ReviewSpeed.QUICK, mainReviewSpeed(50_000))
+        assertEquals(ReviewSpeed.QUICK, mainReviewSpeed(149_999))
+        assertEquals(ReviewSpeed.NORMAL, mainReviewSpeed(150_000))
+        assertEquals(ReviewSpeed.NORMAL, mainReviewSpeed(900_000))
+        assertEquals(ReviewSpeed.NORMAL, mainReviewSpeed(10_000_000))
+        for (nps in listOf(null, 0L, 1_000L, 100_000L, 200_000L, 5_000_000L)) {
+            assertTrue("Deep is never the main speed", mainReviewSpeed(nps) != ReviewSpeed.DEEP)
         }
-        val first = Harness(listOf(game), reviewRepository = repository, fake = fastFake)
+    }
+
+    @Test
+    fun oneStoredCalibrationSearchDecidesQuickOrNormalAndNeverUsesTheLastReview() {
+        val store = FakeCalibrationStore()
+        val slowFake = FakeEngineProcess().apply {
+            infoLines = listOf("info depth 1 multipv 1 score cp 10 nodes 10000 nps 50000 time 1 pv e2e4")
+        }
+        val first = Harness(listOf(savedGame(1L, "1. e4 e5 *")), fake = slowFake, calibration = store)
         first.viewModel.open(1L)
-        assertEquals("No measurement yet", ReviewSpeed.NORMAL, first.viewModel.uiState.value.reviewSpeed)
 
-        first.viewModel.startReview()
+        val opened = first.viewModel.uiState.value
+        assertEquals(ReviewSpeed.QUICK, opened.mainSpeed)
+        assertEquals(ReviewSpeed.QUICK, opened.reviewSpeed)
+        assertEquals(50_000L, store.nps)
+        assertEquals(1, store.writes)
+        // One fixed short calibration search, then the analysis search of the shown position.
+        assertEquals(
+            1,
+            first.fake.commands("go depth $CALIBRATION_DEPTH movetime $CALIBRATION_TIME_MS").size,
+        )
+        assertEquals(2, first.fake.commands("go").size)
 
-        assertTrue(first.viewModel.uiState.value.reviewCompleted)
-        assertEquals(900_000L, runBlocking { repository.load(1L, "normal") }!!.nodesPerSecond)
-
-        // A new screen for the same game would pick Deep from the measured speed, but only the
-        // Normal review is saved, so it shows that review from the first move.
-        val second = Harness(listOf(game), reviewRepository = repository)
+        // The stored result is reused: no new calibration search on the next review screen.
+        val second = Harness(listOf(savedGame(1L, "1. e4 e5 *")), calibration = store)
         second.viewModel.open(1L)
-        val state = second.viewModel.uiState.value
-        assertEquals(ReviewSpeed.NORMAL, state.reviewSpeed)
-        assertEquals(setOf(ReviewSpeed.NORMAL), state.reviewCompletedSpeeds)
-        assertTrue(state.reviewCompleted)
-        assertEquals(2, state.reviewDone)
-        assertEquals(2, state.reviewTotal)
-        assertEquals(1, state.currentIndex)
-        val searchCountAtOpen = second.fake.commands("go").size
-
-        second.viewModel.startReview()
-
-        assertEquals("A finished review does not run again", searchCountAtOpen, second.fake.commands("go").size)
+        assertEquals(ReviewSpeed.QUICK, second.viewModel.uiState.value.mainSpeed)
+        assertTrue(second.fake.commands("go depth $CALIBRATION_DEPTH movetime $CALIBRATION_TIME_MS").isEmpty())
         assertEquals(1, second.fake.commands("go").size)
 
-        // Deep has no review yet, so it can run and keeps the Normal review as it is.
-        second.viewModel.selectSpeed(ReviewSpeed.DEEP)
-        assertFalse(second.viewModel.uiState.value.reviewCompleted)
-        assertEquals(setOf(ReviewSpeed.NORMAL), second.viewModel.uiState.value.reviewCompletedSpeeds)
-        second.viewModel.startReview()
+        // The main button on the slow phone runs Quick, and Quick is what is saved.
+        second.viewModel.reviewMain()
+        assertTrue(second.viewModel.uiState.value.reviewCompleted)
+        assertEquals(ReviewSpeed.QUICK, second.viewModel.uiState.value.reviewSpeed)
+        assertTrue(runBlocking { second.reviewRepository.load(1L, "quick") }!!.completed)
+        assertNull(runBlocking { second.reviewRepository.load(1L, "normal") })
+        assertNull(runBlocking { second.reviewRepository.load(1L, "deep") })
 
-        val afterDeep = second.viewModel.uiState.value
+        // A fast phone gets Normal, even when its reviews measure a different speed.
+        val fastStore = FakeCalibrationStore(nps = 900_000L)
+        val fast = Harness(listOf(savedGame(1L, "1. e4 e5 *")), calibration = fastStore)
+        fast.viewModel.open(1L)
+        assertEquals(ReviewSpeed.NORMAL, fast.viewModel.uiState.value.mainSpeed)
+        fast.viewModel.reviewMain()
+        assertTrue(runBlocking { fast.reviewRepository.load(1L, "normal") }!!.completed)
+        assertEquals("A stored result runs no calibration search", 0, fastStore.writes)
+        assertTrue(fast.fake.commands("go depth $CALIBRATION_DEPTH movetime $CALIBRATION_TIME_MS").isEmpty())
+        // The last review's measured speed never changes the main speed.
+        assertEquals(ReviewSpeed.NORMAL, fast.viewModel.uiState.value.mainSpeed)
+    }
+
+    @Test
+    fun anySavedSpeedOpensAndTheDeepestSavedSpeedIsShown() {
+        val repository = InMemoryReviewRepository()
+        val game = savedGame(1L, "1. e4 e5 *")
+        runBlocking {
+            repository.saveMeta(1L, "quick", 2, 2, 100_000L, completed = true)
+            repository.saveMeta(1L, "normal", 2, 2, 100_000L, completed = true)
+        }
+
+        // Quick and Normal saved: Normal is the deepest saved review, so it opens.
+        val both = Harness(listOf(game), reviewRepository = repository)
+        both.viewModel.open(1L)
+        val normalShown = both.viewModel.uiState.value
+        assertEquals(ReviewSpeed.NORMAL, normalShown.reviewSpeed)
+        assertTrue(normalShown.reviewCompleted)
+        assertEquals(setOf(ReviewSpeed.QUICK, ReviewSpeed.NORMAL), normalShown.reviewCompletedSpeeds)
+
+        // Deep saved too: Deep is the deepest, so it opens.
+        runBlocking { repository.saveMeta(1L, "deep", 2, 2, 100_000L, completed = true) }
+        val withDeep = Harness(listOf(game), reviewRepository = repository)
+        withDeep.viewModel.open(1L)
+        assertEquals(ReviewSpeed.DEEP, withDeep.viewModel.uiState.value.reviewSpeed)
+        assertTrue(withDeep.viewModel.uiState.value.reviewCompleted)
+
+        // Only Quick saved (an old review): it still opens.
+        runBlocking {
+            repository.delete(1L, "normal")
+            repository.delete(1L, "deep")
+        }
+        val onlyQuick = Harness(listOf(game), reviewRepository = repository)
+        onlyQuick.viewModel.open(1L)
+        assertEquals(ReviewSpeed.QUICK, onlyQuick.viewModel.uiState.value.reviewSpeed)
+        assertTrue(onlyQuick.viewModel.uiState.value.reviewCompleted)
+    }
+
+    @Test
+    fun reviewMainRunsNormalAndDeepCheckRunsDeepAndAFinishedReviewDoesNotRunAgain() {
+        val harness = Harness(listOf(savedGame(1L, "1. e4 e5 *")))
+        val vm = harness.viewModel
+        vm.open(1L)
+        assertEquals(ReviewSpeed.NORMAL, vm.uiState.value.mainSpeed)
+
+        vm.reviewMain()
+
+        val afterNormal = vm.uiState.value
+        assertTrue(afterNormal.reviewCompleted)
+        assertEquals(ReviewSpeed.NORMAL, afterNormal.reviewSpeed)
+        assertEquals(setOf(ReviewSpeed.NORMAL), afterNormal.reviewCompletedSpeeds)
+        assertTrue(runBlocking { harness.reviewRepository.load(1L, "normal") }!!.completed)
+        val searchesAfterNormal = harness.fake.commands("go").size
+
+        // A finished review does not run again: the main button just shows it.
+        vm.reviewMain()
+        assertEquals(searchesAfterNormal, harness.fake.commands("go").size)
+
+        // Deep check runs Deep and keeps the Normal review.
+        vm.deepCheck()
+        val afterDeep = vm.uiState.value
         assertTrue(afterDeep.reviewCompleted)
         assertEquals(ReviewSpeed.DEEP, afterDeep.reviewSpeed)
         assertEquals(setOf(ReviewSpeed.NORMAL, ReviewSpeed.DEEP), afterDeep.reviewCompletedSpeeds)
-        // 3 searches for 2 plies and 1 analysis search of the first move after the run.
-        assertEquals(4, second.fake.commands("go").size - searchCountAtOpen)
-        assertTrue(runBlocking { repository.load(1L, "normal") }!!.completed)
-        assertTrue(runBlocking { repository.load(1L, "deep") }!!.completed)
+        assertTrue(runBlocking { harness.reviewRepository.load(1L, "normal") }!!.completed)
+        assertTrue(runBlocking { harness.reviewRepository.load(1L, "deep") }!!.completed)
+        assertNull("Deep check never saves a Quick review", runBlocking { harness.reviewRepository.load(1L, "quick") })
+
+        // A finished Deep check does not run again either.
+        val searchesAfterDeep = harness.fake.commands("go").size
+        vm.deepCheck()
+        assertEquals(searchesAfterDeep, harness.fake.commands("go").size)
     }
 
     @Test

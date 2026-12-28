@@ -21,7 +21,10 @@
     <string name="review_quick">Quick</string>
     <string name="review_normal">Normal</string>
     <string name="review_deep">Deep</string>
-    <string name="review_start">Start review</string>
+    <string name="review_game">Review game</string>
+    <string name="review_deep_check">Deep check</string>
+    <string name="review_deep_note">Deep check can take a few minutes.</string>
+    <string name="review_speed_shown">Shown: %1$s review</string>
     <string name="review_resume">Resume review</string>
     <string name="review_cancel">Cancel</string>
     <string name="review_done">Review done</string>

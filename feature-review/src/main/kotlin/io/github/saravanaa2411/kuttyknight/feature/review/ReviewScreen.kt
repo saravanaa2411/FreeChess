@@ -182,17 +182,16 @@ fun ReviewScreen(
                     onCloseVariation = viewModel::closeVariation,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CurrentMoveInfo(state = state, kids = kids)
                 ReviewStatsPanel(
                     state = state,
                     kids = kids,
-                    onKeyMomentClick = viewModel::jumpToMove,
+                    onJumpToMove = viewModel::jumpToMove,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ReviewPanel(
                     state = state,
-                    onSelectSpeed = viewModel::selectSpeed,
-                    onStart = viewModel::startReview,
+                    onReviewGame = viewModel::reviewMain,
+                    onDeepCheck = viewModel::deepCheck,
                     onCancel = viewModel::cancelReview,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -341,14 +340,14 @@ private suspend fun writeDocument(context: Context, uri: Uri, text: String): Boo
     }
 
 /**
- * The game review controls: speed choice, Start/Resume, a progress bar and Cancel. A speed
- * with a saved review shows a tick; a tap on a speed with a saved review shows that review.
+ * The game review controls: the main Review game button (Normal, or Quick on a slow phone),
+ * the smaller Deep check button with its note, progress and Cancel. The speed picker is gone.
  */
 @Composable
 private fun ReviewPanel(
     state: ReviewUiState,
-    onSelectSpeed: (ReviewSpeed) -> Unit,
-    onStart: () -> Unit,
+    onReviewGame: () -> Unit,
+    onDeepCheck: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -356,9 +355,6 @@ private fun ReviewPanel(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (!state.reviewRunning) {
-            SpeedRow(state = state, onSelectSpeed = onSelectSpeed)
-        }
         when {
             state.reviewRunning -> {
                 Row(
@@ -381,19 +377,13 @@ private fun ReviewPanel(
                 )
             }
 
-            state.reviewCompleted -> Text(
-                text = stringResource(
-                    if (state.reviewCompletedSpeeds.size == ReviewSpeed.entries.size) {
-                        R.string.review_all_done
-                    } else {
-                        R.string.review_done
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
             else -> {
-                if (state.reviewDone > 0) {
+                if (state.reviewCompleted) {
+                    Text(
+                        text = stringResource(R.string.review_done),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else if (state.reviewDone > 0) {
                     Text(
                         text = stringResource(R.string.review_paused, state.reviewDone, state.reviewTotal),
                         style = MaterialTheme.typography.bodyMedium,
@@ -404,14 +394,42 @@ private fun ReviewPanel(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onStart) {
+                val mainDone = state.mainSpeed in state.reviewCompletedSpeeds
+                val deepDone = ReviewSpeed.DEEP in state.reviewCompletedSpeeds
+                if (!mainDone) {
+                    val mainPartial = state.reviewSpeed == state.mainSpeed && state.reviewDone > 0
+                    Button(onClick = onReviewGame) {
                         Text(
                             stringResource(
-                                if (state.reviewDone > 0) R.string.review_resume else R.string.review_start,
+                                if (mainPartial) R.string.review_resume else R.string.review_game,
                             ),
                         )
                     }
+                }
+                if (!deepDone) {
+                    TextButton(onClick = onDeepCheck) {
+                        Text(stringResource(R.string.review_deep_check))
+                    }
+                    Text(
+                        text = stringResource(R.string.review_deep_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (mainDone || deepDone) {
+                    val shown = if (state.reviewSpeed == ReviewSpeed.DEEP && deepDone) {
+                        ReviewSpeed.DEEP
+                    } else {
+                        state.mainSpeed
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.review_speed_shown,
+                            stringResource(speedLabel(shown)),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (state.reviewFailed) {
                     Text(
@@ -428,68 +446,10 @@ private fun ReviewPanel(
     }
 }
 
-/** Quick, Normal and Deep. A speed with a saved review gets a tick after its name. */
-@Composable
-private fun SpeedRow(state: ReviewUiState, onSelectSpeed: (ReviewSpeed) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        ReviewSpeed.entries.forEach { speed ->
-            val selected = speed == state.reviewSpeed
-            val done = speed in state.reviewCompletedSpeeds
-            val name = stringResource(speedLabel(speed))
-            TextButton(onClick = { onSelectSpeed(speed) }) {
-                Text(
-                    text = if (done) stringResource(R.string.review_speed_done, name) else name,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-            }
-        }
-    }
-}
-
 private fun speedLabel(speed: ReviewSpeed): Int = when (speed) {
     ReviewSpeed.QUICK -> R.string.review_quick
     ReviewSpeed.NORMAL -> R.string.review_normal
     ReviewSpeed.DEEP -> R.string.review_deep
-}
-
-/** The label and eval of the shown move, each only when it exists. */
-@Composable
-private fun CurrentMoveInfo(state: ReviewUiState, kids: Boolean) {
-    val orientation = state.board?.orientation ?: Color.WHITE
-    val evalText = scoreText(state.moveEval, orientation)
-    val label = state.moveLabel
-    if (label == null && evalText == null) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (label != null) {
-            Text(
-                text = moveNote(label, state.moveLoss, kids),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        evalText?.let { eval ->
-            val whiteWord = stringResource(R.string.review_side_white)
-            val blackWord = stringResource(R.string.review_side_black)
-            val description = evalBarDescription(state.moveEval, whiteWord, blackWord) ?: eval
-            Text(
-                text = eval,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-            )
-        }
-    }
 }
 
 /** "Mistake · loss 24%" in Adult words, or the Kids words; the loss only when it is not zero. */

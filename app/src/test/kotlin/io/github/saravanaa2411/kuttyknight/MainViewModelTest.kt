@@ -1,7 +1,9 @@
 package io.github.saravanaa2411.kuttyknight
 
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
+import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
+import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
@@ -17,6 +19,7 @@ import io.github.saravanaa2411.kuttyknight.core.engine.FakeEngineProcess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -74,6 +77,7 @@ class MainViewModelTest {
     private class FakeSettings(initialMode: AppMode?) : SettingsRepository {
         private val modeFlow = MutableStateFlow(initialMode)
         private val textSizeFlow = MutableStateFlow(AppTextSize.NORMAL)
+        private val calibrationFlow = MutableStateFlow<Long?>(null)
 
         var storedMode: AppMode? = null
         var storedSound: Boolean? = null
@@ -83,6 +87,7 @@ class MainViewModelTest {
         var storedHints: Boolean? = null
         var storedHaptics: Boolean? = null
         var storedBotChat: Boolean? = null
+        var storedReviewCalibrationNps: Long? = null
 
         override val mode: Flow<AppMode?> = modeFlow
         override val soundEnabled: Flow<Boolean> = flowOf(true)
@@ -92,6 +97,7 @@ class MainViewModelTest {
         override val textSize: Flow<AppTextSize> = textSizeFlow
         override val showCoordinates: Flow<Boolean> = flowOf(true)
         override val botChatEnabled: Flow<Boolean> = flowOf(true)
+        override val reviewCalibrationNps: Flow<Long?> = calibrationFlow
 
         override suspend fun setMode(mode: AppMode) {
             storedMode = mode
@@ -125,6 +131,11 @@ class MainViewModelTest {
 
         override suspend fun setBotChatEnabled(enabled: Boolean) {
             storedBotChat = enabled
+        }
+
+        override suspend fun setReviewCalibrationNps(nps: Long) {
+            storedReviewCalibrationNps = nps
+            calibrationFlow.value = nps
         }
     }
 
@@ -317,6 +328,83 @@ class MainViewModelTest {
         assertTrue(vm.onBack())
         assertEquals(AppScreen.PLAY, vm.screen)
         vm.play.close()
+    }
+
+    @Test
+    fun returningToTheReviewScreenFromTheBackgroundNeverStartsTwoEngines() {
+        val pgn = "1. e4 e5 2. Nf3 *"
+        val state = GameState.fromPgn(pgn)!!
+        val saved = SavedGame(
+            id = 3L,
+            startedAt = 1_000L,
+            updatedAt = 2_000L,
+            pgn = pgn,
+            fen = state.toFen(),
+            humanColor = Color.WHITE,
+            level = 5,
+            outcome = GameOutcome.WHITE_WINS,
+            title = null,
+            moveCount = state.uciHistory.size,
+        )
+        val gameRepository = object : GameRepository {
+            override suspend fun save(id: Long?, record: GameRecord): Long = id ?: 1L
+            override suspend fun importGame(record: GameRecord): Long = 1L
+            override suspend fun discard(id: Long) = Unit
+            override suspend fun unfinished(): SavedGame? = null
+            override fun observeGames(): Flow<List<SavedGame>> = flowOf(listOf(saved))
+            override suspend fun game(id: Long): SavedGame? = saved.takeIf { it.id == id }
+            override suspend fun delete(id: Long) = Unit
+            override suspend fun abandonUnfinished() = Unit
+        }
+        val engines = CopyOnWriteArrayList<FakeEngineProcess>()
+        val vm = MainViewModel(
+            createEngine = {
+                EngineManager(
+                    createProcess = { FakeEngineProcess().also { engines += it } },
+                    handshakeTimeoutMillis = 2_000,
+                )
+            },
+            repository = gameRepository,
+            reviewRepository = EmptyReviewRepository(),
+            settings = FakeSettings(AppMode.ADULT),
+        )
+        fun await(what: String, condition: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline) {
+                if (condition()) return
+                Thread.sleep(20)
+            }
+            fail("Timed out waiting until $what")
+        }
+
+        // A game is on in play: its engine runs.
+        vm.play.startGame()
+        vm.play.startSession()
+        await("the play engine is ready") { vm.play.uiState.value.engineReady }
+        assertEquals(1, engines.count { it.isAliveNow })
+
+        // The review screen opens from My games: only the review engine runs.
+        vm.openGames()
+        vm.openReview(3L)
+        await("the review game is loaded and analysed") {
+            vm.screen == AppScreen.REVIEW && vm.review.uiState.value.game != null && !vm.review.uiState.value.busy
+        }
+        assertEquals("Only the review engine runs", 1, engines.count { it.isAliveNow })
+
+        // Background and return: the play engine must not start behind the review screen.
+        vm.onAppBackgrounded()
+        await("both engines are stopped in the background") { engines.none { it.isAliveNow } }
+        vm.onAppForegrounded()
+        await("the review analysis runs after the return") {
+            engines.any { it.isAliveNow } && !vm.review.uiState.value.busy
+        }
+        Thread.sleep(500)
+        assertEquals(
+            "Never more than one Stockfish after background and return",
+            1,
+            engines.count { it.isAliveNow },
+        )
+        assertFalse("The play engine stays off behind the review screen", vm.play.uiState.value.engineReady)
     }
 
     @Test

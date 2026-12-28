@@ -440,6 +440,8 @@ class PlayViewModel(
 
     /** Starts the engine on a background thread. Safe to call more than once. */
     fun startSession() {
+        // The play screen is in front or the app came back on it, so the engine may run.
+        appInBackground = false
         if (engine != null || startJob?.isActive == true) {
             maybeEngineTurn()
             return
@@ -487,8 +489,10 @@ class PlayViewModel(
      * two engines never run together.
      */
     suspend fun stopSessionAndWait() {
-        val manager = detachEngine() ?: return
-        runCatching { manager.stop() }
+        val manager = detachEngine()
+        if (manager != null) runCatching { manager.stop() }
+        // A stop started earlier must be gone before another engine starts.
+        stopJob?.join()
     }
 
     /** Frees the engine of this session and returns it, or null when there is none. */
@@ -514,9 +518,17 @@ class PlayViewModel(
         detachEngine()?.let(::stopEngineLater)
     }
 
-    /** The app came back. The engine starts again, and moves if it is its turn. */
-    fun onAppForegrounded() {
-        appInBackground = false
+    /**
+     * The app came back. The play engine starts again only when the play screen is in front
+     * ([screenActive]); behind the review or engine test screen it stays off, so two engines
+     * never run.
+     */
+    fun onAppForegrounded(screenActive: Boolean = true) {
+        appInBackground = !screenActive
+        if (!screenActive) {
+            detachEngine()?.let(::stopEngineLater)
+            return
+        }
         if (!gameStarted || resigned || engineError != null) return
         startSession()
     }

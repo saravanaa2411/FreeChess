@@ -19,6 +19,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.PlayViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPlayer
 import io.github.saravanaa2411.kuttyknight.feature.review.NoStallMonitor
+import io.github.saravanaa2411.kuttyknight.feature.review.ReviewCalibrationStore
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewViewModel
 import io.github.saravanaa2411.kuttyknight.feature.review.StallMonitor
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The screens the app shows during M1. */
@@ -61,6 +63,18 @@ class MainViewModel(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Settings store, used by the one-time review calibration result. */
+    private val settingsStore: SettingsRepository = settings
+
+    /** Keeps the one fixed short calibration search result in DataStore. */
+    private val reviewCalibration = object : ReviewCalibrationStore {
+        override suspend fun readNps(): Long? = settingsStore.reviewCalibrationNps.first()
+
+        override suspend fun writeNps(nps: Long) {
+            settingsStore.setReviewCalibrationNps(nps)
+        }
+    }
+
     /** The game against the engine. It is never recreated when the screen changes. */
     val play: PlayViewModel = PlayViewModel(
         createEngine = createEngine,
@@ -94,6 +108,7 @@ class MainViewModel(
         bots = bots,
         reportEnvironment = reportEnvironment,
         newStallMonitor = newStallMonitor,
+        calibration = reviewCalibration,
     )
 
     /** The engine of the Engine test screen, or null while that screen is closed. */
@@ -228,6 +243,24 @@ class MainViewModel(
     fun closeSettings() {
         if (screen != AppScreen.SETTINGS) return
         screen = screenBeforeSettings
+    }
+
+    /**
+     * The whole app went to the background: stop the play engine and the review engine, so no
+     * engine stays alive. Both screens wait until the app comes back.
+     */
+    fun onAppBackgrounded() {
+        play.onAppBackgrounded()
+        review.onAppBackgrounded()
+    }
+
+    /**
+     * The whole app came back. Only the screen in front may start its engine, so the play
+     * engine never starts behind the review screen or the engine test screen.
+     */
+    fun onAppForegrounded() {
+        play.onAppForegrounded(screenActive = screen == AppScreen.PLAY)
+        if (screen == AppScreen.REVIEW) review.onAppForegrounded()
     }
 
     /** Stops the engine and its search when the activity goes away for good. */

@@ -59,13 +59,11 @@ class MainActivity : ComponentActivity() {
      */
     private val appLifecycle = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
-            viewModel.play.onAppBackgrounded()
-            viewModel.review.onAppBackgrounded()
+            viewModel.onAppBackgrounded()
         }
 
         override fun onStart(owner: LifecycleOwner) {
-            viewModel.play.onAppForegrounded()
-            viewModel.review.onAppForegrounded()
+            viewModel.onAppForegrounded()
         }
     }
 
