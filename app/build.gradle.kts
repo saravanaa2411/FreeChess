@@ -6,6 +6,19 @@ plugins {
 // Debug and CI builds use arm64-v8a only. Add -PallAbis=true for all three ABIs.
 val allAbis = providers.gradleProperty("allAbis").map(String::toBoolean).getOrElse(false)
 
+// Short git commit hash for the debug timing report; "unknown" when git is not there.
+fun gitCommitHash(): String = try {
+    val process = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+        .directory(rootDir)
+        .redirectErrorStream(true)
+        .start()
+    val text = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    process.waitFor()
+    text.ifEmpty { "unknown" }
+} catch (e: Exception) {
+    "unknown"
+}
+
 android {
     namespace = "io.github.saravanaa2411.kuttyknight"
     compileSdk {
@@ -20,6 +33,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // Debug timing report shows the commit that built the app.
+        buildConfigField("String", "GIT_COMMIT", "\"${gitCommitHash()}\"")
 
         // Debug and CI builds ship arm64 only, to keep the APK near 100 MB.
         // Build the other ABIs with: ./gradlew assembleDebug -PallAbis=true
@@ -74,6 +89,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -3,6 +3,7 @@ package io.github.saravanaa2411.kuttyknight
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -40,6 +41,9 @@ import io.github.saravanaa2411.kuttyknight.feature.play.ModeChoiceScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPoolPlayer
+import io.github.saravanaa2411.kuttyknight.feature.review.AndroidStallMonitor
+import io.github.saravanaa2411.kuttyknight.feature.review.ReviewBenchmarkPanel
+import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.VibratorHaptics
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
@@ -83,6 +87,19 @@ class MainActivity : ComponentActivity() {
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull().orEmpty()
+        // Debug-only timing report facts. Release builds get null and show no report.
+        val reportEnvironment = if (debuggable) {
+            ReviewReportEnvironment(
+                appVersion = versionName,
+                gitCommit = BuildConfig.GIT_COMMIT,
+                phoneModel = Build.MODEL,
+                androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                cores = Runtime.getRuntime().availableProcessors(),
+                ramBytes = totalRamBytes(),
+            )
+        } else {
+            null
+        }
         // The sounds load once and stay until the view model goes away.
         val soundPlayer = SoundPoolPlayer(applicationContext)
         val haptics = VibratorHaptics(applicationContext)
@@ -102,6 +119,8 @@ class MainActivity : ComponentActivity() {
                     haptics = haptics,
                     bots = bots,
                     botMessages = botMessages,
+                    reportEnvironment = reportEnvironment,
+                    newStallMonitor = { AndroidStallMonitor() },
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
@@ -135,10 +154,22 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = viewModel::showPlay) {
                                 Text(stringResource(R.string.back_to_play))
                             }
+                            val benchmarkEnvironment = viewModel.reportEnvironment
                             EngineTestScreen(
                                 manager = viewModel.engineTestManager,
                                 bots = viewModel.bots,
                                 modifier = Modifier.weight(1f),
+                                benchmark = benchmarkEnvironment?.let { env ->
+                                    { enabled, onRunningChange ->
+                                        ReviewBenchmarkPanel(
+                                            manager = viewModel.engineTestManager,
+                                            environment = env,
+                                            enabled = enabled,
+                                            newStallMonitor = { AndroidStallMonitor() },
+                                            onRunningChange = onRunningChange,
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
@@ -203,10 +234,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The engine memory options for the RAM of this phone. */
-    private fun engineOptions(): EngineOptions {
+    private fun engineOptions(): EngineOptions =
+        EngineMemory.optionsFor(totalRamBytes())
+
+    /** Total RAM of this phone in bytes. */
+    private fun totalRamBytes(): Long {
         val activityManager = getSystemService(ActivityManager::class.java)
         val info = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(info)
-        return EngineMemory.optionsFor(info.totalMem)
+        return info.totalMem
     }
 }

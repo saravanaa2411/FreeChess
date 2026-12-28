@@ -18,7 +18,10 @@ import io.github.saravanaa2411.kuttyknight.feature.play.Haptics
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPlayer
+import io.github.saravanaa2411.kuttyknight.feature.review.NoStallMonitor
+import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewViewModel
+import io.github.saravanaa2411.kuttyknight.feature.review.StallMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,6 +53,10 @@ class MainViewModel(
     haptics: Haptics = Haptics.None,
     bots: List<Bot> = emptyList(),
     botMessages: BotMessages = BotMessages(0, emptyMap(), emptyMap()),
+    /** Device and app facts for the debug timing report; null in release builds. */
+    val reportEnvironment: ReviewReportEnvironment? = null,
+    /** Makes the monitor that finds main-thread stalls over 700 ms. */
+    private val newStallMonitor: () -> StallMonitor = { NoStallMonitor },
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -85,6 +92,8 @@ class MainViewModel(
         // The review log: nodes per second and elapsed time per search and per run.
         logger = { message -> runCatching { android.util.Log.i("Review", message) } },
         bots = bots,
+        reportEnvironment = reportEnvironment,
+        newStallMonitor = newStallMonitor,
     )
 
     /** The engine of the Engine test screen, or null while that screen is closed. */

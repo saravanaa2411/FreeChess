@@ -70,4 +70,8 @@ data class ReviewUiState(
     val reviewTotal: Int = 0,
     /** True when the last review run failed. */
     val reviewFailed: Boolean = false,
+    /** True while a review run is on; the screen stays on. */
+    val keepScreenOn: Boolean = false,
+    /** Debug timing report of the last run, or null when there is none. */
+    val reviewReport: String? = null,
 )

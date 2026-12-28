@@ -31,6 +31,8 @@ internal class ReviewRunner(
     private val repository: ReviewRepository,
     /** Writes the review log lines: nodes per second and time of each search and of the run. */
     private val log: (String) -> Unit = {},
+    /** Monotonic clock in nanoseconds; tests pass a fake clock. */
+    private val clockNanos: () -> Long = System::nanoTime,
 ) {
 
     /**
@@ -43,8 +45,20 @@ internal class ReviewRunner(
         pgn: String,
         speed: ReviewSpeed,
         onProgress: (done: Int, total: Int, nodesPerSecond: Long) -> Unit,
+    ) = run(gameId, pgn, speed, null, onProgress)
+
+    /**
+     * Same as [run], and records each search in [timing] when it is given (debug reports).
+     * [timing] comes before [onProgress] so a trailing lambda still binds to [onProgress].
+     */
+    suspend fun run(
+        gameId: Long,
+        pgn: String,
+        speed: ReviewSpeed,
+        timing: ReviewTimingTracker?,
+        onProgress: (done: Int, total: Int, nodesPerSecond: Long) -> Unit,
     ) {
-        val runStart = System.nanoTime()
+        val runStart = clockNanos()
         val positions = reviewPositions(pgn) ?: throw ReviewRunException(UNREADABLE)
         val total = positions.moveCount
         val existing = repository.load(gameId, speed.stored)
@@ -58,6 +72,7 @@ internal class ReviewRunner(
 
         if (total == 0) {
             repository.saveMeta(gameId, speed.stored, 0, 0, null, completed = true)
+            timing?.addResumed(total + 1)
             logRun(gameId, speed, 0, runStart, measuredNps)
             onProgress(0, 0, measuredNps)
             return
@@ -71,6 +86,7 @@ internal class ReviewRunner(
                 measuredNps.takeIf { it > 0 },
                 completed = true,
             )
+            timing?.addResumed(total + 1)
             logRun(gameId, speed, 0, runStart, measuredNps)
             onProgress(done, total, measuredNps)
             return
@@ -82,11 +98,14 @@ internal class ReviewRunner(
             saved != null && stored.containsKey(done + 1) -> done + 1
             else -> 0
         }
+        // Positions before this one come from saved data and are not searched again.
+        timing?.addResumed(position)
 
         var searches = 0
         while (position <= total) {
             val result = search(position, positions.fens[position], speed.limits)
             searches++
+            timing?.onSearch(position, result)
             log(
                 "review search game=$gameId speed=${speed.stored} position=$position " +
                     "depth=${speed.depth} movetime=${speed.moveTimeMs} " +
@@ -157,7 +176,7 @@ internal class ReviewRunner(
         )
     }
 
-    private fun elapsedMillis(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000
+    private fun elapsedMillis(startNanos: Long): Long = (clockNanos() - startNanos) / 1_000_000
 
     /** True when [review] can be resumed as it is. */
     private fun matches(review: GameReview, total: Int): Boolean {
@@ -175,28 +194,8 @@ internal class ReviewRunner(
     }
 
     /** One MultiPV 1 search at full strength; the engine manager restores the old settings. */
-    private suspend fun search(position: Int, fen: String, limits: SearchLimits): SearchResult {
-        val request = AnalysisRequest(fen = fen, limits = limits, lines = 1)
-        val start = System.nanoTime()
-        var done: AnalysisUpdate.Done? = null
-        var nps = 0L
-        manager.analyzePosition(request).collect { update ->
-            when (update) {
-                is AnalysisUpdate.Progress -> if (update.nodesPerSecond > nps) nps = update.nodesPerSecond
-                is AnalysisUpdate.Done -> done = update
-                is AnalysisUpdate.Failed -> throw ReviewRunException(update.message)
-            }
-        }
-        val finished = done ?: throw ReviewRunException(NO_RESULT)
-        val line = finished.lines.firstOrNull { it.rank == 1 } ?: finished.lines.firstOrNull()
-        return SearchResult(
-            bestMove = finished.bestMove ?: line?.firstMove,
-            score = line?.score,
-            nodesPerSecond = nps,
-            elapsedMillis = elapsedMillis(start),
-            flag = finished.flag,
-        )
-    }
+    private suspend fun search(position: Int, fen: String, limits: SearchLimits): MeasuredSearch =
+        reviewSearch(manager, fen, limits, clockNanos)
 
     /**
      * The score after a finished position, from White's point of view: mate for the side that
@@ -208,16 +207,47 @@ internal class ReviewRunner(
         else -> null
     }
 
-    private data class SearchResult(
-        val bestMove: String?,
-        val score: AnalysisScore?,
-        val nodesPerSecond: Long,
-        val elapsedMillis: Long,
-        val flag: PositionFlag = PositionFlag.NONE,
-    )
-
-    private companion object {
-        const val UNREADABLE = "This game cannot be read."
+    companion object {
+        internal const val UNREADABLE = "This game cannot be read."
         const val NO_RESULT = "The engine sent no result."
     }
+}
+
+/** One MultiPV 1 review search at full strength; the engine manager restores the old settings. */
+internal suspend fun reviewSearch(
+    manager: EngineManager,
+    fen: String,
+    limits: SearchLimits,
+    clockNanos: () -> Long,
+): MeasuredSearch {
+    val request = AnalysisRequest(fen = fen, limits = limits, lines = 1)
+    val start = clockNanos()
+    var done: AnalysisUpdate.Done? = null
+    var nps = 0L
+    var nodes = 0L
+    var depth = 0
+    manager.analyzePosition(request).collect { update ->
+        when (update) {
+            is AnalysisUpdate.Progress -> {
+                if (update.nodesPerSecond > nps) nps = update.nodesPerSecond
+                if (update.nodes > nodes) nodes = update.nodes
+                if (update.depth > depth) depth = update.depth
+            }
+
+            is AnalysisUpdate.Done -> done = update
+            is AnalysisUpdate.Failed -> throw ReviewRunException(update.message)
+        }
+    }
+    val finished = done ?: throw ReviewRunException(ReviewRunner.NO_RESULT)
+    val line = finished.lines.firstOrNull { it.rank == 1 } ?: finished.lines.firstOrNull()
+    val lineDepth = finished.lines.maxOfOrNull { it.depth } ?: 0
+    return MeasuredSearch(
+        bestMove = finished.bestMove ?: line?.firstMove,
+        score = line?.score,
+        nodesPerSecond = nps,
+        nodes = nodes,
+        depth = maxOf(depth, lineDepth),
+        elapsedMillis = (clockNanos() - start) / 1_000_000,
+        flag = finished.flag,
+    )
 }

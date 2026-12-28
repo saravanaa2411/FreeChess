@@ -44,6 +44,8 @@ fun EngineTestScreen(
     manager: EngineManager?,
     bots: List<Bot> = emptyList(),
     modifier: Modifier = Modifier,
+    /** Debug-only content with the review benchmark; null hides it. */
+    benchmark: (@Composable (enabled: Boolean, onRunningChange: (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -70,6 +72,7 @@ fun EngineTestScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var smokeRunning by remember { mutableStateOf(false) }
     var smokeText by remember { mutableStateOf("") }
+    var benchmarkRunning by remember { mutableStateOf(false) }
 
     fun runBotSmoke() {
         val engine = manager
@@ -187,7 +190,7 @@ fun EngineTestScreen(
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
         Text("Engine test (temporary)", style = MaterialTheme.typography.titleMedium)
 
-        Button(enabled = !running && !smokeRunning, onClick = ::runTest) {
+        Button(enabled = !running && !smokeRunning && !benchmarkRunning, onClick = ::runTest) {
             Text(if (running) "Running..." else "Run test")
         }
 
@@ -196,7 +199,7 @@ fun EngineTestScreen(
                 text = stringResource(R.string.bot_smoke_hint),
                 style = MaterialTheme.typography.bodySmall,
             )
-            Button(enabled = !running && !smokeRunning && manager != null, onClick = ::runBotSmoke) {
+            Button(enabled = !running && !smokeRunning && !benchmarkRunning && manager != null, onClick = ::runBotSmoke) {
                 Text(
                     if (smokeRunning) {
                         stringResource(R.string.bot_smoke_running)
@@ -210,6 +213,9 @@ fun EngineTestScreen(
                 SelectionContainer {
                     Text(smokeText, style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+            if (benchmark != null) {
+                benchmark(!running && !smokeRunning) { value -> benchmarkRunning = value }
             }
         }
 

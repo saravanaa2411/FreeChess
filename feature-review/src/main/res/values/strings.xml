@@ -73,4 +73,15 @@
     <string name="review_paste_fen_bad">This FEN is not a valid position.</string>
     <string name="review_paste_fen_bad_kids">This is not a chess position we can read.</string>
     <string name="review_pasted_position">Pasted position</string>
+    <string name="review_report_title">Timing report (debug)</string>
+    <string name="review_report_copy">Copy</string>
+    <string name="review_report_share">Share</string>
+    <string name="review_report_copied">Timing report copied</string>
+    <string name="review_report_share_title">Share timing report</string>
+    <string name="benchmark_title">Review benchmark (debug)</string>
+    <string name="benchmark_start">Review benchmark</string>
+    <string name="benchmark_progress">Benchmark move %1$d of %2$d</string>
+    <string name="benchmark_failed">The benchmark stopped. Try again.</string>
+    <string name="benchmark_threads_normal">Normal threads</string>
+    <string name="benchmark_threads_single">1 thread</string>
 </resources>

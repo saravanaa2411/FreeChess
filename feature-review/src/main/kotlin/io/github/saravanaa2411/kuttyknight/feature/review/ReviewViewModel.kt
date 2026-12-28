@@ -17,6 +17,7 @@ import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisUpdate
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineMemory
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineOptions
+import io.github.saravanaa2411.kuttyknight.core.engine.EngineProcessCounter
 import io.github.saravanaa2411.kuttyknight.core.engine.PositionFlag
 import io.github.saravanaa2411.kuttyknight.core.engine.SearchLimits
 import io.github.saravanaa2411.kuttyknight.ui.board.ArrowStyle
@@ -66,6 +67,14 @@ class ReviewViewModel(
     private val logger: (String) -> Unit = {},
     /** The bots, so PGN export can name the bot the human played. */
     private val bots: List<Bot> = emptyList(),
+    /** Device and app facts for the debug timing report; null in release builds (no report). */
+    private val reportEnvironment: ReviewReportEnvironment? = null,
+    /** Monotonic clock in nanoseconds; tests pass a fake clock. */
+    private val clockNanos: () -> Long = System::nanoTime,
+    /** Makes the monitor that finds main-thread stalls over 700 ms. */
+    private val newStallMonitor: () -> StallMonitor = { NoStallMonitor },
+    /** Reads the resident memory of the engine process, in bytes. */
+    private val engineMemoryReader: (Long?) -> Long? = { pid -> pid?.let(EngineMemory::residentBytes) },
 ) {
 
     private val cleanupDispatcher = dispatcher
@@ -137,6 +146,22 @@ class ReviewViewModel(
     /** True when the app went to the background during a review run, so it resumes. */
     private var resumeReviewOnForeground = false
 
+    /** Debug timing report text of the last review run; null in release builds. */
+    @Volatile
+    private var reportText: String? = null
+
+    /** Timing of the run in progress; it stays across a background stop and resume. */
+    @Volatile
+    private var timingTracker: ReviewTimingTracker? = null
+
+    /** Finds main-thread stalls while a review run is on. */
+    @Volatile
+    private var stallMonitor: StallMonitor? = null
+
+    /** Speed and engine threads of the run that the report describes. */
+    private var reportSpeed = ReviewSpeed.NORMAL
+    private var reportThreads = engineOptions.threads
+
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
@@ -150,6 +175,8 @@ class ReviewViewModel(
         reviewJob = null
         reviewRunId++
         oldReview?.cancel()
+        timingTracker = null
+        stopStallMonitor()
         this.gameId = gameId
         loading = true
         failed = false
@@ -365,6 +392,17 @@ class ReviewViewModel(
         oldAnalysis?.cancel()
         busy = false
         reviewFailed = false
+        reportText = null
+        if (reportEnvironment != null) {
+            if (timingTracker == null) {
+                // New run. A resume after the background keeps the old tracker and its times.
+                val positions = reviewPositions(pgn)?.let { it.moveCount + 1 } ?: 0
+                timingTracker = ReviewTimingTracker(positions, reviewSpeed.moveTimeMs, clockNanos)
+                reportSpeed = reviewSpeed
+                reportThreads = engineOptions.threads
+            }
+            if (stallMonitor == null) stallMonitor = newStallMonitor().also { it.start() }
+        }
         reviewRunning = true
         resumeReviewOnForeground = false
         refresh()
@@ -375,18 +413,23 @@ class ReviewViewModel(
                     reviewRunning = false
                     reviewJob = null
                     reviewFailed = true
+                    finishReport(STATUS_FAILED, null, "The engine could not start.")
                     refresh()
                     if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
                 }
                 return@launch
             }
+            var runError: String? = null
             try {
                 // A review uses more threads than play; the old thread count comes back after.
                 // A failure to set the threads is not fatal: the engine then keeps its threads.
-                withContext(NonCancellable) { runCatching { manager.setThreads(EngineMemory.reviewThreads(cores)) } }
-                val runner = ReviewRunner(manager, reviewRepository, logger)
+                val threads = EngineMemory.reviewThreads(cores)
+                withContext(NonCancellable) {
+                    runCatching { manager.setThreads(threads) }.onSuccess { reportThreads = threads }
+                }
+                val runner = ReviewRunner(manager, reviewRepository, logger, clockNanos)
                 val speed = reviewSpeed
-                runner.run(game.gameId, pgn, speed) { done, total, _ ->
+                runner.run(game.gameId, pgn, speed, timingTracker) { done, total, _ ->
                     if (runId != reviewRunId) return@run
                     reviewDone = done
                     reviewTotal = total
@@ -403,6 +446,7 @@ class ReviewViewModel(
                 throw e
             } catch (e: Exception) {
                 if (runId == reviewRunId) reviewFailed = true
+                runError = e.message
             } finally {
                 withContext(NonCancellable) {
                     runCatching { manager.setThreads(engineOptions.threads) }
@@ -410,6 +454,7 @@ class ReviewViewModel(
                 if (runId == reviewRunId) {
                     reviewRunning = false
                     reviewJob = null
+                    finishReport(if (reviewFailed) STATUS_FAILED else STATUS_DONE, manager, runError)
                     loadReviews()
                     refresh()
                     if (!backgrounded && this@ReviewViewModel.game != null) startAnalysis()
@@ -426,6 +471,7 @@ class ReviewViewModel(
         refresh()
         if (!backgrounded && game != null) {
             scope.launch {
+                finishReport(STATUS_CANCELLED, engine)
                 loadReviews()
                 refresh()
                 startAnalysis()
@@ -439,7 +485,12 @@ class ReviewViewModel(
         val runningReview = reviewJob
         val wasReviewRunning = reviewRunning
         resumeReviewOnForeground = wasReviewRunning
-        if (wasReviewRunning) cancelReviewRun()
+        if (wasReviewRunning) {
+            // The run pauses: its time counts only while the app is in front.
+            timingTracker?.pause()
+            timingTracker?.addStallSummary(stopStallMonitor())
+            cancelReviewRun()
+        }
         analysisRunId++
         val analysis = analysisJob
         analysisJob = null
@@ -456,6 +507,7 @@ class ReviewViewModel(
         if (game == null) return
         if (resumeReviewOnForeground) {
             resumeReviewOnForeground = false
+            timingTracker?.resume()
             startReview()
         } else {
             refresh()
@@ -487,6 +539,8 @@ class ReviewViewModel(
         whatIfs = emptyList()
         backgrounded = false
         resumeReviewOnForeground = false
+        timingTracker = null
+        stopStallMonitor()
         clearAnalysis()
         clearReview()
         busy = false
@@ -582,6 +636,7 @@ class ReviewViewModel(
         reviewFailed = false
         backgrounded = false
         resumeReviewOnForeground = false
+        reportText = null
         reviewPlies = emptyMap()
         reviews = emptyMap()
         whatIfs = emptyList()
@@ -820,7 +875,36 @@ class ReviewViewModel(
             reviewDone = reviewDone,
             reviewTotal = reviewTotal,
             reviewFailed = reviewFailed,
+            keepScreenOn = reviewRunning,
+            reviewReport = reportText,
         )
+    }
+
+    /** Builds the debug timing report of the run from the tracker; does nothing in release. */
+    private fun finishReport(status: String, manager: EngineManager?, error: String? = null) {
+        val env = reportEnvironment ?: return
+        val tracker = timingTracker ?: return
+        timingTracker = null
+        tracker.addStallSummary(stopStallMonitor())
+        val memory = runCatching { engineMemoryReader(manager?.pid) }.getOrNull()
+        reportText = tracker.finish().toText(
+            environment = env,
+            speed = reportSpeed,
+            threads = reportThreads,
+            hashMb = engineOptions.hashMb,
+            benchmark = false,
+            status = status,
+            error = error,
+            engineMemoryBytes = memory,
+            aliveEngines = EngineProcessCounter.count,
+        )
+    }
+
+    /** Stops the stall monitor of the run and returns its stalls. */
+    private fun stopStallMonitor(): StallSummary {
+        val monitor = stallMonitor ?: return StallSummary()
+        stallMonitor = null
+        return runCatching { monitor.stop() }.getOrDefault(StallSummary())
     }
 
     /** The arrow of the first move of the selected line. */
@@ -854,5 +938,8 @@ class ReviewViewModel(
     private companion object {
         const val ANALYSIS_DEPTH = 12
         const val MAX_LINES = AnalysisRequest.MAX_LINES
+        const val STATUS_DONE = "done"
+        const val STATUS_CANCELLED = "cancelled"
+        const val STATUS_FAILED = "failed"
     }
 }

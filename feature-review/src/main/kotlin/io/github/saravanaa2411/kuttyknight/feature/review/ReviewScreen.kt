@@ -63,6 +63,7 @@ fun ReviewScreen(
     onBack: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    KeepScreenOn(state.keepScreenOn)
     val kids = mode == AppMode.KIDS
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -420,6 +421,9 @@ private fun ReviewPanel(
                     )
                 }
             }
+        }
+        state.reviewReport?.let { report ->
+            TimingReportCard(report, Modifier.fillMaxWidth())
         }
     }
 }
