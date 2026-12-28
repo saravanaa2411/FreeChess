@@ -13,20 +13,114 @@ KuttyKnight was formerly ChessTeacher / FreeChess.
 
 ## Status
 
-Milestone M1 (board and play vs Stockfish) is done in code. The app has an
-interactive chessboard. You can play a game against Stockfish at Level 1 to 20,
-choose your color, undo a move, start a new game or resign. The app saves the
-game and resumes it when you open it again. It has hints, game sounds, Kids
-mode and Adult mode, and a Settings screen. The temporary engine test screen
-is still there.
+Milestones M1 and M2 are done in code. Milestone M3 (review and analysis) is
+done in code, but it is not marked done yet: the phone timing check (P3.11) is
+still open. The app has an interactive chessboard. You can play a game against
+Stockfish at Level 1 to 20 or against 20 bots, choose your color, undo a move,
+start a new game or resign. The app saves the game and resumes it when you open
+it again. It has hints, game sounds, Kids mode and Adult mode, and a Settings
+screen. Finished games can be reviewed. The temporary engine test screen is
+still there, and debug builds show the review benchmark on it.
 
-The app was not yet tested on a phone. A full game on a device, and the app
-closing the engine when it exits, must be checked on a phone.
+The app was not yet tested on a phone. A full game on a device, the app
+closing the engine when it exits, and the review timing on a phone must be
+checked on a phone.
 
 The engine binaries are built from source. To rebuild them, run
 `tools/build-stockfish.sh` with `ANDROID_NDK_HOME` set.
 
 See [CHESS_APP_SPEC.md](CHESS_APP_SPEC.md) for the scope and the milestones.
+
+## Review and analysis
+
+Open a finished game from My games, or tap the review button on the play
+screen after a game ends.
+
+- **Analysis board:** the board shows the game position with an eval bar and a
+  number, for example `+0.35`, or `M3` when there is a mate in 3 moves. The bar
+  follows the board flip. The top 3 engine lines are shown; tap a line to see
+  its first move as an arrow.
+- **What-if:** play any legal move from the shown position to try it. The
+  engine analyses the new position. Tap **Back to game** to return. A what-if
+  move is one level deep only.
+- **Speeds:** Quick, Normal and Deep. Each position is searched with a depth or
+  a time cap, whichever comes first:
+
+  | Speed | Depth | Time cap per position |
+  |---|---|---|
+  | Quick | 8 | 250 ms |
+  | Normal | 12 | 600 ms |
+  | Deep | 16 | 2000 ms |
+
+  The review does one search per position, so N+1 searches for N plies. The
+  default speed comes from the measured speed of the engine on the phone:
+  below 150,000 nodes per second Quick, from 150,000 to 500,000 Normal, and
+  from 500,000 Deep. Each speed has its own saved review. A cancelled review
+  keeps its done moves and resumes later.
+- **Moves:** the sideways move strip has Previous and Next buttons. Tap a move
+  to jump to it. The shown move has its label and eval.
+- **Move labels:** each move gets a label from the loss in win chance for the
+  side that moved. The loss uses the engine scores before and after the move,
+  changed into a win chance with the same formula everywhere in the app.
+
+  | Label | Adult word | Kids word | Win chance loss |
+  |---|---|---|---|
+  | Best | Best | Best | the engine's best move |
+  | Good | Good | Good | under 5 points |
+  | Inaccuracy | Inaccuracy | Hmm | 5 points or more |
+  | Mistake | Mistake | Oh no | 10 points or more |
+  | Blunder | Blunder | Oops | 15 points or more |
+
+  A move that is the engine's best move is always Best, for example the only
+  legal move in a forced position. After a Mistake or Blunder, the board shows
+  the best move as an arrow. A small win chance change in an already decided
+  position is not a mistake.
+- **Accuracy:** a whole number for White and Black. Each move gets a score from
+  its win chance loss with the Lichess accuracy curve: a loss of 0 points gives
+  100%, 10 points give about 64%, and 20 points give about 41%. A side's
+  accuracy is the average of a volatility-weighted mean and a harmonic mean of
+  its move scores, rounded to whole percent. It is not the same number as on
+  other sites.
+- **Graph and key moments:** a win chance graph over the game with a screen
+  reader description, and a key moments list of every Mistake and Blunder. Tap
+  a key moment to jump to it.
+- **Variations:** under the main line there is the top engine line of the shown
+  position and your what-if moves. A row shows up to 6 moves of an engine line.
+- **PGN and FEN:** Share PGN, Save PGN, Paste FEN and Copy FEN, also on the My
+  games screen. Import a PGN file or pasted PGN text with the system file
+  picker; no storage permission and no network permission are needed. A PGN
+  file with many games lets you choose the game to import. Imported games are
+  saved like normal games and marked as imported.
+- **Timing report:** debug builds show a timing report after a review or a
+  benchmark. You can copy or share it. It lists the app version and commit,
+  phone, Android version, CPU cores, RAM, engine threads and hash, speed,
+  positions searched, total time, average and slowest position, time cap hits,
+  average depth, nodes per second, engine memory, interruptions and main-thread
+  stalls over 700 ms. Release builds show no report.
+
+### Known limits
+
+- Review time on low-end phones is not measured yet. Phone timing is not
+  verified until benchmark reports arrive.
+- One level of variation only. A what-if move is one move deep.
+- Labels depend on search depth. A deeper review can give a move a different
+  label.
+- Accuracy is not the same as on other sites.
+- The analysis board searches the shown position to depth 12 only.
+- App texts and engine error texts are in English only. There are no
+  translations yet.
+- The timing report and the review benchmark appear only in debug builds.
+- Screen reader text, large text, the file picker, the share sheet and the
+  clipboard are not yet checked by hand on a phone.
+
+### Review tests
+
+The review tests are in `feature-review/src/test`: `ReviewRunTest`,
+`MoveLabelTest`, `ReviewGoldenTest` (recorded Stockfish 19 output in
+`src/test/resources/review_golden.txt`), `ReviewStatsTest`, `EvalDisplayTest`,
+`ReviewVariationTest`, `ReviewSpeedTest`, `ReviewAccessibilityTest`,
+`ReviewViewModelTest`, `ReviewTimingTest`, `ReviewReportTest` and
+`ReviewBenchmarkTest`. Run them with `./gradlew test`.
 
 ## How bots work
 
@@ -154,11 +248,27 @@ file, and it stops with an error if a limit is broken.
 |---|---|
 | `app` | Application shell, single activity |
 | `core-chess` | Board, moves, FEN/PGN, game result. Pure Kotlin |
-| `core-engine` | Stockfish process and UCI parser |
-| `core-data` | Room database and repositories |
+| `core-engine` | Stockfish process, UCI parser and one-position analysis |
+| `core-data` | Room database (saved games, game reviews) and repositories |
 | `ui-theme` | Themes and accessibility |
-| `ui-board` | Shared chessboard UI |
-| `feature-play` | Play against a bot |
+| `ui-board` | Shared chessboard UI, move strip and arrow overlay |
+| `feature-play` | Play against a bot, My games, PGN/FEN import and export |
+| `feature-review` | Analysis board, game review, labels, accuracy, graph, variations |
+
+## Before release
+
+- Trademark check for the name KuttyKnight and the icon.
+- Release signing key: create it, keep it in GitHub secrets and in a safe
+  backup, and record who holds it. Never commit it.
+- Android developer verification for the app and the signing identity.
+- Public repo: check the history for secrets, keystores and private data;
+  `LICENSE`, `README.md` and `THIRD_PARTY.md` must be current.
+- CI artifact retention: keep debug APKs from GitHub Actions for 30 days;
+  keep release APKs and their checksums for good.
+- Low-end phone test: run the release build on a 2 GB RAM, Android 7+ phone.
+  Check memory (engine hash 16 MB or less), cold start under 3 seconds, review
+  time, and APK size under ~100 MB.
+- Icon: check the final launcher icon and splash logo on a phone.
 
 ## License
 

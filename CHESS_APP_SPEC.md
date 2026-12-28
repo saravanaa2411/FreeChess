@@ -125,6 +125,34 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - Import/export PGN and FEN: system file picker and share sheet only, no storage permission, no INTERNET. A PGN file with many games: take the first or ask. Test real-world PGNs (clock comments, NAGs, variations).
 - The review log reports nodes per second, so time on slower phones can be estimated.
 - **Done when:** a finished game produces a review with accuracy and a graph in under ~60 seconds on a mid-range phone, and the nodes-per-second log shows the measured speed.
+- **Status (M3, 2026-12-28): NOT done.** All M3 code is in and the 582 unit tests pass. P3.11 is only partly done: the review log, the debug timing report and the debug benchmark exist, but no run on a low-end or a mid-range phone is recorded yet. Phone timing is NOT verified until the benchmark reports arrive.
+
+| Task | Status | Evidence |
+|---|---|---|
+| P3.1 Module and screen | done in code | `feature-review` with `ReviewScreen` and `AnalysisBoard`; routes from My games and from the play screen after a game (`MainActivity.kt`, `PlayScreen.kt`) |
+| P3.2 One-position analysis | done in code | `AnalysisRequest` and `EngineManager.analyzePosition` in `core-engine`: 1 to 3 lines, progress flow, cancel; `PositionAnalysisTest`, `PositionAnalysisGoldenTest` |
+| P3.3 Analysis board | done in code | `AnalysisBoard`, `EvalBar`, `EvalDisplay` (number or "M3" for mate, follows the flip), top 3 lines, what-if move, Back to game; `EvalDisplayTest`, `ReviewViewModelTest` |
+| P3.4 Move list with jump | done in code | shared `MoveStrip` with label notes, tap to jump, Previous/Next; `MoveStripTest`, `ReviewViewModelTest` |
+| P3.7 Review run and storage | done in code | `ReviewRunner` does N+1 MultiPV 1 searches, resumes from saved plies; `ReviewSpeed`; Room schema version 3 with `MIGRATION_2_3` (now at version 5); `ReviewRunTest`, `ReviewSpeedTest`, `ChessDatabaseMigrationTest` |
+| P3.8 Move labels and best-move arrow | done in code | `MoveLabelThresholds` 5, 10, 15 points of win probability loss from `UciScores.winProbabilityForWhite`; best-move arrow after Mistake or Blunder; Kids words "Hmm", "Oh no", "Oops"; `MoveLabelTest`, `ReviewGoldenTest` |
+| P3.9 Accuracy, graph and key moments | done in code | `ReviewStats` (Lichess accuracy curve and volatility weights), `EvalGraphChart` with text description, key moments; `ReviewStatsTest`, `ReviewAccessibilityTest` |
+| P3.5 Variations | done in code | `ReviewVariation` and `VariationsPanel`: top engine line and what-if rows, one level, up to 6 moves of a line; `ReviewVariationTest` |
+| P3.6 PGN and FEN import and export | done in code | `PgnImport` from the system file picker or pasted text, `GameExport` for Share PGN and Save PGN, Copy and Paste FEN; manifest has only VIBRATE; `PgnImportTest`, `GameExportTest`; not tried by hand on a phone |
+| P3.10 Accessibility and tests | done in code | screen reader text for the eval bar, the graph and the best-move arrow; `ReviewAccessibilityTest`; large text and landscape not tried on a phone |
+| P3.11 Phone check and timing log | partly done | review log prints nodes per second per search and per run; debug timing report and debug benchmark added; no phone run on a low-end or a mid-range phone is recorded yet |
+| P3.12 Docs | done | this task: status tables, known limits, README, THIRD_PARTY check, before-release list |
+
+- **Known limits (M3):**
+  - Review time on low-end phones is not measured yet. Phone timing is not verified until the benchmark reports arrive.
+  - One level of variation only. A what-if move is one move deep. A variation row shows up to 6 moves of an engine line.
+  - Move labels depend on search depth. Quick is depth 8 or 250 ms, Normal depth 12 or 600 ms, Deep depth 16 or 2000 ms per position. A deeper review can give a move a different label.
+  - Accuracy is not the same number as on other sites. It uses the Lichess curve and volatility weights on the engine scores of the chosen speed.
+  - The analysis board searches the shown position to depth 12 only.
+  - All app texts and engine error texts are in English only. There are no translations yet.
+  - The timing report and the review benchmark appear only in debug builds.
+  - The eval graph and key moments appear only when that game has a saved review at the chosen speed.
+  - Reviews are saved per game and per speed in Room. A cancelled review keeps its done plies and resumes later.
+  - Screen reader text, large text, file picker, share sheet and clipboard are not yet checked by hand on a phone.
 
 ### M4 — Puzzles and openings
 - Bundle a trimmed Lichess puzzle set (CC0), e.g. 50k-100k puzzles, indexed by rating and theme. Keep APK size in check.
@@ -200,6 +228,9 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - **Final app name:** the app is now KuttyKnight with `applicationId` `io.github.saravanaa2411.kuttyknight`. Keep the manifest label, the Gradle files, the README and the screenshots in sync.
 - **Low-end phone test:** run the release build on a 2 GB RAM, Android 7+ phone. Check the memory use (engine Hash 16 MB there), the cold start (under 3 seconds) and the APK size (under ~100 MB).
 - **Release signing:** keep the upload key and its passwords only in GitHub secrets and in a safe backup, never in the repo. Record who holds the key.
+- **Trademark check:** check that the name KuttyKnight and the icon are free to use before the public release.
+- **Android developer verification:** complete the Android developer verification for the app and the release signing identity before release.
+- **Icon:** check the launcher icon and the splash logo on a phone and make sure they are the final art.
 
 ## 10. Risks
 | Risk | Mitigation |
