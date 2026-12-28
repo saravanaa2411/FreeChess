@@ -858,6 +858,11 @@ class ReviewViewModel(
     private fun stopEngine(vararg analysedJobs: Job?) {
         val cleanup = CoroutineScope(SupervisorJob() + cleanupDispatcher)
         cleanup.launch {
+            val manager = engineLock.withLock {
+                val current = engine
+                engine = null
+                current
+            }
             for (job in analysedJobs) {
                 try {
                     job?.join()
@@ -865,11 +870,7 @@ class ReviewViewModel(
                     throw e
                 }
             }
-            engineLock.withLock {
-                val manager = engine
-                engine = null
-                if (manager != null) runCatching { manager.stop() }
-            }
+            if (manager != null) runCatching { manager.stop() }
         }
     }
 
