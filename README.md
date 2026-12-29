@@ -259,7 +259,14 @@ The script picks puzzles evenly over ratings 400 to 2500, prefers high
 popularity and play count and low rating deviation, mixes themes, checks every
 puzzle with python-chess, and stops with an error if the database is 5 MB or
 more. The CSV FEN is before the opponent's first move. The script plays that
-move and stores the FEN for the solver plus the remaining moves.
+move and stores the FEN for the solver plus the remaining moves. It also writes
+`puzzles.version`; bump `DATA_VERSION` in the script when the data changes.
+
+On the phone, the asset is copied to private storage on first use. It is copied
+again only when `puzzles.version` changes. The copy goes to a temp file and is
+then renamed, so a killed app never leaves a half file. The player rating and
+puzzle progress are stored in the main Room database, keyed by puzzle id, so
+a puzzle data update keeps them.
 
 ## Modules
 

@@ -5,14 +5,15 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Reads the bundled [ASSET_NAME] SQLite asset without changing it.
  *
  * Android cannot open an asset as a database file. The asset is copied to the app's private
- * database folder, then opened with [SQLiteDatabase.OPEN_READONLY]. The copy is only replaced
- * when the asset size differs, so a new bundled database is picked up after an app update.
+ * database folder on first use, then opened with [SQLiteDatabase.OPEN_READONLY]. The copy is
+ * only replaced when the bundled data version ([VERSION_ASSET_NAME]) changes, so a new
+ * bundled database is picked up after an app update. [PuzzleDatabaseInstaller] does the copy
+ * through a temp file, so a killed app never leaves a half file.
  *
  * The asset is made by `tools/make-puzzles.py`. The stored FEN is after the opponent's setup
  * move, and the stored moves start with the solver's move.
@@ -85,22 +86,17 @@ class BundledPuzzleRepository(context: Context) : PuzzleRepository {
 
     private fun openReadOnly(): SQLiteDatabase {
         val target = appContext.getDatabasePath(DATABASE_NAME)
-        val folder = target.parentFile
-        if (folder != null && !folder.exists()) folder.mkdirs()
-        val temp = File(folder, "$DATABASE_NAME.tmp")
-        appContext.assets.open(ASSET_NAME).use { input ->
-            temp.outputStream().use { output -> input.copyTo(output) }
-        }
-        if (target.exists() && target.length() == temp.length()) {
-            temp.delete()
-        } else {
-            if (target.exists()) target.delete()
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
-            }
-        }
-        return SQLiteDatabase.openDatabase(target.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        val folder = target.parentFile ?: target
+        val installer = PuzzleDatabaseInstaller(
+            folder = folder,
+            databaseName = DATABASE_NAME,
+            openAsset = { appContext.assets.open(ASSET_NAME) },
+            bundledVersion = {
+                appContext.assets.open(VERSION_ASSET_NAME).bufferedReader().use { it.readText() }
+            },
+        )
+        val file = installer.install()
+        return SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
     }
 
     private fun loadThemeIndex(): ThemeIndex {
@@ -145,6 +141,9 @@ class BundledPuzzleRepository(context: Context) : PuzzleRepository {
 
         /** File name of the read-only copy in the app's private database folder. */
         const val DATABASE_NAME: String = "puzzles-v1.db"
+
+        /** Asset file that holds the bundled puzzle data version. */
+        const val VERSION_ASSET_NAME: String = "puzzles.version"
 
         /** Puzzle columns plus its theme names, read through the compact theme table. */
         private const val PUZZLE_COLUMNS =

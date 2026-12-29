@@ -24,6 +24,8 @@ Selection (deterministic, same CSV gives the same database):
   (solver to move) and stores the remaining moves (solver's move first).
 - Every stored puzzle is checked with python-chess: the setup move and all
   solution moves must be legal from the stored FEN.
+- The script writes puzzles.version next to the database. Bump DATA_VERSION
+  when the data changes, so the app copies the new asset on the next start.
 
 Tool dependency only (not shipped in the app): python-chess (GPL-3.0).
 """
@@ -50,6 +52,8 @@ BAND_WIDTH = 100
 BANDS = 21  # bands 400-499 ... 2400-2500 (last band keeps rating 2500)
 TARGET_COUNT = 20_000
 MAX_BYTES = 5_000_000
+# Bump this when the puzzle data changes. The app copies the asset again when it changes.
+DATA_VERSION = 1
 
 MIN_RD = 120
 MIN_POPULARITY = 80
@@ -254,6 +258,7 @@ def write_database(out_path: Path, puzzles: list) -> None:
 
     info = [
         ("schema_version", "1"),
+        ("data_version", str(DATA_VERSION)),
         ("count", str(len(puzzles))),
         ("source", "Lichess open puzzle database (lichess_db_puzzle.csv)"),
         ("source_url", SOURCE_URL),
@@ -294,6 +299,10 @@ def write_database(out_path: Path, puzzles: list) -> None:
     if out_path.exists():
         out_path.unlink()
     os.replace(temp_path, out_path)
+    version_path = out_path.with_name("puzzles.version")
+    version_temp = version_path.with_name("puzzles.version.tmp")
+    version_temp.write_text(f"{DATA_VERSION}\n", encoding="utf-8")
+    os.replace(version_temp, version_path)
 
 
 def summary(csv_path: Path, out_path: Path, puzzles: list) -> None:

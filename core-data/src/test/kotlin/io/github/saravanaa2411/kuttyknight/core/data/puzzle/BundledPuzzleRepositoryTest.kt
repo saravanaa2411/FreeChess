@@ -6,6 +6,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.chess.MoveResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** Loads the real bundled puzzle database from the assets and checks the data. */
 @RunWith(RobolectricTestRunner::class)
@@ -67,6 +69,24 @@ class BundledPuzzleRepositoryTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun oldPrivateCopyIsReplacedWhenTheBundledVersionDiffers() = runBlocking {
+        val version = context.assets.open(BundledPuzzleRepository.VERSION_ASSET_NAME)
+            .bufferedReader().use { it.readText().trim() }
+        val databaseFile = context.getDatabasePath(BundledPuzzleRepository.DATABASE_NAME)
+        val folder = databaseFile.parentFile!!
+        folder.mkdirs()
+        databaseFile.writeText("old puzzle data")
+        val marker = File(folder, "${BundledPuzzleRepository.DATABASE_NAME}.version")
+        marker.writeText("old-version")
+
+        val count = BundledPuzzleRepository(context).count()
+
+        assertTrue("Expected about 20,000 puzzles, found $count", count in 19_000..21_000)
+        assertEquals(version, marker.readText().trim())
+        assertFalse(File(folder, "${BundledPuzzleRepository.DATABASE_NAME}.tmp").exists())
     }
 
     @Test

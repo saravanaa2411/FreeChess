@@ -97,6 +97,33 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 6 adds the puzzle rating and puzzle progress tables. The tables live in the
+     * main database, so a puzzle data update keeps them. Saved games and reviews stay.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `puzzle_player` (" +
+                    "`id` INTEGER NOT NULL, `rating` INTEGER NOT NULL, " +
+                    "`rated_attempts` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `puzzle_progress` (" +
+                    "`puzzle_id` TEXT NOT NULL, `attempts` INTEGER NOT NULL, " +
+                    "`solved` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                    "`streak` INTEGER NOT NULL, `last_attempt_at` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`puzzle_id`))",
+            )
+        }
+    }
+
     /** Every migration, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    val ALL: Array<Migration> = arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+    )
 }

@@ -6,6 +6,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGameDao
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGameEntity
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzlePlayerEntity
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressDao
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressEntity
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReviewDao
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReviewEntity
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPlyEntity
@@ -17,7 +20,13 @@ import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPlyEntity
  * Add a migration before you raise [VERSION].
  */
 @Database(
-    entities = [SavedGameEntity::class, GameReviewEntity::class, ReviewPlyEntity::class],
+    entities = [
+        SavedGameEntity::class,
+        GameReviewEntity::class,
+        ReviewPlyEntity::class,
+        PuzzlePlayerEntity::class,
+        PuzzleProgressEntity::class,
+    ],
     version = ChessDatabase.VERSION,
 )
 abstract class ChessDatabase : RoomDatabase() {
@@ -26,9 +35,11 @@ abstract class ChessDatabase : RoomDatabase() {
 
     abstract fun gameReviewDao(): GameReviewDao
 
+    abstract fun puzzleProgressDao(): PuzzleProgressDao
+
     companion object {
         /** The schema version. Raise it together with a migration. */
-        const val VERSION: Int = 5
+        const val VERSION: Int = 6
 
         private const val NAME = "chessteacher.db"
 
