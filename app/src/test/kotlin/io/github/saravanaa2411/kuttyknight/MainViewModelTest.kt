@@ -162,49 +162,73 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theAppStartsOnThePlayScreen() {
-        assertEquals(AppScreen.PLAY, Harness().viewModel.screen)
+    fun theAppStartsOnTheHomeScreen() {
+        assertEquals(AppScreen.HOME, Harness().viewModel.screen)
     }
 
     @Test
-    fun backOnThePlayScreenIsNotHandled() {
+    fun backOnTheHomeScreenIsNotHandled() {
         val vm = Harness().viewModel
 
         assertFalse(vm.onBack())
-        assertEquals(AppScreen.PLAY, vm.screen)
+        assertEquals(AppScreen.HOME, vm.screen)
     }
 
     @Test
-    fun backOnTheEngineTestScreenReturnsToPlay() {
+    fun backOnThePlayScreenGoesHome() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        vm.showPlay()
+        harness.await("the play screen opens") { vm.screen == AppScreen.PLAY }
+
+        assertTrue(vm.onBack())
+
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
+    }
+
+    @Test
+    fun backOnThePuzzlesScreenGoesHome() {
+        val harness = Harness()
+        val vm = harness.viewModel
+        vm.openPuzzles()
+        assertEquals(AppScreen.PUZZLES, vm.screen)
+
+        assertTrue(vm.onBack())
+
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
+    }
+
+    @Test
+    fun backOnTheEngineTestScreenReturnsHome() {
         val harness = Harness()
         harness.viewModel.openEngineTest()
         harness.await("the test screen opens") { harness.viewModel.screen == AppScreen.ENGINE_TEST }
 
         assertTrue(harness.viewModel.onBack())
 
-        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
+        harness.await("the home screen is back") { harness.viewModel.screen == AppScreen.HOME }
     }
 
     @Test
-    fun backOnTheGamesScreenReturnsToPlay() {
+    fun backOnTheGamesScreenReturnsHome() {
         val harness = Harness()
         harness.viewModel.openGames()
         assertEquals(AppScreen.GAMES, harness.viewModel.screen)
 
         assertTrue(harness.viewModel.onBack())
 
-        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
+        harness.await("the home screen is back") { harness.viewModel.screen == AppScreen.HOME }
     }
 
     @Test
-    fun theBackToPlayButtonReturnsToPlay() {
+    fun theHomeButtonReturnsHomeFromTheEngineTest() {
         val harness = Harness()
         harness.viewModel.openEngineTest()
         harness.await("the test screen opens") { harness.viewModel.screen == AppScreen.ENGINE_TEST }
 
-        harness.viewModel.showPlay()
+        harness.viewModel.showHome()
 
-        harness.await("the play screen is back") { harness.viewModel.screen == AppScreen.PLAY }
+        harness.await("the home screen is back") { harness.viewModel.screen == AppScreen.HOME }
     }
 
     @Test
@@ -218,6 +242,8 @@ class MainViewModelTest {
         vm.openEngineTest()
         harness.await("the test screen opens") { vm.screen == AppScreen.ENGINE_TEST }
         vm.onBack()
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
+        vm.showPlay()
         harness.await("the play screen is back") { vm.screen == AppScreen.PLAY }
 
         val state = vm.play.uiState.value
@@ -317,6 +343,8 @@ class MainViewModelTest {
     fun reviewOpensFromAFinishedGameAndStopsThePlayEngine() {
         val harness = Harness()
         val vm = harness.viewModel
+        vm.showPlay()
+        harness.await("the play screen opens") { vm.screen == AppScreen.PLAY }
         vm.play.startSession()
         harness.await("the play engine is ready") { vm.play.uiState.value.engineReady }
 
@@ -408,25 +436,27 @@ class MainViewModelTest {
     }
 
     @Test
-    fun settingsOpenFromPlayAndBackReturnsThere() {
-        val vm = Harness().viewModel
+    fun settingsOpenFromHomeAndBackReturnsHome() {
+        val harness = Harness()
+        val vm = harness.viewModel
 
         vm.openSettings()
         assertEquals(AppScreen.SETTINGS, vm.screen)
 
         assertTrue(vm.onBack())
-        assertEquals(AppScreen.PLAY, vm.screen)
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
     }
 
     @Test
-    fun settingsOpenFromMyGamesAndBackReturnsThere() {
-        val vm = Harness().viewModel
+    fun settingsOpenFromMyGamesAndBackReturnsHome() {
+        val harness = Harness()
+        val vm = harness.viewModel
 
         vm.openGames()
         vm.openSettings()
         assertEquals(AppScreen.SETTINGS, vm.screen)
 
         vm.closeSettings()
-        assertEquals(AppScreen.GAMES, vm.screen)
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
     }
 }

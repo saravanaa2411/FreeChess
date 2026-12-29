@@ -111,6 +111,7 @@ dependencies {
     implementation(project(":core-data"))
     implementation(project(":feature-play"))
     implementation(project(":feature-review"))
+    implementation(project(":feature-puzzles"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

@@ -127,6 +127,7 @@ class BundledPuzzleRepository(context: Context) : PuzzleRepository {
             popularity = getInt(getColumnIndexOrThrow("popularity")),
             plays = getInt(getColumnIndexOrThrow("plays")),
             themes = if (themesText.isEmpty()) emptyList() else themesText.split(' ').sorted(),
+            setupMove = getString(getColumnIndexOrThrow("setup_move"))?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -148,6 +149,7 @@ class BundledPuzzleRepository(context: Context) : PuzzleRepository {
         /** Puzzle columns plus its theme names, read through the compact theme table. */
         private const val PUZZLE_COLUMNS =
             "p.id, p.fen, p.moves, p.rating, p.rating_deviation, p.popularity, p.plays, " +
+                "p.setup_move, " +
                 "(SELECT group_concat(t.name, ' ') FROM puzzle_themes pt " +
                 "JOIN themes t ON t.id = pt.theme_id WHERE pt.num = p.num) AS theme_names"
     }

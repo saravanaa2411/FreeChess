@@ -29,4 +29,5 @@ include(
     ":ui-board",
     ":feature-play",
     ":feature-review",
+    ":feature-puzzles",
 )

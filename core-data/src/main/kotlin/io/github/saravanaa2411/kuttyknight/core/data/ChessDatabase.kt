@@ -9,6 +9,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGameEntity
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzlePlayerEntity
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressDao
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressEntity
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleSessionEntity
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReviewDao
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReviewEntity
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPlyEntity
@@ -26,6 +27,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPlyEntity
         ReviewPlyEntity::class,
         PuzzlePlayerEntity::class,
         PuzzleProgressEntity::class,
+        PuzzleSessionEntity::class,
     ],
     version = ChessDatabase.VERSION,
 )
@@ -39,7 +41,7 @@ abstract class ChessDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version. Raise it together with a migration. */
-        const val VERSION: Int = 6
+        const val VERSION: Int = 7
 
         private const val NAME = "chessteacher.db"
 

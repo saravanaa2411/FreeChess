@@ -53,7 +53,7 @@ BANDS = 21  # bands 400-499 ... 2400-2500 (last band keeps rating 2500)
 TARGET_COUNT = 20_000
 MAX_BYTES = 5_000_000
 # Bump this when the puzzle data changes. The app copies the asset again when it changes.
-DATA_VERSION = 1
+DATA_VERSION = 2
 
 MIN_RD = 120
 MIN_POPULARITY = 80
@@ -160,7 +160,18 @@ def convert(entry) -> tuple | None:
         probe.push(move)
 
     # board.fen() has the solver to move: the correct FEN for the puzzle trainer.
-    return (puzzle_id, board.fen(), " ".join(solution), rating, rd, popularity, plays, themes)
+    # The setup move is stored too, so the trainer can show it as the last move.
+    return (
+        puzzle_id,
+        board.fen(),
+        " ".join(solution),
+        rating,
+        rd,
+        popularity,
+        plays,
+        themes,
+        setup.uci(),
+    )
 
 
 def select(overall, theme_heaps, theme_counts, target_count: int) -> list:
@@ -244,7 +255,8 @@ def write_database(out_path: Path, puzzles: list) -> None:
             rating INTEGER NOT NULL,
             rating_deviation INTEGER NOT NULL,
             popularity INTEGER NOT NULL,
-            plays INTEGER NOT NULL
+            plays INTEGER NOT NULL,
+            setup_move TEXT
         );
         CREATE INDEX puzzles_by_rating ON puzzles(rating, num);
         CREATE TABLE puzzle_themes (
@@ -278,14 +290,14 @@ def write_database(out_path: Path, puzzles: list) -> None:
     puzzle_rows = []
     theme_rows = []
     for num, puzzle in enumerate(puzzles, start=1):
-        puzzle_id, fen, moves_text, rating, rd, popularity, plays, puzzle_themes = puzzle
-        puzzle_rows.append((num, puzzle_id, fen, moves_text, rating, rd, popularity, plays))
+        puzzle_id, fen, moves_text, rating, rd, popularity, plays, puzzle_themes, setup_move = puzzle
+        puzzle_rows.append((num, puzzle_id, fen, moves_text, rating, rd, popularity, plays, setup_move))
         for value in sorted({theme_id[theme] for theme in puzzle_themes}):
             theme_rows.append((num, value))
 
     connection.executemany(
-        "INSERT INTO puzzles(num, id, fen, moves, rating, rating_deviation, popularity, plays) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO puzzles(num, id, fen, moves, rating, rating_deviation, popularity, plays, "
+        "setup_move) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         puzzle_rows,
     )
     connection.executemany(

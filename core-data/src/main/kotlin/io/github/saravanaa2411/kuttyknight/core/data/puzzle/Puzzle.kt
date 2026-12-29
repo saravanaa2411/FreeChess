@@ -10,6 +10,8 @@ package io.github.saravanaa2411.kuttyknight.core.data.puzzle
  *
  * So every move in [moves] is legal in [fen], and the first one is the solution's first move.
  * [themes] are Lichess puzzle theme names, such as `fork`, `pin`, `mateIn2` or `endgame`.
+ * [setupMove] is the opponent's move that leads into [fen], in UCI text, so the board can
+ * show it as the last move. It is null for older puzzle data that does not store it.
  */
 data class Puzzle(
     val id: String,
@@ -20,4 +22,5 @@ data class Puzzle(
     val popularity: Int,
     val plays: Int,
     val themes: List<String>,
+    val setupMove: String? = null,
 )

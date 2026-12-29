@@ -76,15 +76,14 @@ import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
  * [viewModel] is owned by the caller, so the game survives rotation and screen switches.
  * The engine starts when this screen opens and stops when it goes away.
  * An unfinished game from an earlier session asks "Resume game / New game" first.
- * [onOpenEngineTest] keeps the temporary engine test screen reachable during M1.
  * [onOpenGames] shows the saved games and [onOpenSettings] the settings.
+ * The Engine test button lives on the home screen in debug builds only.
  * [onOpenReview] opens the review screen of the finished game.
  */
 @Composable
 fun PlayScreen(
     viewModel: PlayViewModel,
     modifier: Modifier = Modifier,
-    onOpenEngineTest: () -> Unit = {},
     onOpenGames: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenReview: (Long) -> Unit = {},
@@ -128,7 +127,7 @@ fun PlayScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
+                    PlayHeader(state, viewModel, onOpenGames, onOpenSettings)
                     StatusAndControls(state, viewModel, onOpenReview)
                     MoveStrip(
                         moves = state.moveHistory,
@@ -145,7 +144,7 @@ fun PlayScreen(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlayHeader(state, viewModel, onOpenEngineTest, onOpenGames, onOpenSettings)
+                PlayHeader(state, viewModel, onOpenGames, onOpenSettings)
                 BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 BoardArea(state, viewModel)
                 StatusAndControls(state, viewModel, onOpenReview)
@@ -273,7 +272,6 @@ internal fun pieceModeOf(mode: AppMode): PieceMode =
 private fun PlayHeader(
     state: PlayUiState,
     viewModel: PlayViewModel,
-    onOpenEngineTest: () -> Unit,
     onOpenGames: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -312,9 +310,6 @@ private fun PlayHeader(
         )
         TextButton(onClick = onOpenGames) {
             Text(stringResource(R.string.my_games))
-        }
-        TextButton(onClick = onOpenEngineTest) {
-            Text(stringResource(R.string.engine_test))
         }
     }
 }

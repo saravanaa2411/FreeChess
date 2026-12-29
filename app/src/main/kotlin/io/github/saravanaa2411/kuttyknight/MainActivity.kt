@@ -28,6 +28,8 @@ import io.github.saravanaa2411.kuttyknight.core.data.ChessDatabase
 import io.github.saravanaa2411.kuttyknight.core.data.bot.BotCatalog
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessagesCatalog
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.BundledPuzzleRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.RoomReviewRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.DataStoreSettings
@@ -41,6 +43,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.ModeChoiceScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPoolPlayer
+import io.github.saravanaa2411.kuttyknight.feature.puzzles.PuzzleScreen
 import io.github.saravanaa2411.kuttyknight.feature.review.AndroidStallMonitor
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewBenchmarkPanel
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
@@ -80,6 +83,8 @@ class MainActivity : ComponentActivity() {
         val database = ChessDatabase.create(applicationContext)
         val repository = RoomGameRepository(database.savedGameDao())
         val reviewRepository = RoomReviewRepository(database.gameReviewDao())
+        val puzzleRepository = BundledPuzzleRepository(applicationContext)
+        val puzzleProgressRepository = RoomPuzzleProgressRepository(database.puzzleProgressDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
         val versionName = runCatching {
@@ -119,6 +124,8 @@ class MainActivity : ComponentActivity() {
                     botMessages = botMessages,
                     reportEnvironment = reportEnvironment,
                     newStallMonitor = { AndroidStallMonitor() },
+                    puzzleRepository = puzzleRepository,
+                    puzzleProgressRepository = puzzleProgressRepository,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
@@ -143,14 +150,24 @@ class MainActivity : ComponentActivity() {
                     return@KuttyKnightTheme
                 }
                 when (viewModel.screen) {
+                    AppScreen.HOME -> HomeScreen(
+                        mode = viewModel.mode ?: AppMode.ADULT,
+                        showEngineTest = debuggable,
+                        onPlay = viewModel::showPlay,
+                        onPuzzles = viewModel::openPuzzles,
+                        onMyGames = viewModel::openGames,
+                        onSettings = viewModel::openSettings,
+                        onEngineTest = viewModel::openEngineTest,
+                    )
+
                     AppScreen.ENGINE_TEST -> {
                         // Back on the engine test screen returns to the game. The engine test
                         // screen uses the engine of the view model, which the view model stops
                         // on the way back, so only one engine is ever alive.
                         BackHandler { viewModel.onBack() }
                         Column(Modifier.fillMaxSize()) {
-                            TextButton(onClick = viewModel::showPlay) {
-                                Text(stringResource(R.string.back_to_play))
+                            TextButton(onClick = viewModel::showHome) {
+                                Text(stringResource(R.string.home_back))
                             }
                             val benchmarkEnvironment = viewModel.reportEnvironment
                             EngineTestScreen(
@@ -177,9 +194,18 @@ class MainActivity : ComponentActivity() {
                         GamesScreen(
                             viewModel = viewModel.games,
                             mode = viewModel.mode ?: AppMode.ADULT,
-                            onBack = viewModel::showPlay,
+                            onBack = viewModel::showHome,
                             onSettings = viewModel::openSettings,
                             onOpenReview = viewModel::openReview,
+                        )
+                    }
+
+                    AppScreen.PUZZLES -> {
+                        BackHandler { viewModel.onBack() }
+                        PuzzleScreen(
+                            viewModel = viewModel.puzzles,
+                            mode = viewModel.mode ?: AppMode.ADULT,
+                            onBack = { viewModel.onBack() },
                         )
                     }
 
@@ -201,13 +227,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    AppScreen.PLAY -> PlayScreen(
-                        viewModel = viewModel.play,
-                        onOpenEngineTest = viewModel::openEngineTest,
-                        onOpenGames = viewModel::openGames,
-                        onOpenSettings = viewModel::openSettings,
-                        onOpenReview = viewModel::openReview,
-                    )
+                    AppScreen.PLAY -> {
+                        BackHandler { viewModel.onBack() }
+                        PlayScreen(
+                            viewModel = viewModel.play,
+                            onOpenGames = viewModel::openGames,
+                            onOpenSettings = viewModel::openSettings,
+                            onOpenReview = viewModel::openReview,
+                        )
+                    }
                 }
             }
         }

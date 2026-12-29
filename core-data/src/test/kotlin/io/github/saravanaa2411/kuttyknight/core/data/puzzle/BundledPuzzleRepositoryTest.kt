@@ -90,6 +90,17 @@ class BundledPuzzleRepositoryTest {
     }
 
     @Test
+    fun storedPuzzlesKeepTheOpponentSetupMove() = runBlocking {
+        val puzzles = repository.puzzlesByRating(limit = 50)
+
+        assertTrue("Expected setup moves in the bundled data", puzzles.any { it.setupMove != null })
+        for (puzzle in puzzles) {
+            val setup = puzzle.setupMove ?: continue
+            assertTrue("Bad setup move $setup on ${puzzle.id}", Regex("[a-h][1-8][a-h][1-8][qrbn]?").matches(setup))
+        }
+    }
+
+    @Test
     fun puzzleByIdReturnsTheStoredPuzzleAndNullForUnknownIds() = runBlocking {
         val first = repository.puzzlesByRating(limit = 1).single()
         assertEquals(first, repository.puzzle(first.id))

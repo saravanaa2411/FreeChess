@@ -118,6 +118,23 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 7 adds the global solve streak and the current puzzle attempt. Old puzzle
+     * players keep their rating and attempts, with streak 0. Games and reviews stay.
+     */
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `puzzle_player` ADD COLUMN `streak` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `puzzle_player` ADD COLUMN `best_streak` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `puzzle_session` (" +
+                    "`id` INTEGER NOT NULL, `puzzle_id` TEXT NOT NULL, " +
+                    "`failed` INTEGER NOT NULL, `hinted` INTEGER NOT NULL, " +
+                    "`finished` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+        }
+    }
+
     /** Every migration, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -125,5 +142,6 @@ object ChessMigrations {
         MIGRATION_3_4,
         MIGRATION_4_5,
         MIGRATION_5_6,
+        MIGRATION_6_7,
     )
 }

@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Puzzle rating and progress storage in the main Room database. */
+/** Puzzle rating rules, session state and progress storage in the main Room database. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RoomPuzzleProgressRepositoryTest {
@@ -41,20 +41,22 @@ class RoomPuzzleProgressRepositoryTest {
     }
 
     @Test
-    fun playerStartsAt800WithNoAttempts() = runBlocking {
-        assertEquals(PuzzlePlayer(rating = 800, ratedAttempts = 0), repository.player())
+    fun playerStartsAt800WithNoAttemptsAndZeroStreaks() = runBlocking {
+        assertEquals(PuzzlePlayer(800, 0, 0, 0), repository.player())
         assertNull(repository.progress("p1"))
+        assertNull(repository.session())
         assertTrue(repository.allProgress().isEmpty())
     }
 
     @Test
-    fun firstRatedSolveGainsRatingAndStoresProgress() = runBlocking {
-        val outcome = repository.recordAttempt("p1", puzzleRating = 800, solved = true)
+    fun firstCleanSolveGainsRatingAndStoresProgress() = runBlocking {
+        repository.startSession("p1")
+        val outcome = repository.recordSolve("p1", puzzleRating = 800)!!
 
         assertTrue(outcome.ratingCounted)
         assertEquals(800, outcome.ratingBefore)
         assertEquals(840, outcome.ratingAfter)
-        assertEquals(PuzzlePlayer(840, 1), outcome.player)
+        assertEquals(PuzzlePlayer(840, 1, 1, 1), outcome.player)
         assertEquals(
             PuzzleProgress(
                 puzzleId = "p1",
@@ -67,71 +69,177 @@ class RoomPuzzleProgressRepositoryTest {
             outcome.progress,
         )
         assertEquals(outcome.progress, repository.progress("p1"))
-        assertEquals(PuzzlePlayer(840, 1), repository.player())
+        assertEquals(PuzzlePlayer(840, 1, 1, 1), repository.player())
+        assertEquals(
+            PuzzleSession(puzzleId = "p1", failed = false, hinted = false, finished = true),
+            repository.session(),
+        )
     }
 
     @Test
-    fun failedAttemptLowersRatingResetsStreakAndCountsAFail() = runBlocking {
-        repository.recordAttempt("p1", puzzleRating = 800, solved = true)
-        now = 2_000L
+    fun aPuzzleIsRatedOnlyOnce() = runBlocking {
+        repository.startSession("p1")
+        val solve = repository.recordSolve("p1", 800)!!
 
-        val outcome = repository.recordAttempt("p1", puzzleRating = 800, solved = false)
+        assertNull("A second solve must not be recorded", repository.recordSolve("p1", 800))
+        assertNull("A fail after the solve must not be recorded", repository.recordFail("p1", 800))
+        assertEquals(PuzzlePlayer(840, 1, 1, 1), repository.player())
+        assertEquals(1, repository.progress("p1")!!.attempts)
+        assertEquals(840, solve.player.rating)
+    }
 
-        assertEquals(PuzzleRating.newRating(840, 800, solved = false, ratedAttemptsBefore = 1), outcome.ratingAfter)
-        assertTrue(outcome.ratingAfter < 840)
-        assertEquals(PuzzlePlayer(outcome.ratingAfter, 2), outcome.player)
-        assertEquals(2, outcome.progress.attempts)
+    @Test
+    fun firstWrongMoveRecordsARatedFailAtOnceAndRetrySolveIsNotRated() = runBlocking {
+        repository.startSession("p1")
+
+        val fail = repository.recordFail("p1", puzzleRating = 800)!!
+        assertTrue(fail.ratingCounted)
+        assertEquals(760, fail.ratingAfter)
+        assertEquals(PuzzlePlayer(760, 1, 0, 0), repository.player())
+        assertEquals(1, fail.progress.failed)
+        assertEquals(0, fail.progress.solved)
+        assertEquals(
+            PuzzleSession(puzzleId = "p1", failed = true, hinted = false, finished = false),
+            repository.session(),
+        )
+        assertEquals(760, repository.player().rating)
+
+        // A second wrong move is not rated again.
+        assertNull(repository.recordFail("p1", 800))
+        assertEquals(760, repository.player().rating)
+
+        // Solving on retry is stored but does not change the rating.
+        val retry = repository.recordSolve("p1", 800)!!
+        assertFalse(retry.ratingCounted)
+        assertEquals(760, retry.ratingAfter)
+        assertEquals(2, retry.progress.attempts)
+        assertEquals(1, retry.progress.solved)
+        assertEquals(1, retry.progress.failed)
+        assertEquals(PuzzlePlayer(760, 1, 0, 0), repository.player())
+        assertTrue(repository.session()!!.finished)
+    }
+
+    @Test
+    fun showingTheSolutionBeforeAnyMoveRecordsARatedFail() = runBlocking {
+        repository.startSession("p1")
+
+        val fail = repository.recordFail("p1", puzzleRating = 800)!!
+        repository.finishSession("p1")
+
+        assertTrue(fail.ratingCounted)
+        assertEquals(760, fail.ratingAfter)
+        assertEquals(1, repository.progress("p1")!!.failed)
+        assertTrue(repository.session()!!.finished)
+        // No rating change after the solution is shown.
+        assertNull(repository.recordSolve("p1", 800))
+        assertEquals(760, repository.player().rating)
+    }
+
+    @Test
+    fun aHintBeforeAnyMoveMakesTheAttemptUnrated() = runBlocking {
+        repository.startSession("p1")
+
+        val hinted = repository.markHinted("p1")!!
+        assertTrue(hinted.hinted)
+
+        val outcome = repository.recordSolve("p1", 800)!!
+        assertFalse(outcome.ratingCounted)
+        assertEquals(800, outcome.ratingAfter)
+        assertEquals(PuzzlePlayer(800, 0, 0, 0), repository.player())
         assertEquals(1, outcome.progress.solved)
-        assertEquals(1, outcome.progress.failed)
-        assertEquals(0, outcome.progress.streak)
-        assertEquals(2_000L, outcome.progress.lastAttemptAt)
     }
 
     @Test
-    fun streakCountsConsecutiveSolves() = runBlocking {
-        repository.recordAttempt("p1", 800, solved = true)
-        repository.recordAttempt("p1", 800, solved = true)
-        assertEquals(2, repository.progress("p1")!!.streak)
+    fun hintedOrFailedAttemptsNeverLowerTheRatingOnWrongMove() = runBlocking {
+        repository.startSession("p1")
+        repository.markHinted("p1")
 
-        repository.recordAttempt("p1", 800, solved = false)
-        assertEquals(0, repository.progress("p1")!!.streak)
-
-        repository.recordAttempt("p1", 800, solved = true)
-        assertEquals(1, repository.progress("p1")!!.streak)
+        assertNull("A hinted puzzle has no rating change", repository.recordFail("p1", 800))
+        assertEquals(PuzzlePlayer(800, 0, 0, 0), repository.player())
+        assertNull(repository.progress("p1"))
     }
 
     @Test
-    fun hintOrRetryGivesNoRatingGainOrLoss() = runBlocking {
-        val hinted = repository.recordAttempt("p1", 800, solved = true, hinted = true)
-        assertFalse(hinted.ratingCounted)
-        assertEquals(800, hinted.ratingAfter)
-        assertEquals(800, hinted.player.rating)
-        assertEquals(0, hinted.player.ratedAttempts)
-        assertEquals(1, hinted.progress.attempts)
-        assertEquals(1, hinted.progress.solved)
+    fun aFailedPuzzleStaysFailedAcrossARestart() = runBlocking {
+        repository.startSession("p1")
+        repository.recordFail("p1", 800)
 
-        val retried = repository.recordAttempt("p1", 800, solved = true, retried = true)
-        assertFalse(retried.ratingCounted)
-        assertEquals(800, retried.ratingAfter)
-        assertEquals(0, retried.player.ratedAttempts)
-        assertEquals(2, retried.progress.attempts)
-        assertEquals(2, retried.progress.solved)
+        // A new repository on the same database is like an app restart.
+        val restarted = RoomPuzzleProgressRepository(database.puzzleProgressDao()) { now }
+        val session = restarted.session()!!
+        assertEquals("p1", session.puzzleId)
+        assertTrue(session.failed)
+        assertFalse(session.finished)
 
-        val hintedFail = repository.recordAttempt("p1", 800, solved = false, hinted = true)
-        assertFalse(hintedFail.ratingCounted)
-        assertEquals(800, hintedFail.ratingAfter)
-        assertEquals(0, hintedFail.player.ratedAttempts)
-        assertEquals(1, hintedFail.progress.failed)
-        assertEquals(0, hintedFail.progress.streak)
+        assertNull(restarted.recordFail("p1", 800))
+        val retry = restarted.recordSolve("p1", 800)!!
+        assertFalse(retry.ratingCounted)
+        assertEquals(760, restarted.player().rating)
+        assertEquals(1, restarted.player().ratedAttempts)
+    }
 
-        assertEquals(PuzzlePlayer(800, 0), repository.player())
+    @Test
+    fun aHintedPuzzleStaysUnratedAcrossARestart() = runBlocking {
+        repository.startSession("p1")
+        repository.markHinted("p1")
+
+        val restarted = RoomPuzzleProgressRepository(database.puzzleProgressDao()) { now }
+        assertTrue(restarted.session()!!.hinted)
+        val outcome = restarted.recordSolve("p1", 800)!!
+        assertFalse(outcome.ratingCounted)
+        assertEquals(800, restarted.player().rating)
+    }
+
+    @Test
+    fun startSessionKeepsAnUnfinishedAttemptOfTheSamePuzzle() = runBlocking {
+        repository.startSession("p1")
+        repository.markHinted("p1")
+
+        val resumed = repository.startSession("p1")
+
+        assertTrue("A rotation must keep the hinted state", resumed.hinted)
+        assertFalse(resumed.finished)
+    }
+
+    @Test
+    fun globalStreakCountsCleanFirstTrySolvesAndKeepsTheBest() = runBlocking {
+        for (id in listOf("p1", "p2", "p3")) {
+            repository.startSession(id)
+            repository.recordSolve(id, 800)
+        }
+        assertEquals(3, repository.player().streak)
+        assertEquals(3, repository.player().bestStreak)
+
+        // A hint breaks the streak but keeps the best.
+        repository.startSession("p4")
+        repository.markHinted("p4")
+        assertEquals(0, repository.player().streak)
+        assertEquals(3, repository.player().bestStreak)
+        repository.recordSolve("p4", 800)
+        assertEquals(0, repository.player().streak)
+        assertEquals(3, repository.player().bestStreak)
+
+        // A failed puzzle breaks the streak too.
+        repository.startSession("p5")
+        repository.recordFail("p5", 800)
+        assertEquals(0, repository.player().streak)
+        repository.recordSolve("p5", 800)
+        assertEquals(0, repository.player().streak)
+        assertEquals(3, repository.player().bestStreak)
+
+        // A clean solve starts a new streak, and the best stays the highest.
+        repository.startSession("p6")
+        repository.recordSolve("p6", 800)
+        assertEquals(1, repository.player().streak)
+        assertEquals(3, repository.player().bestStreak)
     }
 
     @Test
     fun ratingMovesFasterForTheFirst30RatedPuzzles() = runBlocking {
         val changes = (1..31).map { index ->
             val before = repository.player().rating
-            val outcome = repository.recordAttempt("p$index", puzzleRating = before, solved = true)
+            repository.startSession("p$index")
+            val outcome = repository.recordSolve("p$index", puzzleRating = before)!!
             outcome.ratingAfter - before
         }
 
@@ -141,12 +249,16 @@ class RoomPuzzleProgressRepositoryTest {
         assertEquals(24, changes[29])
         assertEquals(16, changes[30])
         assertEquals(31, repository.player().ratedAttempts)
+        assertEquals(31, repository.player().streak)
+        assertEquals(31, repository.player().bestStreak)
     }
 
     @Test
     fun progressOfSeveralPuzzlesIsStoredSeparately() = runBlocking {
-        repository.recordAttempt("p1", 800, solved = true)
-        repository.recordAttempt("p2", 1200, solved = false)
+        repository.startSession("p1")
+        repository.recordSolve("p1", 800)
+        repository.startSession("p2")
+        repository.recordFail("p2", 1200)
 
         val all = repository.allProgress().associateBy { it.puzzleId }
         assertEquals(setOf("p1", "p2"), all.keys)

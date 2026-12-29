@@ -7,6 +7,10 @@ import androidx.lifecycle.ViewModel
 import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessages
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleProgressRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
@@ -18,6 +22,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.Haptics
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPlayer
+import io.github.saravanaa2411.kuttyknight.feature.puzzles.PuzzleViewModel
 import io.github.saravanaa2411.kuttyknight.feature.review.NoStallMonitor
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewCalibrationStore
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
@@ -30,8 +35,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** The screens the app shows during M1. */
-enum class AppScreen { PLAY, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
+/** The screens of the app. Home is the start screen. */
+enum class AppScreen { HOME, PLAY, PUZZLES, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
 
 /**
  * Holds the screen choice, the game, the saved games and the settings. All of it lives in the
@@ -59,6 +64,10 @@ class MainViewModel(
     val reportEnvironment: ReviewReportEnvironment? = null,
     /** Makes the monitor that finds main-thread stalls over 700 ms. */
     private val newStallMonitor: () -> StallMonitor = { NoStallMonitor },
+    /** The bundled puzzle database, or an empty one in tests that do not use puzzles. */
+    puzzleRepository: PuzzleRepository = EmptyPuzzleRepository,
+    /** Puzzle rating and progress in the main database. */
+    puzzleProgressRepository: PuzzleProgressRepository = EmptyPuzzleProgressRepository,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -97,6 +106,12 @@ class MainViewModel(
     /** The Settings screen. */
     val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)
 
+    /** The puzzle trainer screen. It holds no engine. */
+    val puzzles: PuzzleViewModel = PuzzleViewModel(
+        puzzles = puzzleRepository,
+        progress = puzzleProgressRepository,
+    )
+
     /** The review and analysis screen of one saved game. */
     val review: ReviewViewModel = ReviewViewModel(
         repository = repository,
@@ -115,7 +130,7 @@ class MainViewModel(
     var engineTestManager: EngineManager? = null
         private set
 
-    var screen by mutableStateOf(AppScreen.PLAY)
+    var screen by mutableStateOf(AppScreen.HOME)
         private set
 
     /** Kids or Adult, or null until the user chose on the first launch. */
@@ -129,9 +144,6 @@ class MainViewModel(
     /** The text size the whole app uses. */
     var textSize by mutableStateOf(AppTextSize.NORMAL)
         private set
-
-    /** The screen the Settings screen came from, so Back returns there. */
-    private var screenBeforeSettings = AppScreen.PLAY
 
     /** The screen the review screen came from, so Back returns there. */
     private var screenBeforeReview = AppScreen.PLAY
@@ -167,10 +179,9 @@ class MainViewModel(
         settingsScreen.onModeChange(chosen)
     }
 
-    /** Opens the Settings screen and remembers where it came from. */
+    /** Opens the Settings screen. Back from it goes to Home. */
     fun openSettings() {
         if (screen == AppScreen.SETTINGS) return
-        screenBeforeSettings = screen
         screen = AppScreen.SETTINGS
     }
 
@@ -186,6 +197,11 @@ class MainViewModel(
 
     fun openGames() {
         screen = AppScreen.GAMES
+    }
+
+    /** Opens the puzzle trainer screen. Back from it goes to Home. */
+    fun openPuzzles() {
+        screen = AppScreen.PUZZLES
     }
 
     /**
@@ -210,7 +226,7 @@ class MainViewModel(
         screen = screenBeforeReview
     }
 
-    /** Returns to the play screen. The test engine stops first. */
+    /** Opens the play screen. The test engine stops first. */
     fun showPlay() {
         if (screen == AppScreen.PLAY) return
         val manager = engineTestManager
@@ -221,28 +237,44 @@ class MainViewModel(
         }
     }
 
-    /**
-     * Handles the system back. Returns true when this screen used it.
-     * On the play screen it returns false, so the system exits the app as usual.
-     */
-    fun onBack(): Boolean {
-        if (screen == AppScreen.PLAY) return false
-        if (screen == AppScreen.REVIEW) {
-            closeReview()
-            return true
+    /** Goes back to the home screen. The test engine stops first. */
+    fun showHome() {
+        if (screen == AppScreen.HOME) return
+        val manager = engineTestManager
+        engineTestManager = null
+        scope.launch {
+            if (manager != null) runCatching { manager.stop() }
+            screen = AppScreen.HOME
         }
-        if (screen == AppScreen.SETTINGS) {
-            closeSettings()
-            return true
-        }
-        showPlay()
-        return true
     }
 
-    /** Closes the Settings screen and goes back to the screen that opened it. */
+    /**
+     * Handles the system back. Returns true when this screen used it.
+     * Every screen goes back to Home, and Home returns false so the system exits the app.
+     * The review screen returns to the screen that opened it first.
+     */
+    fun onBack(): Boolean {
+        return when (screen) {
+            AppScreen.HOME -> false
+            AppScreen.REVIEW -> {
+                closeReview()
+                true
+            }
+            AppScreen.SETTINGS -> {
+                closeSettings()
+                true
+            }
+            else -> {
+                showHome()
+                true
+            }
+        }
+    }
+
+    /** Closes the Settings screen and goes back to Home. */
     fun closeSettings() {
         if (screen != AppScreen.SETTINGS) return
-        screen = screenBeforeSettings
+        screen = AppScreen.HOME
     }
 
     /**
@@ -268,6 +300,7 @@ class MainViewModel(
         val testEngine = engineTestManager
         engineTestManager = null
         play.close()
+        puzzles.closeAll()
         games.close()
         settingsScreen.close()
         review.closeAll()
