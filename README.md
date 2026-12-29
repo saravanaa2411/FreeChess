@@ -242,18 +242,43 @@ listen on a computer. That folder is not committed and not part of the app.
 The script checks the length, the peak level and the total size of every
 file, and it stops with an error if a limit is broken.
 
+## Puzzle data
+
+The bundled puzzle set is `core-data/src/main/assets/puzzles.db`, about 20,000
+puzzles from the Lichess open puzzle database (CC0-1.0, see `THIRD_PARTY.md`).
+The raw CSV is large, git-ignored and not committed. To make the database again,
+download `lichess_db_puzzle.csv.zst` from https://database.lichess.org/, unpack
+it to `lichess_db_puzzle.csv/lichess_db_puzzle.csv`, and run:
+
+```bash
+pip install chess
+python tools/make-puzzles.py
+```
+
+The script picks puzzles evenly over ratings 400 to 2500, prefers high
+popularity and play count and low rating deviation, mixes themes, checks every
+puzzle with python-chess, and stops with an error if the database is 5 MB or
+more. The CSV FEN is before the opponent's first move. The script plays that
+move and stores the FEN for the solver plus the remaining moves.
+
 ## Modules
 
 | Module | What it does |
 |---|---|
-| `app` | Application shell, single activity |
+| `app` | Application shell, single activity, screen routing |
 | `core-chess` | Board, moves, FEN/PGN, game result. Pure Kotlin |
-| `core-engine` | Stockfish process, UCI parser and one-position analysis |
-| `core-data` | Room database (saved games, game reviews) and repositories |
+| `core-engine` | Stockfish process, UCI parser, analysis API, bot strength mapping |
+| `core-data` | Room database (saved games, game reviews), settings, repositories and data files (bots) |
 | `ui-theme` | Themes and accessibility |
 | `ui-board` | Shared chessboard UI, move strip and arrow overlay |
-| `feature-play` | Play against a bot, My games, PGN/FEN import and export |
-| `feature-review` | Analysis board, game review, labels, accuracy, graph, variations |
+| `feature-play` | Play against a bot, hints, sounds, My games, PGN/FEN import and export, bot picker and reactions |
+| `feature-review` | Analysis board, game review, labels, accuracy, graph, key moments, variations |
+
+Bots are not a separate module: their data is in `core-data`, their strength
+logic is in `core-engine`, and their UI is in `feature-play`.
+Planned modules, one per milestone: `feature-puzzles`, `feature-openings`,
+`feature-learn`, and `feature-commentary` (later). See `CHESS_APP_SPEC.md`
+section 4 for the module plans.
 
 ## Before release
 

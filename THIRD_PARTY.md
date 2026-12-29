@@ -33,6 +33,7 @@ GPLv3-compatible license.
 | Robolectric | 4.18.1 | Apache-2.0 | https://github.com/robolectric/robolectric | Runs the in-memory Room database tests of `core-data` on the JVM. Test only, not shipped in the APK |
 | Robolectric Android runtime jar | `android-all-instrumented:16-robolectric-13921718-2-i7` | Apache-2.0 | https://github.com/robolectric/robolectric | The Android runtime that Robolectric loads for the `core-data` tests. Downloaded to the Gradle build folder for the tests. Test only, not shipped in the APK |
 | AndroidX Test core | 1.7.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/test | Gives the Robolectric tests an application context. Test only, not shipped in the APK |
+| Lichess puzzle data (`puzzles.db`) | snapshot from 2026-12-15 (`lichess_db_puzzle.csv`, download of `lichess_db_puzzle.csv.zst` from https://database.lichess.org/, page says last updated 2026-12-02) | CC0-1.0 (public domain dedication) | https://database.lichess.org/ (license check 2026-12-29: "Database exports are released under the Creative Commons CC0 license.") | Trimmed set of about 20,000 puzzles in `core-data/src/main/assets/puzzles.db`, selected by `tools/make-puzzles.py`. The script uses python-chess (GPL-3.0) on the build computer only; it is not in the app. The raw CSV is git-ignored and not committed |
 
 ## Stockfish details
 
