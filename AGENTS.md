@@ -31,11 +31,14 @@ AGP 9 has built-in Kotlin. Do not apply `kotlin-android` and the AGP Kotlin supp
 ## Module rules
 - `core-chess`: pure Kotlin, no Android imports
 - `core-engine`: Stockfish process and UCI parser, exposes suspend/Flow API only
-- `core-data`: Room, repositories, bundled data
+- `core-data`: Room, repositories, settings, bundled data files
 - `ui-theme`: themes and accessibility. No chess logic
-- `ui-board`: the shared chess UI (draw, input, highlights, promotion picker, move strip). Depends on `core-chess` and `ui-theme` only
+- `ui-board`: the shared chess UI (draw, input, highlights, promotion picker, move strip, arrows). Depends on `core-chess` and `ui-theme` only
 - `feature-*`: may depend on `core-*`, `ui-board` and `ui-theme`, never on other `feature-*`
-- Content (bots, lessons, openings) lives in data files (JSON/PGN), not in code
+- Current modules: `feature-play`, `feature-review`. Planned: `feature-puzzles`, `feature-openings`, `feature-learn`, `feature-commentary` (see `CHESS_APP_SPEC.md` section 4)
+- No `feature-bots` module: bot data is in `core-data`, bot strength logic is in `core-engine`, bot UI is in `feature-play`
+- Shared code goes to `core-*` or `ui-*` before it is copied into a second feature
+- Content (bots, puzzles, openings, lessons) lives in data files (JSON/PGN), not in code
 
 ## Code style
 - Small files, small functions, clear names

@@ -27,20 +27,40 @@ A free, offline, open-source Android app that teaches chess from absolute beginn
 | TTS (later) | Android built-in TextToSpeech |
 
 ## 4. Architecture (modules)
-- `core-chess`: board state, moves, FEN/PGN, game result detection. Pure Kotlin, no Android deps.
-- `core-engine`: Stockfish process manager, UCI parser, coroutine API. Interface: `suspend fun bestMove(fen, limits)`, `Flow<EngineInfo> analyze(fen, depth)`, `setStrength(...)`.
-- `core-data`: Room DB, repositories, bundled puzzle/opening data.
-- `feature-play`: play vs bot, clocks, takebacks, hints.
-- `feature-bots`: bot definitions and personalities.
-- `feature-review`: game review and analysis.
-- `feature-puzzles`: puzzle trainer and rating.
-- `feature-openings`: opening trainer/explorer.
-- `feature-learn`: adventure map, lessons, mini-games.
-- `feature-commentary` (later): event stream to text/speech.
-- `ui-board`: the shared chess UI. Draws the board, takes tap and drag input, shows legal-move dots, last-move and check highlights, the promotion picker and the sideways move strip. Depends on `core-chess` and `ui-theme` only.
-- `ui-theme`: Kids and Classic themes, accessibility settings. No chess logic.
 
-Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never depend on each other.
+The module list matches `settings.gradle.kts`. Each module has one job.
+Bots are **not** a separate module: bot data is in `core-data`, bot strength
+and style logic is in `core-engine`, and the bot picker and reactions are in
+`feature-play`.
+
+### Current modules (in the code)
+
+| Module | Status | What it owns |
+|---|---|---|
+| `app` | done | App shell, one activity, screen routing, settings wiring |
+| `core-chess` | done | Board state, moves, FEN/PGN, game result. Pure Kotlin, no Android deps |
+| `core-engine` | done | Stockfish process, UCI parser, coroutine API, bot strength mapping. Interface: `suspend fun bestMove(fen, limits)`, `Flow<EngineInfo> analyze(fen, depth)`, `setStrength(...)` |
+| `core-data` | done | Room DB, settings, repositories, bundled data files (bots now; puzzles, openings, lessons later) |
+| `ui-theme` | started | Kids and Classic themes, text size and contrast settings. No chess logic |
+| `ui-board` | done | Shared chess UI: board, tap and drag input, highlights, promotion picker, move strip, arrow overlay. Depends on `core-chess` and `ui-theme` only |
+| `feature-play` | done | Play vs bot, clocks, takebacks, hints, sounds, My games, PGN/FEN import and export, bot picker, bot reactions |
+| `feature-review` | done in code (M3) | Analysis board, game review, labels, accuracy, graph, key moments, variations |
+
+### Planned modules (one plan per module, same shape: data -> logic -> ViewModel -> screen -> tests -> phone check)
+
+| Module | Milestone | What it will own |
+|---|---|---|
+| `feature-puzzles` | M4A | Puzzle trainer, rating, theme filter, hints, streaks, daily puzzle |
+| `feature-openings` | M4B | Opening names (shared lookup), explorer, line trainer with spaced repetition |
+| `feature-learn` | M5 | Adventure map, lesson player, mini-games, placement test |
+| `feature-commentary` | M7 (later) | Game events to text and speech |
+
+### Module balance rules
+- One feature module is one screen family with its ViewModels. Shared code moves to `core-*` or `ui-*` before it is copied into a second feature.
+- Features may depend on `core-*`, `ui-board` and `ui-theme` only. Features never depend on each other. The `app` module wires features together.
+- Data files go in `core-data`. Text goes in string resources. A feature module holds no large data and no engine binary.
+- New behaviour needs tests in the module that owns it. A module is done when its own tests pass and its phone check is listed.
+- Known overlap to fix when touched next: PGN/FEN import and export actions exist in both `feature-play` and `feature-review`. Put the shared helpers in `core-data`/`core-chess` first, then use them in both features. Do not add a module for this.
 
 ## 5. Milestones and Requirements
 
@@ -116,16 +136,16 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
 - Order: the review (run, labels, accuracy, graph) is the main value. Variations and PGN/FEN import come after the review.
 - Reuse, do not rebuild: the sideways move strip from the play screen (with its auto-scroll), the board, the arrow overlay and `UciScores.winProbabilityForWhite`. One win-probability formula only.
 - Analysis board: eval bar with a number ("M3" for mate) that follows the board flip, top 3 engine lines, jump to any move. The user can play a "what if" move from any position, with a "Back to game" button, one level of variation.
-- Game review: one search per position (N+1 searches for N plies), MultiPV 1. Each search is the best result for its position and, with the side flipped, the after-played-move result for the previous position. Full strength, bot settings restored afterwards, only one engine at a time (stop the play engine first). Cancel when the app goes to the background, keep partial results and resume. Quick / Normal / Deep, default picked from the measured nodes per second.
+- Game review: one search per position (N+1 searches for N plies), MultiPV 1. Each search is the best result for its position and, with the side flipped, the after-played-move result for the previous position. Full strength, bot settings restored afterwards, only one engine at a time (stop the play engine first). Cancel when the app goes to the background, keep partial results and resume. One main "Review game" button runs Normal, or Quick on a slow phone from one stored calibration search; a smaller "Deep check" button runs Deep with a time note. Deep is never automatic. Old saved reviews at any speed still open; the deepest saved one is shown.
 - Per-move labels: Best, Good, Inaccuracy, Mistake, Blunder, based on win-probability loss. A "best move" arrow after a mistake. Edge cases with tests: mate scores, forced moves (never a mistake), already-decided positions (a small win-probability change is not a mistake), perspective flip on every ply. Golden test: a short real game with recorded engine output as a test resource.
 - Labels in string resources: Kids mode uses friendlier names (for example "Oops" for Blunder), Adult mode the standard names.
 - Accuracy % for each side, eval graph with a screen reader text description, and a "key moments" list.
-- Storage: Room schema version 3 with a migration and a migration test, so existing saved games survive. For every ply store the FEN, played move, best move, scores before and after, and the label, so M4 can make puzzles from mistakes and M7 can use it for commentary.
+- Storage: Room schema version 3 with a migration and a migration test, so existing saved games survive. For every ply store the FEN, played move, best move, scores before and after, and the label, so M4A can make puzzles from mistakes and M7 can use it for commentary.
 - Variations: one level of variation under the main line.
 - Import/export PGN and FEN: system file picker and share sheet only, no storage permission, no INTERNET. A PGN file with many games: take the first or ask. Test real-world PGNs (clock comments, NAGs, variations).
 - The review log reports nodes per second, so time on slower phones can be estimated.
 - **Done when:** a finished game produces a review with accuracy and a graph in under ~60 seconds on a mid-range phone, and the nodes-per-second log shows the measured speed.
-- **Status (M3, 2026-12-28): NOT done.** All M3 code is in and the 582 unit tests pass. P3.11 is only partly done: the review log, the debug timing report and the debug benchmark exist, but no run on a low-end or a mid-range phone is recorded yet. Phone timing is NOT verified until the benchmark reports arrive.
+- **Status (M3, 2026-12-28): NOT done.** All M3 code is in and the 591 unit tests pass. P3.11 is only partly done: the review log, the debug timing report and the debug benchmark exist, but no run on a low-end or a mid-range phone is recorded yet. Phone timing is NOT verified until the benchmark reports arrive.
 
 | Task | Status | Evidence |
 |---|---|---|
@@ -154,15 +174,31 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
   - Reviews are saved per game and per speed in Room. A cancelled review keeps its done plies and resumes later.
   - Screen reader text, large text, file picker, share sheet and clipboard are not yet checked by hand on a phone.
 
-### M4 — Puzzles and openings
+### Plan balance rules (M4 onward)
+- One milestone is one feature module, except M4, which is split into two small modules of equal size (M4A puzzles, M4B openings).
+- Every module plan has the same task shape: data and parser in `core-data` -> pure logic in `core-*` with tests -> ViewModel and state -> screen -> tests -> phone check.
+- Each task is one prompt and one commit. Aim for 6-8 tasks per milestone and a few files per task. Big content sets are added as data later, not as one big coding task.
+- Each milestone ends with a status table and a short phone checklist.
+
+### M4A — Puzzles (`feature-puzzles`)
 - Bundle a trimmed Lichess puzzle set (CC0), e.g. 50k-100k puzzles, indexed by rating and theme. Keep APK size in check.
 - Puzzle trainer: rated (Elo-style), theme filter, hint, solution, streaks, daily puzzle (offline, date-seeded).
-- Opening names from the Lichess openings dataset (CC0), shown in play and review.
-- Opening trainer: learn lines move by move, spaced repetition.
+- Planned tasks: P4A.1 choose and trim the puzzle data, add the license note and a data audit test; P4A.2 puzzle parser and file test in `core-data`; P4A.3 rating, streak and theme filter logic in pure Kotlin with tests; P4A.4 daily puzzle selector (date-seeded) with tests; P4A.5 `feature-puzzles` screen and ViewModel with board reuse, hint and solution; P4A.6 puzzles from review mistakes (uses M3 stored plies); P4A.7 tests and phone check.
 - **Done when:** a user can solve rated puzzles forever offline and see their rating change.
 
-### M5 — Adventure map lessons
+### M4B — Openings (`feature-openings`)
+- Opening names from the Lichess openings dataset (CC0), shown in play and review through one shared lookup in `core-data`.
+- Opening explorer: lines from the bundled dataset, no network.
+- Opening trainer: learn lines move by move, spaced repetition.
+- Planned tasks: P4B.1 choose and trim the opening dataset, add the license note and a data audit test; P4B.2 opening lookup in `core-data` with tests; P4B.3 show the opening name in play and review through the shared helper; P4B.4 explorer screen and ViewModel; P4B.5 trainer with spaced repetition and stored progress; P4B.6 tests and phone check.
+- **Done when:** a user can learn a small repertoire offline and see progress.
+
+### M5 — Adventure map lessons (`feature-learn`)
 - Path-style map with levels, stars, and unlockable rewards.
+- Lesson format: short explanation, interactive position, "find the move", instant gentle feedback, hint, free retry.
+- Lessons stored as data files (JSON/PGN + text), so content can be added without code.
+- Mini-games: capture all pawns, knight tour, checkmate races.
+- Placement test to skip ahead.
 - Curriculum (each stage ~10-20 lessons, 2-3 minutes each):
   1. Board, pieces, moves
   2. Special rules, check, checkmate
@@ -172,30 +208,30 @@ Rule: features may depend on `core-*`, `ui-board` and `ui-theme`. Features never
   6. Endgames (basic to Lucena/Philidor)
   7. Calculation and positional play
   8. Advanced repertoires and master-level study
-- Lesson format: short explanation, interactive position, "find the move", instant gentle feedback, hint, free retry.
-- Lessons stored as data files (JSON/PGN + text), so content can be added without code.
-- Mini-games: capture all pawns, knight tour, checkmate races.
-- Placement test to skip ahead.
-- **Done when:** stages 1-3 are fully playable end to end.
+- Planned tasks: P5.1 lesson file format and parser with tests; P5.2 progress storage in Room with a migration and test; P5.3 map screen and ViewModel with stars and unlocks; P5.4 lesson player; P5.5 mini-games; P5.6 placement test; P5.7 stages 1-3 content files; P5.8 tests and phone check.
+- **Done when:** stages 1-3 are fully playable end to end. Stages 4-8 are later content files and need no new code.
 
-### M6 — Themes and accessibility
+### M6 — Themes and accessibility (`ui-theme`, `ui-board`, light touches in screens)
 - Kids theme (colorful pieces, animations) and Classic theme (calm, clean).
 - Piece sets and board colors selectable.
 - Adjustable text size, large-piece mode, high contrast, color-blind-safe highlights.
 - Note: P1.12 gives the pieces a theme-driven outline, but a full high-contrast piece set (with a high-contrast palette for squares and highlights) is still needed here.
 - Sound and haptics, optional.
 - Screen reader labels for the board.
+- Planned tasks: P6.1 theme tokens and mode switch in `ui-theme`; P6.2 piece sets and board colors; P6.3 text scaling and large-piece mode; P6.4 high-contrast and color-blind-safe highlights; P6.5 sound and haptics settings; P6.6 screen reader labels for the board and controls; P6.7 tests and phone check.
 - **Done when:** app is usable by a 6-year-old and a 70-year-old without help.
 
-### M7 — Commentary (later)
+### M7 — Commentary, later (`feature-commentary`)
 - Review/play engine emits events per move: capture, check, blunder, brilliant, opening name, mate threat.
 - Commentary layer converts events to text via templates; optional spoken output via TextToSpeech.
+- Planned tasks: P7.1 game event model in `core-data`; P7.2 text templates in Kids and Adult wording; P7.3 commentary text builder in pure Kotlin with tests; P7.4 wire play and review events in `app`; P7.5 optional speech; P7.6 tests and phone check.
 - **Done when:** a game plays back with sensible commentary text.
 
 ### M8 — Release
 - Signed APK on GitHub Releases via Actions, with changelog.
 - README with screenshots, install steps, license notes.
-- Optional: F-Droid submission.
+- Planned tasks: P8.1 release key and signing workflow; P8.2 versioning and changelog; P8.3 README screenshots and install steps; P8.4 housekeeping checks; P8.5 low-end phone release test; P8.6 optional F-Droid submission.
+- **Done when:** a signed release APK passes the release checklist on a low-end phone.
 
 ## 6. Non-functional Requirements
 - Cold start under 3 seconds on mid-range phone.
