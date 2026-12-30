@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 
 /**
- * The home screen: big buttons for Play, Puzzles, My games and Settings. The Engine test
- * button shows only in debug builds. The column scrolls, so large text and landscape still
+ * The home screen: big buttons for Play, Puzzles, Openings, My games and Settings. The
+ * Engine test button shows only in debug builds. The column scrolls, so large text and landscape still
  * show every button. Back on this screen leaves the app.
  */
 @Composable
@@ -32,6 +32,7 @@ fun HomeScreen(
     showEngineTest: Boolean = false,
     onPlay: () -> Unit = {},
     onPuzzles: () -> Unit = {},
+    onOpenings: () -> Unit = {},
     onMyGames: () -> Unit = {},
     onSettings: () -> Unit = {},
     onEngineTest: () -> Unit = {},
@@ -64,6 +65,11 @@ fun HomeScreen(
         HomeButton(
             text = stringResource(R.string.home_puzzles),
             onClick = onPuzzles,
+            kids = kids,
+        )
+        HomeButton(
+            text = stringResource(R.string.home_openings),
+            onClick = onOpenings,
             kids = kids,
         )
         HomeButton(

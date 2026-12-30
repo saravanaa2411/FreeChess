@@ -163,6 +163,22 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 9 adds the opening trainer progress table. Old games, reviews and puzzle
+     * progress stay as they are.
+     */
+    val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `opening_progress` (" +
+                    "`line_id` TEXT NOT NULL, `stage` INTEGER NOT NULL, " +
+                    "`due_day` INTEGER NOT NULL, `last_day` INTEGER NOT NULL, " +
+                    "`remembered_count` INTEGER NOT NULL, `missed_count` INTEGER NOT NULL, " +
+                    "`learned` INTEGER NOT NULL, PRIMARY KEY(`line_id`))",
+            )
+        }
+    }
+
     /** Every migration, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -172,5 +188,6 @@ object ChessMigrations {
         MIGRATION_5_6,
         MIGRATION_6_7,
         MIGRATION_7_8,
+        MIGRATION_8_9,
     )
 }

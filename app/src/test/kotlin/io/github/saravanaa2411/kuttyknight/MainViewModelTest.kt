@@ -187,6 +187,18 @@ class MainViewModelTest {
     }
 
     @Test
+    fun backOnTheOpeningsScreenGoesHome() {
+        val harness = Harness()
+        val vm = harness.viewModel
+
+        vm.openOpenings()
+        assertEquals(AppScreen.OPENINGS, vm.screen)
+        assertTrue(vm.onBack())
+
+        harness.await("the home screen is back") { vm.screen == AppScreen.HOME }
+    }
+
+    @Test
     fun backOnThePuzzlesScreenGoesHome() {
         val harness = Harness()
         val vm = harness.viewModel

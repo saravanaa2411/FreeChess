@@ -8,7 +8,11 @@ import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessages
 import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningLineRepository
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningLineRepository
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
@@ -23,6 +27,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.GamesViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.Haptics
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsViewModel
+import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningsViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPlayer
 import io.github.saravanaa2411.kuttyknight.feature.puzzles.PuzzleViewModel
 import io.github.saravanaa2411.kuttyknight.feature.review.NoStallMonitor
@@ -38,7 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The screens of the app. Home is the start screen. */
-enum class AppScreen { HOME, PLAY, PUZZLES, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
+enum class AppScreen { HOME, PLAY, PUZZLES, OPENINGS, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
 
 /**
  * Holds the screen choice, the game, the saved games and the settings. All of it lives in the
@@ -72,6 +77,10 @@ class MainViewModel(
     puzzleProgressRepository: PuzzleProgressRepository = EmptyPuzzleProgressRepository,
     /** Opening names by position, shared by Play and Review. Empty in tests. */
     openingBook: OpeningBook = EmptyOpeningBook,
+    /** The bundled opening trainer lines. Empty in tests. */
+    openingLineRepository: OpeningLineRepository = EmptyOpeningLineRepository,
+    /** Opening trainer spaced repetition progress in the main database. */
+    openingProgressRepository: OpeningProgressRepository = EmptyOpeningProgressRepository,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -115,6 +124,13 @@ class MainViewModel(
     val puzzles: PuzzleViewModel = PuzzleViewModel(
         puzzles = puzzleRepository,
         progress = puzzleProgressRepository,
+    )
+
+    /** The opening trainer screen. It holds no engine. */
+    val openings: OpeningsViewModel = OpeningsViewModel(
+        linesRepository = openingLineRepository,
+        progressRepository = openingProgressRepository,
+        book = openingBook,
     )
 
     /** The review and analysis screen of one saved game. */
@@ -208,6 +224,11 @@ class MainViewModel(
     /** Opens the puzzle trainer screen. Back from it goes to Home. */
     fun openPuzzles() {
         screen = AppScreen.PUZZLES
+    }
+
+    /** Opens the opening trainer screen. Back from it goes to Home. */
+    fun openOpenings() {
+        screen = AppScreen.OPENINGS
     }
 
     /**

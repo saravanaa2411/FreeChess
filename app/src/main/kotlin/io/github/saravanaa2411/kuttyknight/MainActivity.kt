@@ -29,6 +29,8 @@ import io.github.saravanaa2411.kuttyknight.core.data.bot.BotCatalog
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessagesCatalog
 import io.github.saravanaa2411.kuttyknight.core.data.opening.BundledOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.BundledOpeningLineRepository
+import io.github.saravanaa2411.kuttyknight.core.data.opening.RoomOpeningProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.BundledPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.RoomReviewRepository
@@ -38,6 +40,7 @@ import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineMemory
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineOptions
 import androidx.compose.ui.res.stringResource
+import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.EngineTestScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.GamesScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.ModeChoiceScreen
@@ -87,6 +90,8 @@ class MainActivity : ComponentActivity() {
         val puzzleRepository = BundledPuzzleRepository(applicationContext)
         val puzzleProgressRepository = RoomPuzzleProgressRepository(database.puzzleProgressDao())
         val openingBook = BundledOpeningBook(applicationContext)
+        val openingLines = BundledOpeningLineRepository(applicationContext)
+        val openingProgress = RoomOpeningProgressRepository(database.openingProgressDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
         val versionName = runCatching {
@@ -129,6 +134,8 @@ class MainActivity : ComponentActivity() {
                     puzzleRepository = puzzleRepository,
                     puzzleProgressRepository = puzzleProgressRepository,
                     openingBook = openingBook,
+                    openingLineRepository = openingLines,
+                    openingProgressRepository = openingProgress,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
@@ -158,6 +165,7 @@ class MainActivity : ComponentActivity() {
                         showEngineTest = debuggable,
                         onPlay = viewModel::showPlay,
                         onPuzzles = viewModel::openPuzzles,
+                        onOpenings = viewModel::openOpenings,
                         onMyGames = viewModel::openGames,
                         onSettings = viewModel::openSettings,
                         onEngineTest = viewModel::openEngineTest,
@@ -207,6 +215,21 @@ class MainActivity : ComponentActivity() {
                         BackHandler { viewModel.onBack() }
                         PuzzleScreen(
                             viewModel = viewModel.puzzles,
+                            mode = viewModel.mode ?: AppMode.ADULT,
+                            onBack = { viewModel.onBack() },
+                        )
+                    }
+
+                    AppScreen.OPENINGS -> {
+                        BackHandler {
+                            if (viewModel.openings.uiState.value.inLine) {
+                                viewModel.openings.onBackToLines()
+                            } else {
+                                viewModel.onBack()
+                            }
+                        }
+                        OpeningScreen(
+                            viewModel = viewModel.openings,
                             mode = viewModel.mode ?: AppMode.ADULT,
                             onBack = { viewModel.onBack() },
                         )

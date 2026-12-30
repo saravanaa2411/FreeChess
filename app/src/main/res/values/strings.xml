@@ -4,6 +4,7 @@
     <string name="home_tagline">Chess for everyone</string>
     <string name="home_play">Play</string>
     <string name="home_puzzles">Puzzles</string>
+    <string name="home_openings">Openings</string>
     <string name="home_my_games">My games</string>
     <string name="home_settings">Settings</string>
     <string name="home_engine_test">Engine test</string>

@@ -9,6 +9,8 @@ import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningSchedule
+import io.github.saravanaa2411.kuttyknight.core.data.opening.RoomOpeningProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzlePlayer
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
@@ -375,6 +377,105 @@ class ChessDatabaseMigrationTest {
     }
 
     /** Writes a database as version 7 of the app left it: the schema of schema file 7. */
+    @Test
+    fun version8KeepsGamesAndPuzzlesAndAddsOpeningProgress() = runBlocking {
+        createVersion8Database()
+        val database = openCurrent()
+        val games = RoomGameRepository(database.savedGameDao())
+        val progress: PuzzleProgressRepository = RoomPuzzleProgressRepository(database.puzzleProgressDao())
+        val opening = RoomOpeningProgressRepository(
+            dao = database.openingProgressDao(),
+            clock = { 100L * RoomOpeningProgressRepository.MILLIS_PER_DAY },
+        )
+
+        // Old games and puzzle progress stay.
+        val game = games.game(1L)!!
+        assertEquals(1, game.moveCount)
+        assertEquals("nora", game.botId)
+        val player = progress.player()
+        assertEquals(900, player.rating)
+        assertEquals(5, player.ratedAttempts)
+        assertEquals(2, player.streak)
+        assertEquals(4, player.bestStreak)
+        assertEquals(0, player.dailyStreak)
+        val session = progress.session(PuzzleMode.NORMAL)!!
+        assertEquals("open", session.puzzleId)
+        assertTrue(session.failed)
+
+        // The new opening progress table starts empty and works after the migration.
+        assertTrue(opening.all().isEmpty())
+        assertTrue(OpeningSchedule.isDue(null, opening.today()))
+        val saved = opening.record("italian", remembered = true)
+        assertEquals(101L, saved.dueDay)
+        assertTrue(saved.learned)
+        assertEquals(saved, opening.all().single())
+        database.close()
+    }
+
+    /** Writes a database as version 8 of the app left it: the schema of schema file 8. */
+    private fun createVersion8Database() {
+        val game = GameState.startPosition()
+        game.makeMoveUci("e2e4")
+        val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_games` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pgn` TEXT NOT NULL, " +
+                "`fen` TEXT NOT NULL, `human_color` TEXT, `level` INTEGER, `result` TEXT NOT NULL, " +
+                "`title` TEXT, `bot_id` TEXT, `imported` INTEGER NOT NULL DEFAULT 0)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_reviews` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`game_id`, `speed`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `review_plies` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `ply` INTEGER NOT NULL, `fen` TEXT NOT NULL, " +
+                "`played_move` TEXT NOT NULL, `best_move` TEXT, `score_before` TEXT, " +
+                "`score_after` TEXT, `label` TEXT, PRIMARY KEY(`game_id`, `speed`, `ply`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_player` (`id` INTEGER NOT NULL, " +
+                "`rating` INTEGER NOT NULL, `rated_attempts` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL DEFAULT 0, `best_streak` INTEGER NOT NULL DEFAULT 0, " +
+                "`daily_streak` INTEGER NOT NULL DEFAULT 0, " +
+                "`daily_best_streak` INTEGER NOT NULL DEFAULT 0, `daily_last_day` INTEGER, " +
+                "PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_progress` (`puzzle_id` TEXT NOT NULL, " +
+                "`attempts` INTEGER NOT NULL, `solved` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL, `last_attempt_at` INTEGER NOT NULL, PRIMARY KEY(`puzzle_id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_session` (`mode` TEXT NOT NULL, " +
+                "`puzzle_id` TEXT NOT NULL, `theme` TEXT, `failed` INTEGER NOT NULL, " +
+                "`hinted` INTEGER NOT NULL, `finished` INTEGER NOT NULL, " +
+                "`solved` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`mode`))",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, '64a5cc7b40e69a00d8c6fdda807c81a3')",
+        )
+        db.execSQL(
+            "INSERT INTO saved_games (started_at, updated_at, pgn, fen, human_color, level, result, " +
+                "title, bot_id, imported) VALUES (100, 200, ?, ?, 'white', 5, 'ongoing', NULL, 'nora', 0)",
+            arrayOf(game.toPgn(), game.toFen()),
+        )
+        db.execSQL(
+            "INSERT INTO puzzle_player (id, rating, rated_attempts, streak, best_streak) " +
+                "VALUES (0, 900, 5, 2, 4)",
+        )
+        db.execSQL(
+            "INSERT INTO puzzle_session (mode, puzzle_id, theme, failed, hinted, finished, solved) " +
+                "VALUES ('normal', 'open', NULL, 1, 0, 0, 0)",
+        )
+        db.version = 8
+        db.close()
+    }
+
     private fun createVersion7Database() {
         val game = GameState.startPosition()
         game.makeMoveUci("e2e4")

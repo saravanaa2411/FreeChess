@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="openings_title">Openings</string>
+    <string name="openings_back">Back</string>
+    <string name="openings_back_to_lines">Back to lines</string>
+    <string name="openings_loading">Loading lines…</string>
+
+    <!-- Modes -->
+    <string name="openings_tab_learn_kids">Show me</string>
+    <string name="openings_tab_learn_adult">Learn</string>
+    <string name="openings_tab_practice_kids">My turn</string>
+    <string name="openings_tab_practice_adult">Practice</string>
+
+    <!-- Line list -->
+    <string name="openings_due_today_kids">Lines for today: %1$d</string>
+    <string name="openings_due_today_adult">Due today: %1$d</string>
+    <string name="openings_due_today_description">Lines due today: %1$d</string>
+    <string name="openings_side_white_kids">You are White</string>
+    <string name="openings_side_white_adult">You play White</string>
+    <string name="openings_side_black_kids">You are Black</string>
+    <string name="openings_side_black_adult">You play Black</string>
+    <string name="openings_status_new_kids">New line for today</string>
+    <string name="openings_status_new_adult">New line · due today</string>
+    <string name="openings_status_due_kids">Ready for today</string>
+    <string name="openings_status_due_adult">Due today</string>
+    <plurals name="openings_status_learned_kids">
+        <item quantity="one">You know this line! Next in %1$d day</item>
+        <item quantity="other">You know this line! Next in %1$d days</item>
+    </plurals>
+    <plurals name="openings_status_learned_adult">
+        <item quantity="one">Learned · next in %1$d day</item>
+        <item quantity="other">Learned · next in %1$d days</item>
+    </plurals>
+    <plurals name="openings_status_next_kids">
+        <item quantity="one">See it again in %1$d day</item>
+        <item quantity="other">See it again in %1$d days</item>
+    </plurals>
+    <plurals name="openings_status_next_adult">
+        <item quantity="one">Next review in %1$d day</item>
+        <item quantity="other">Next review in %1$d days</item>
+    </plurals>
+    <string name="openings_action_learn_kids">Show me this line</string>
+    <string name="openings_action_learn_adult">Learn this line</string>
+    <string name="openings_action_practice_kids">Let me try</string>
+    <string name="openings_action_practice_adult">Practice this line</string>
+
+    <!-- Messages -->
+    <string name="openings_learn_hint_kids">Look at the arrow for the next move.</string>
+    <string name="openings_learn_hint_adult">The arrow shows the next move. Tap Next move when ready.</string>
+    <string name="openings_message_your_move_kids">Your move! What comes next?</string>
+    <string name="openings_message_your_move_adult">Your move. Play the line from memory.</string>
+    <string name="openings_message_wrong_kids">Oops, not that move. Try again!</string>
+    <string name="openings_message_wrong_adult">That move is not in this line. Try again.</string>
+    <string name="openings_message_book_outside_kids">That is a real opening move, but not in this line. Try again.</string>
+    <string name="openings_message_book_outside_adult">That is a known opening move, but not in this line.</string>
+    <string name="openings_message_hint_kids">Look at the arrow. This line is not remembered yet.</string>
+    <string name="openings_message_hint_adult">Follow the arrow. This hint means the line is not remembered yet.</string>
+    <string name="openings_message_learn_done_kids">You saw the whole line!</string>
+    <string name="openings_message_learn_done_adult">You reached the end of the line.</string>
+    <string name="openings_message_remembered_kids">Great! You remembered this line.</string>
+    <string name="openings_message_remembered_adult">Line remembered.</string>
+    <string name="openings_message_not_remembered_kids">Good try! This line comes back today.</string>
+    <string name="openings_message_not_remembered_adult">Not remembered yet. This line is due again today.</string>
+
+    <!-- Learn and practice controls -->
+    <string name="openings_learn_step">Move %1$d of %2$d</string>
+    <string name="openings_previous_kids">Back</string>
+    <string name="openings_previous_adult">Back one move</string>
+    <string name="openings_previous_description">Go back one move</string>
+    <string name="openings_next_kids">Next</string>
+    <string name="openings_next_adult">Next move</string>
+    <string name="openings_next_description">Show the next move</string>
+    <string name="openings_hint_kids">Hint, please</string>
+    <string name="openings_hint_adult">Hint</string>
+    <string name="openings_hint_description">Show the next move as a hint</string>
+    <string name="openings_practice_this_line_kids">Let me try</string>
+    <string name="openings_practice_this_line_adult">Practice this line</string>
+    <string name="openings_practice_this_line_description">Practice this line from memory</string>
+    <string name="openings_practice_again">Practice again</string>
+    <string name="openings_practice_again_description">Start this line again from the first move</string>
+</resources>

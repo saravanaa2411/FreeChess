@@ -112,6 +112,7 @@ dependencies {
     implementation(project(":feature-play"))
     implementation(project(":feature-review"))
     implementation(project(":feature-puzzles"))
+    implementation(project(":feature-openings"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

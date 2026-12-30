@@ -30,4 +30,5 @@ include(
     ":feature-play",
     ":feature-review",
     ":feature-puzzles",
+    ":feature-openings",
 )
