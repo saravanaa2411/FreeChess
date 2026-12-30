@@ -68,9 +68,11 @@ class OpeningLinesTest {
                 if (found != null) latest = found
             }
             assertNotNull("${line.id}: no bundled opening name was found in the line", latest)
+            val matches = latest!!.name.startsWith(line.name) ||
+                latest.name.endsWith(": ${line.name}")
             assertTrue(
-                "${line.id}: bundled name '${latest!!.name}' does not match line name '${line.name}'",
-                latest.name.startsWith(line.name),
+                "${line.id}: bundled name '${latest.name}' does not match line name '${line.name}'",
+                matches,
             )
             assertTrue("${line.id}: ECO code is blank", latest.eco.isNotBlank())
 

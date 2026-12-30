@@ -160,10 +160,12 @@ private fun ColumnScope.LineList(state: OpeningUiState, viewModel: OpeningsViewM
             .clearAndSetSemantics { contentDescription = dueDescription },
     )
     if (state.loading) {
+        val loadingDescription = stringResource(R.string.openings_loading)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 240.dp),
+                .heightIn(min = 240.dp)
+                .clearAndSetSemantics { contentDescription = loadingDescription },
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -335,10 +337,12 @@ private fun ColumnScope.LineArea(state: OpeningUiState, viewModel: OpeningsViewM
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.loading || state.board == null) {
+                    val loadingDescription = stringResource(R.string.openings_loading)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 240.dp),
+                            .heightIn(min = 240.dp)
+                            .clearAndSetSemantics { contentDescription = loadingDescription },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (state.loading) CircularProgressIndicator()
@@ -475,7 +479,15 @@ private fun PracticeControls(state: OpeningUiState, viewModel: OpeningsViewModel
                 .fillMaxWidth()
                 .semantics { contentDescription = againDescription },
         ) {
-            Text(stringResource(R.string.openings_practice_again))
+            Text(
+                stringResource(
+                    if (kids) {
+                        R.string.openings_practice_again_kids
+                    } else {
+                        R.string.openings_practice_again_adult
+                    },
+                ),
+            )
         }
     }
 }

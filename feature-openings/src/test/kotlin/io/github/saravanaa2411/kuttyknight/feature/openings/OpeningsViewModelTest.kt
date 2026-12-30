@@ -64,7 +64,7 @@ class OpeningsViewModelTest {
         id = "italian",
         learnerColor = Color.WHITE,
         name = "Italian Game",
-        sentence = "White and Black build a solid center and castle early.",
+        sentence = "White builds a solid center and castles early.",
         moves = listOf(
             "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5",
             "c2c3", "g8f6", "d2d3", "d7d6", "e1g1",
@@ -148,7 +148,7 @@ class OpeningsViewModelTest {
         assertEquals(100L, state.today)
         assertTrue(state.items.all { it.progress == null && it.dueToday })
         assertEquals("Italian Game", state.items[0].line.name)
-        assertEquals("White and Black build a solid center and castle early.", state.items[0].line.sentence)
+        assertEquals("White builds a solid center and castles early.", state.items[0].line.sentence)
         vm.closeAll()
     }
 

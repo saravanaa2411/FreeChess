@@ -1,10 +1,10 @@
 # Opening trainer lines, written for KuttyKnight.
 # Format: id<TAB>learner side (white|black)<TAB>opening name<TAB>one short sentence<TAB>UCI moves
-italian	white	Italian Game	White and Black build a solid center and castle early.	e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1
-london	white	London System	White builds a solid wall and moves the bishop out early.	d2d4 g8f6 g1f3 g7g6 c1f4 f8g7 e2e3 d7d6 f1d3 e8g8 e1g1 c7c5
+italian	white	Italian Game	White builds a solid center and castles early.	e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1
+london	white	London System	White builds a solid wall and moves the bishop out early.	d2d4 d7d5 c1f4 g8f6 e2e3 e7e6 g1f3 c7c5 c2c3 b8c6 b1d2 f8d6
 queens_gambit	white	Queen's Gambit	White offers a pawn to get a strong hold in the center.	d2d4 d7d5 c2c4 e7e6 g1f3 g8f6 b1c3 b8c6 c1g5 f8e7 e2e3 e8g8
 ruy_lopez	white	Ruy Lopez	White puts a bishop on b5 to press the knight that guards e5.	e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 b7b5 a4b3 d7d6
-caro_kann	black	Caro-Kann Defense	Black meets e4 with c6 and gets a solid pawn chain.	e2e4 c7c6 d2d4 d7d5 e4d5 c6d5 c2c4 g8f6 b1c3 e7e6 g1f3 f8b4
-french	black	French Defense	Black answers e4 with e6 and builds a strong pawn line.	e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7 f2f4 c7c5 d4c5 b8c6
+caro_kann	black	Caro-Kann Defense	Black prepares with c6, then challenges the center with d5.	e2e4 c7c6 d2d4 d7d5 e4d5 c6d5 c2c4 g8f6 b1c3 e7e6 g1f3 f8b4
+french	black	French Defense	Black answers e4 with e6 and builds a strong pawn line.	e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7 f2f4 c7c5 g1f3 b8c6
 sicilian	black	Sicilian Defense	Black answers e4 with c5 and fights for the center from the side.	e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1g5 e7e6
 kings_indian	black	King's Indian Defense	Black lets White build a big center, then attacks it later.	d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5

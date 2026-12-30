@@ -15,16 +15,26 @@ KuttyKnight was formerly ChessTeacher / FreeChess.
 
 Milestones M1 and M2 are done in code. Milestone M3 (review and analysis) is
 done in code, but it is not marked done yet: the phone timing check (P3.11) is
-still open. The app has an interactive chessboard. You can play a game against
-Stockfish at Level 1 to 20 or against 20 bots, choose your color, undo a move,
-start a new game or resign. The app saves the game and resumes it when you open
-it again. It has hints, game sounds, Kids mode and Adult mode, and a Settings
-screen. Finished games can be reviewed. The temporary engine test screen is
-still there, and debug builds show the review benchmark on it.
+still open. Milestone M4 (puzzles and openings) is closed in code for the core
+goals: the puzzle trainer and the opening trainer work offline, and opening
+names show in Play and Review. Two planned M4 parts are not built yet: the
+opening explorer (P4B.4) and puzzles from review mistakes (P4A.6). The app has
+an interactive chessboard. You can play a game against Stockfish at Level 1 to
+20 or against 20 bots, choose your color, undo a move, start a new game or
+resign. The app saves the game and resumes it when you open it again. It has
+hints, game sounds, Kids mode and Adult mode, and a Settings screen. Finished
+games can be reviewed, and the home screen opens Puzzles and Openings. The
+temporary engine test screen is still there, and debug builds show the review
+benchmark on it.
 
 The app was not yet tested on a phone. A full game on a device, the app
-closing the engine when it exits, and the review timing on a phone must be
-checked on a phone.
+closing the engine when it exits, the review timing on a phone, and large
+text, landscape, Kids/Adult wording and screen reader labels on the puzzle and
+opening screens must be checked on a phone.
+
+APK sizes at M4.7 (2026-12-30): debug APK 100,248,226 bytes; release APK for
+arm64-v8a only (`app-release-unsigned.apk`, unsigned) 93,371,804 bytes. The
+app has no INTERNET permission.
 
 The engine binaries are built from source. To rebuild them, run
 `tools/build-stockfish.sh` with `ANDROID_NDK_HOME` set.
@@ -268,6 +278,75 @@ then renamed, so a killed app never leaves a half file. The player rating and
 puzzle progress are stored in the main Room database, keyed by puzzle id, so
 a puzzle data update keeps them.
 
+## Puzzles
+
+Tap **Puzzles** on the home screen.
+
+- **Normal:** rated puzzles one after another. A right move gets the
+  opponent's reply by itself. A wrong move gives a gentle message and resets
+  the board for a retry; the first wrong move records a rated fail. The first
+  clean solve changes the rating.
+- **Themes:** pick a theme (fork, pin, skewer, mate in 1, mate in 2, back
+  rank, endgame) and see solved counts. Theme practice uses the same rating
+  rules as Normal.
+- **Daily:** one offline puzzle for each date, with its own daily streak. It
+  never changes the rating.
+- **Hint and solution:** Hint first shows the piece, then the arrow. A hint
+  makes the attempt unrated and breaks the solve streak. Show solution ends
+  the attempt and shows the moves.
+- **Storage:** rating, streaks and puzzle progress are in the main Room
+  database (schema version 8 at M4A, now version 9). Each mode keeps its own
+  unfinished attempt.
+
+Known limits: the puzzle set is fixed at about 20,000 Lichess puzzles; there
+are no puzzles made from your own review mistakes yet (P4A.6); text is English
+only; phone checks are not done yet.
+
+## Openings and opening trainer
+
+The bundled opening names are in `core-data/src/main/assets/openings.txt`,
+made from the Lichess chess-openings dataset (CC0-1.0, see `THIRD_PARTY.md`).
+It has 3,865 positions with an ECO code and an English name. Lookup is by
+position: board, side to move, castling, and en passant only when a legal en
+passant capture is possible. Transpositions find the same opening. The latest
+known name stays after the game leaves theory. Play shows the name in a fixed
+one-line band, so the board does not move or resize. Review shows the name at
+the shown move, including imported games. A game from a custom FEN shows no
+name. The asset loads off the main thread.
+
+To rebuild the asset, copy `a.tsv` to `e.tsv` from
+https://github.com/lichess-org/chess-openings into a git-ignored folder and run
+`python tools/make-openings.py` (needs `pip install chess`).
+
+Tap **Openings** on the home screen for the trainer.
+
+- **8 lines** are in `core-data/src/main/assets/opening_lines.tsv`: Italian
+  Game, London System, Queen's Gambit, Ruy Lopez (White) and Caro-Kann
+  Defense, French Defense, Sicilian Defense, King's Indian Defense (Black).
+  Each line is 6 to 7 moves and has one short original sentence.
+- **Due today:** the list shows how many lines are due today. New lines are
+  due today.
+- **Learn:** shows each move with an arrow. Next move and Back one move step
+  through the line.
+- **Practice:** play your moves from memory. The app plays the other side and
+  the board faces you. A wrong move shows for about 1 second, then is taken
+  back with a gentle message; input and Hint are blocked meanwhile. Leaving
+  the line cancels the takeback; rotation keeps the timer. A move that is a
+  known opening move but not in this line gets its own message. Neither counts
+  as learned.
+- **Hint:** shows the arrow for the next move. The attempt is not remembered.
+- **Spaced repetition:** a missed, hinted or book-move-outside line comes back
+  the same day. A clean remembered line comes back after 1, then 3, then 7,
+  then 14 days. Progress is in Room table `opening_progress` (schema version
+  9, migration `8 -> 9`) and survives rotation and restart. Days use UTC day
+  numbers.
+
+Known limits: the opening explorer (P4B.4) is not built; the trainer has only
+the 8 fixed lines and no reset button; the London line leaves the bundled data
+early and keeps its last known name, "Queen's Pawn Game: London System"; all
+text is English only; large text, landscape, Kids/Adult wording and screen
+reader labels are checked in code and resources only, not on a phone yet.
+
 ## Modules
 
 | Module | What it does |
@@ -275,17 +354,21 @@ a puzzle data update keeps them.
 | `app` | Application shell, single activity, screen routing |
 | `core-chess` | Board, moves, FEN/PGN, game result. Pure Kotlin |
 | `core-engine` | Stockfish process, UCI parser, analysis API, bot strength mapping |
-| `core-data` | Room database (saved games, game reviews), settings, repositories and data files (bots) |
+| `core-data` | Room database (version 9: saved games, game reviews, puzzle progress, opening progress), settings, repositories and data files (bots, puzzles, openings, opening trainer lines) |
 | `ui-theme` | Themes and accessibility |
 | `ui-board` | Shared chessboard UI, move strip and arrow overlay |
 | `feature-play` | Play against a bot, hints, sounds, My games, PGN/FEN import and export, bot picker and reactions |
 | `feature-review` | Analysis board, game review, labels, accuracy, graph, key moments, variations |
+| `feature-puzzles` | Puzzle trainer, rating, theme practice, daily puzzle, hints and solution |
+| `feature-openings` | Opening trainer: Learn with arrows, Practice from memory, spaced repetition |
 
 Bots are not a separate module: their data is in `core-data`, their strength
 logic is in `core-engine`, and their UI is in `feature-play`.
-Planned modules, one per milestone: `feature-puzzles`, `feature-openings`,
-`feature-learn`, and `feature-commentary` (later). See `CHESS_APP_SPEC.md`
-section 4 for the module plans.
+Opening names are shared from `core-data` through `OpeningBook`, so Play,
+Review and the trainer use one lookup.
+Planned modules, one per milestone: `feature-learn` and `feature-commentary`
+(later). The opening explorer (P4B.4) and puzzles from review mistakes (P4A.6)
+are planned for later. See `CHESS_APP_SPEC.md` section 4 for the module plans.
 
 ## Before release
 

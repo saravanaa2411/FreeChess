@@ -154,10 +154,12 @@ private fun TabButton(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ColumnScope.ThemeList(state: PuzzleUiState, viewModel: PuzzleViewModel, kids: Boolean) {
     if (state.loading) {
+        val loadingDescription = stringResource(R.string.puzzles_loading)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 240.dp),
+                .heightIn(min = 240.dp)
+                .clearAndSetSemantics { contentDescription = loadingDescription },
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()

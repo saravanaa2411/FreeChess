@@ -76,6 +76,7 @@
     <string name="openings_practice_this_line_kids">Let me try</string>
     <string name="openings_practice_this_line_adult">Practice this line</string>
     <string name="openings_practice_this_line_description">Practice this line from memory</string>
-    <string name="openings_practice_again">Practice again</string>
+    <string name="openings_practice_again_kids">Try again</string>
+    <string name="openings_practice_again_adult">Practice again</string>
     <string name="openings_practice_again_description">Start this line again from the first move</string>
 </resources>
