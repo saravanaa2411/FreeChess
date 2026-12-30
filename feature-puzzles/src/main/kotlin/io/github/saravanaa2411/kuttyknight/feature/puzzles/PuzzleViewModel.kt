@@ -10,11 +10,15 @@ import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.Puzzle
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleAttemptOutcome
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzlePlayer
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRating
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTheme
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTrainer
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.dailyStreakOn
 import io.github.saravanaa2411.kuttyknight.ui.board.ArrowStyle
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardArrow
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardUiState
@@ -32,17 +36,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
 
 /**
- * The puzzle trainer: shows the puzzles of the player rating pool, checks the moves, replies
- * for the opponent, and stores the rating result.
+ * The puzzle trainer: normal, theme practice and the daily puzzle.
  *
  * The stored position is already after the opponent's setup move, so the board faces the
  * solver and the setup move is shown as the last move when the puzzle data has it. A right
  * move gets the opponent's reply by itself. A wrong move gives a gentle message and resets
- * the board for a retry; the first wrong move records a rated fail at once.
+ * the board for a retry; the first wrong move records a rated fail at once. Any move that
+ * gives checkmate solves the puzzle, whatever its theme.
  *
- * A puzzle is rated only once per attempt: a rotation keeps this view model, and after an
- * app restart the unfinished attempt is resumed with its stored fail or hint state.
- * There is no engine here.
+ * Normal and theme practice use the same rating rules. The daily puzzle never changes the
+ * rating and keeps its own daily streak. Each mode has its own stored attempt, so switching
+ * modes keeps a failed or hinted puzzle, and no attempt is rated twice. There is no engine
+ * here.
  */
 class PuzzleViewModel(
     puzzles: PuzzleRepository,
@@ -73,11 +78,18 @@ class PuzzleViewModel(
     private var failed = false
     private var solutionShown = false
     private var message = PuzzleMessage.YOUR_MOVE
+    private var mode = PuzzleMode.NORMAL
+    private var section = PuzzleSection.TRAINER
+    private var selectedTheme: PuzzleTheme? = null
+    private var themes: List<PuzzleThemeSummary> = emptyList()
     private var rating = PuzzleRating.START_RATING
     private var ratingChange: Int? = null
     private var ratingCounted: Boolean? = null
     private var streak = 0
     private var bestStreak = 0
+    private var dailyStreak = 0
+    private var dailyBestStreak = 0
+    private var day = 0L
 
     /** Loads the first puzzle once. The screen calls this when it opens. */
     fun start() {
@@ -89,6 +101,45 @@ class PuzzleViewModel(
     /** Frees the coroutines when the app goes away for good. */
     fun closeAll() {
         scope.cancel()
+    }
+
+    /** Switches the top tab: normal trainer, theme list or daily puzzle. */
+    fun onSelectTab(tab: PuzzleTab) {
+        scope.launch {
+            mutex.withLock {
+                when (tab) {
+                    PuzzleTab.NORMAL -> {
+                        mode = PuzzleMode.NORMAL
+                        selectedTheme = null
+                        section = PuzzleSection.TRAINER
+                        loadNext()
+                    }
+                    PuzzleTab.DAILY -> {
+                        mode = PuzzleMode.DAILY
+                        selectedTheme = null
+                        section = PuzzleSection.TRAINER
+                        loadNext()
+                    }
+                    PuzzleTab.THEMES -> {
+                        section = PuzzleSection.THEME_LIST
+                        loadThemes()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Starts or resumes theme practice for the theme with [key]. */
+    fun onSelectTheme(key: String) {
+        val theme = PuzzleTheme.fromKey(key) ?: return
+        scope.launch {
+            mutex.withLock {
+                mode = PuzzleMode.THEME
+                selectedTheme = theme
+                section = PuzzleSection.TRAINER
+                loadNext()
+            }
+        }
     }
 
     fun onSquareTap(square: Square) {
@@ -170,7 +221,7 @@ class PuzzleViewModel(
                 if (solved || solutionShown) return@withLock
                 val expected = parseMove(current.moves.getOrNull(moveIndex)) ?: return@withLock
                 if (hintStage == PuzzleHintStage.NONE) {
-                    val session = runCatching { trainer.markHinted(current) }.getOrNull()
+                    val session = runCatching { trainer.markHinted(current, mode) }.getOrNull()
                     if (session?.hinted == true) {
                         val player = runCatching { progress.player() }.getOrNull()
                         if (player != null) applyPlayer(player)
@@ -196,7 +247,7 @@ class PuzzleViewModel(
             mutex.withLock {
                 val current = puzzle ?: return@withLock
                 if (solved || solutionShown) return@withLock
-                val outcome = runCatching { trainer.showSolution(current) }.getOrNull()
+                val outcome = runCatching { trainer.showSolution(current, mode) }.getOrNull()
                 applyOutcome(outcome)
                 replaySolution(current)
                 lastMove = lastSolutionMove(current)
@@ -213,13 +264,13 @@ class PuzzleViewModel(
         }
     }
 
-    /** Goes to the next puzzle after a solved puzzle or a shown solution. */
+    /** Goes to the next puzzle in the current mode after a solved puzzle or a shown solution. */
     fun onNext() {
         scope.launch {
             mutex.withLock {
                 val current = puzzle ?: return@withLock
                 if (!solved && !solutionShown) return@withLock
-                runCatching { trainer.finishPuzzle(current) }
+                runCatching { trainer.finishPuzzle(current, mode) }
                 loadNext()
             }
         }
@@ -237,8 +288,9 @@ class PuzzleViewModel(
         if (solved || solutionShown) return
         val expected = current.moves.getOrNull(moveIndex)
         val isExpected = expected == move.toUci()
-        val isAlternateMate = !isExpected && isWinningMate(state, move, current)
-        if (!isExpected && !isAlternateMate) {
+        // Any move that gives checkmate solves the puzzle, whatever its theme.
+        val isCheckmate = !isExpected && givesCheckmate(state, move)
+        if (!isExpected && !isCheckmate) {
             handleWrongMove(current)
             return
         }
@@ -252,7 +304,7 @@ class PuzzleViewModel(
         pendingPromotion = null
         arrows = emptyList()
         hintStage = PuzzleHintStage.NONE
-        if (isAlternateMate) {
+        if (isCheckmate) {
             finishSolved(current)
             return
         }
@@ -279,7 +331,7 @@ class PuzzleViewModel(
         hintStage = PuzzleHintStage.NONE
         failed = true
         message = PuzzleMessage.WRONG
-        val outcome = runCatching { trainer.recordWrongMove(current) }.getOrNull()
+        val outcome = runCatching { trainer.recordWrongMove(current, mode) }.getOrNull()
         applyOutcome(outcome)
         publish()
     }
@@ -287,7 +339,7 @@ class PuzzleViewModel(
     private suspend fun finishSolved(current: Puzzle) {
         solved = true
         message = PuzzleMessage.SOLVED
-        val outcome = runCatching { trainer.recordSolve(current) }.getOrNull()
+        val outcome = runCatching { trainer.recordSolve(current, mode) }.getOrNull()
         applyOutcome(outcome)
         publish()
     }
@@ -318,13 +370,22 @@ class PuzzleViewModel(
         return last
     }
 
+    private suspend fun loadThemes() {
+        loading = true
+        publish()
+        themes = runCatching { trainer.themeSummaries() }.getOrDefault(emptyList())
+        loading = false
+        publish()
+    }
+
     private suspend fun loadNext() {
         loading = true
         publish()
+        day = runCatching { progress.today() }.getOrDefault(day)
         val player = runCatching { progress.player() }.getOrNull()
         if (player != null) applyPlayer(player)
-        val next = runCatching { trainer.nextPuzzle() }.getOrNull()
-        val session = runCatching { progress.session() }.getOrNull()
+        val next = runCatching { trainer.nextPuzzle(mode, selectedTheme) }.getOrNull()
+        val session = runCatching { progress.session(mode) }.getOrNull()
         val start = next?.let { GameState.fromFen(it.fen) }
         if (next == null || start == null) {
             puzzle = null
@@ -357,11 +418,32 @@ class PuzzleViewModel(
         hintStage = PuzzleHintStage.NONE
         solved = false
         solutionShown = false
-        failed = session != null && session.puzzleId == next.id && session.failed
+        failed = false
         ratingChange = null
         ratingCounted = null
+        val active = session?.takeIf { it.puzzleId == next.id }
+        if (active != null) {
+            if (active.finished) {
+                if (active.solved) {
+                    solved = true
+                    message = PuzzleMessage.SOLVED
+                } else {
+                    failed = true
+                    solutionShown = true
+                    replaySolution(next)
+                    lastMove = lastSolutionMove(next)
+                    moveIndex = next.moves.size
+                    message = PuzzleMessage.SOLUTION_SHOWN
+                }
+            } else {
+                failed = active.failed
+                if (active.hinted && !active.failed) ratingCounted = false
+                message = PuzzleMessage.YOUR_MOVE
+            }
+        } else {
+            message = PuzzleMessage.YOUR_MOVE
+        }
         loading = false
-        message = PuzzleMessage.YOUR_MOVE
         publish()
     }
 
@@ -369,6 +451,8 @@ class PuzzleViewModel(
         rating = player.rating
         streak = player.streak
         bestStreak = player.bestStreak
+        dailyStreak = player.dailyStreakOn(day)
+        dailyBestStreak = player.dailyBestStreak
     }
 
     private fun applyOutcome(outcome: PuzzleAttemptOutcome?) {
@@ -378,6 +462,8 @@ class PuzzleViewModel(
         ratingCounted = outcome.ratingCounted
         streak = outcome.player.streak
         bestStreak = outcome.player.bestStreak
+        dailyStreak = outcome.player.dailyStreakOn(day)
+        dailyBestStreak = outcome.player.dailyBestStreak
     }
 
     private fun publish() {
@@ -386,11 +472,17 @@ class PuzzleViewModel(
             puzzle = puzzle,
             board = snapshot(),
             arrows = arrows,
+            mode = mode,
+            section = section,
+            selectedTheme = selectedTheme?.key,
+            themes = themes,
             rating = rating,
             ratingChange = ratingChange,
             ratingCounted = ratingCounted,
             streak = streak,
             bestStreak = bestStreak,
+            dailyStreak = dailyStreak,
+            dailyBestStreak = dailyBestStreak,
             message = message,
             hintStage = hintStage,
             solved = solved,
@@ -410,9 +502,8 @@ class PuzzleViewModel(
         )
     }
 
-    /** True when [move] is checkmate and the puzzle is a mate puzzle. Any mating move counts. */
-    private fun isWinningMate(state: GameState, move: Move, current: Puzzle): Boolean {
-        if (!current.isMatePuzzle()) return false
+    /** True when [move] gives checkmate. Any mating move solves any puzzle. */
+    private fun givesCheckmate(state: GameState, move: Move): Boolean {
         val clone = GameState.fromFen(state.toFen()) ?: return false
         val mover = state.sideToMove
         if (clone.makeMove(move) !is MoveResult.Played) return false
@@ -432,10 +523,6 @@ class PuzzleViewModel(
         )
     }
 }
-
-/** True when the puzzle is a mate puzzle: a mate in N, or a general mate theme. */
-internal fun Puzzle.isMatePuzzle(): Boolean =
-    themes.any { it.startsWith("mateIn") || it == "mate" }
 
 /** Reads UCI text like `e2e4` or `a7a8q`, or null when it is not a move. */
 internal fun parseMove(uci: String?): Move? {

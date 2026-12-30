@@ -41,7 +41,7 @@ abstract class ChessDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version. Raise it together with a migration. */
-        const val VERSION: Int = 7
+        const val VERSION: Int = 8
 
         private const val NAME = "chessteacher.db"
 

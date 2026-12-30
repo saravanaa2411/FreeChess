@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,17 +32,25 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTheme
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
 
 /**
- * The puzzle trainer screen: the board faces the solver, the opponent's setup move is shown
- * as the last move when the data has it, and the opponent replies by itself after a right
- * move. Buttons: Hint (piece, then arrow), Show solution and Next.
+ * The puzzle screen: normal trainer, theme list with solved counts, theme practice and the
+ * daily puzzle.
+ *
+ * The board faces the solver, the opponent's setup move is shown as the last move when the
+ * data has it, and the opponent replies by itself after a right move. Buttons: Hint (piece,
+ * then arrow), Show solution and Next. Theme practice uses the same rating rules as normal.
+ * The daily puzzle shows a daily streak and never changes the rating.
  *
  * Portrait puts the board above the controls; landscape puts the board on the left and the
  * controls on the right, where they scroll. Big text wraps and scrolls. [mode] picks the
@@ -81,65 +90,192 @@ fun PuzzleScreen(
                 Text(stringResource(R.string.puzzles_back))
             }
         }
-        StatsRow(state = state, kids = kids)
-        BoxWithConstraints(
+        ModeTabs(state = state, viewModel = viewModel)
+        if (state.section == PuzzleSection.THEME_LIST) {
+            ThemeList(state = state, viewModel = viewModel, kids = kids)
+        } else {
+            TrainerArea(state = state, viewModel = viewModel, kids = kids)
+        }
+    }
+}
+
+@Composable
+private fun ModeTabs(state: PuzzleUiState, viewModel: PuzzleViewModel) {
+    val activeTab = when {
+        state.section == PuzzleSection.THEME_LIST -> PuzzleTab.THEMES
+        state.mode == PuzzleMode.DAILY -> PuzzleTab.DAILY
+        state.mode == PuzzleMode.THEME -> PuzzleTab.THEMES
+        else -> PuzzleTab.NORMAL
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TabButton(
+            text = stringResource(R.string.puzzles_tab_normal),
+            selected = activeTab == PuzzleTab.NORMAL,
+            onClick = { viewModel.onSelectTab(PuzzleTab.NORMAL) },
+        )
+        TabButton(
+            text = stringResource(R.string.puzzles_tab_themes),
+            selected = activeTab == PuzzleTab.THEMES,
+            onClick = { viewModel.onSelectTab(PuzzleTab.THEMES) },
+        )
+        TabButton(
+            text = stringResource(R.string.puzzles_tab_daily),
+            selected = activeTab == PuzzleTab.DAILY,
+            onClick = { viewModel.onSelectTab(PuzzleTab.DAILY) },
+        )
+    }
+}
+
+@Composable
+private fun TabButton(text: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) {
+        Button(
+            onClick = onClick,
+            modifier = Modifier.semantics { this.selected = true },
+        ) {
+            Text(text)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = Modifier.semantics { this.selected = false },
+        ) {
+            Text(text)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ThemeList(state: PuzzleUiState, viewModel: PuzzleViewModel, kids: Boolean) {
+    if (state.loading) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .heightIn(min = 240.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (maxWidth > maxHeight) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            CircularProgressIndicator()
+        }
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (summary in state.themes) {
+            ThemeRow(
+                summary = summary,
+                kids = kids,
+                onClick = { viewModel.onSelectTheme(summary.theme.key) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeRow(summary: PuzzleThemeSummary, kids: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = themeName(summary.theme),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = themeExplanation(summary.theme, kids),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(
+                    if (kids) R.string.themes_solved_kids else R.string.themes_solved_adult,
+                    summary.solved,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.TrainerArea(state: PuzzleUiState, viewModel: PuzzleViewModel, kids: Boolean) {
+    StatsRow(state = state, kids = kids)
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+    ) {
+        if (maxWidth > maxHeight) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BoardArea(state, viewModel, kids, Modifier.fillMaxSize())
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MessageAndControls(state, viewModel, kids)
-                    }
+                    BoardArea(state, viewModel, kids, Modifier.fillMaxSize())
                 }
-            } else {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (state.loading || state.board == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 240.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (state.loading) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    } else {
-                        BoardArea(
-                            state = state,
-                            viewModel = viewModel,
-                            kids = kids,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f),
-                        )
-                    }
                     MessageAndControls(state, viewModel, kids)
                 }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.loading || state.board == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.loading) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else {
+                    BoardArea(
+                        state = state,
+                        viewModel = viewModel,
+                        kids = kids,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                    )
+                }
+                MessageAndControls(state, viewModel, kids)
             }
         }
     }
@@ -167,7 +303,21 @@ private fun BoardArea(
 }
 
 @Composable
+private fun ThemeTitle(key: String?) {
+    val theme = key?.let { PuzzleTheme.fromKey(it) } ?: return
+    Text(
+        text = themeName(theme),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
 private fun StatsRow(state: PuzzleUiState, kids: Boolean) {
+    if (state.mode == PuzzleMode.DAILY) {
+        DailyStatsRow(state = state, kids = kids)
+        return
+    }
     val ratingText = stringResource(
         if (kids) R.string.puzzles_rating_kids else R.string.puzzles_rating_adult,
         state.rating,
@@ -201,6 +351,9 @@ private fun StatsRow(state: PuzzleUiState, kids: Boolean) {
             .clearAndSetSemantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        if (state.mode == PuzzleMode.THEME) {
+            ThemeTitle(state.selectedTheme)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -219,6 +372,49 @@ private fun StatsRow(state: PuzzleUiState, kids: Boolean) {
                 )
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = streakText,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = bestText,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyStatsRow(state: PuzzleUiState, kids: Boolean) {
+    val streakText = stringResource(
+        if (kids) R.string.puzzles_daily_streak_kids else R.string.puzzles_daily_streak_adult,
+        state.dailyStreak,
+    )
+    val bestText = stringResource(
+        if (kids) R.string.puzzles_daily_best_streak_kids else R.string.puzzles_daily_best_streak_adult,
+        state.dailyBestStreak,
+    )
+    val description = stringResource(
+        R.string.puzzles_daily_stats_description,
+        state.dailyStreak,
+        state.dailyBestStreak,
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = stringResource(if (kids) R.string.puzzles_daily_title_kids else R.string.puzzles_daily_title_adult),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -317,3 +513,41 @@ private fun messageText(state: PuzzleUiState, kids: Boolean): String = when {
         )
     }
 }
+
+@Composable
+private fun themeName(theme: PuzzleTheme): String = stringResource(
+    when (theme) {
+        PuzzleTheme.FORK -> R.string.themes_name_fork
+        PuzzleTheme.PIN -> R.string.themes_name_pin
+        PuzzleTheme.SKEWER -> R.string.themes_name_skewer
+        PuzzleTheme.MATE_IN_1 -> R.string.themes_name_mate_in_1
+        PuzzleTheme.MATE_IN_2 -> R.string.themes_name_mate_in_2
+        PuzzleTheme.BACK_RANK -> R.string.themes_name_back_rank
+        PuzzleTheme.ENDGAME -> R.string.themes_name_endgame
+    },
+)
+
+@Composable
+private fun themeExplanation(theme: PuzzleTheme, kids: Boolean): String = stringResource(
+    if (kids) {
+        when (theme) {
+            PuzzleTheme.FORK -> R.string.themes_explain_fork_kids
+            PuzzleTheme.PIN -> R.string.themes_explain_pin_kids
+            PuzzleTheme.SKEWER -> R.string.themes_explain_skewer_kids
+            PuzzleTheme.MATE_IN_1 -> R.string.themes_explain_mate_in_1_kids
+            PuzzleTheme.MATE_IN_2 -> R.string.themes_explain_mate_in_2_kids
+            PuzzleTheme.BACK_RANK -> R.string.themes_explain_back_rank_kids
+            PuzzleTheme.ENDGAME -> R.string.themes_explain_endgame_kids
+        }
+    } else {
+        when (theme) {
+            PuzzleTheme.FORK -> R.string.themes_explain_fork_adult
+            PuzzleTheme.PIN -> R.string.themes_explain_pin_adult
+            PuzzleTheme.SKEWER -> R.string.themes_explain_skewer_adult
+            PuzzleTheme.MATE_IN_1 -> R.string.themes_explain_mate_in_1_adult
+            PuzzleTheme.MATE_IN_2 -> R.string.themes_explain_mate_in_2_adult
+            PuzzleTheme.BACK_RANK -> R.string.themes_explain_back_rank_adult
+            PuzzleTheme.ENDGAME -> R.string.themes_explain_endgame_adult
+        }
+    },
+)

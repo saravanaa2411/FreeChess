@@ -41,6 +41,16 @@ class BundledPuzzleRepository(context: Context) : PuzzleRepository {
         }
     }
 
+    override suspend fun puzzleAt(index: Int): Puzzle? = withContext(Dispatchers.IO) {
+        if (index < 0) return@withContext null
+        database.rawQuery(
+            "SELECT $PUZZLE_COLUMNS FROM puzzles p ORDER BY p.rating, p.num LIMIT 1 OFFSET ?",
+            arrayOf(index.toString()),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.toPuzzle() else null
+        }
+    }
+
     override suspend fun puzzlesByRating(
         minRating: Int,
         maxRating: Int,

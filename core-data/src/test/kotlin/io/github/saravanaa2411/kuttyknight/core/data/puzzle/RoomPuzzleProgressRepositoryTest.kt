@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.TimeZone
 
 /** Puzzle rating rules, session state and progress storage in the main Room database. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,7 +33,11 @@ class RoomPuzzleProgressRepositoryTest {
         database = Room.inMemoryDatabaseBuilder(context, ChessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = RoomPuzzleProgressRepository(database.puzzleProgressDao()) { now }
+        repository = RoomPuzzleProgressRepository(
+            dao = database.puzzleProgressDao(),
+            clock = { now },
+            timeZone = TimeZone.getTimeZone("UTC"),
+        )
     }
 
     @After
@@ -71,7 +76,7 @@ class RoomPuzzleProgressRepositoryTest {
         assertEquals(outcome.progress, repository.progress("p1"))
         assertEquals(PuzzlePlayer(840, 1, 1, 1), repository.player())
         assertEquals(
-            PuzzleSession(puzzleId = "p1", failed = false, hinted = false, finished = true),
+            PuzzleSession(puzzleId = "p1", failed = false, hinted = false, finished = true, solved = true),
             repository.session(),
         )
     }
@@ -99,7 +104,7 @@ class RoomPuzzleProgressRepositoryTest {
         assertEquals(1, fail.progress.failed)
         assertEquals(0, fail.progress.solved)
         assertEquals(
-            PuzzleSession(puzzleId = "p1", failed = true, hinted = false, finished = false),
+            PuzzleSession(puzzleId = "p1", failed = true, hinted = false, finished = false, solved = false),
             repository.session(),
         )
         assertEquals(760, repository.player().rating)
@@ -165,7 +170,11 @@ class RoomPuzzleProgressRepositoryTest {
         repository.recordFail("p1", 800)
 
         // A new repository on the same database is like an app restart.
-        val restarted = RoomPuzzleProgressRepository(database.puzzleProgressDao()) { now }
+        val restarted = RoomPuzzleProgressRepository(
+            dao = database.puzzleProgressDao(),
+            clock = { now },
+            timeZone = TimeZone.getTimeZone("UTC"),
+        )
         val session = restarted.session()!!
         assertEquals("p1", session.puzzleId)
         assertTrue(session.failed)
@@ -183,7 +192,11 @@ class RoomPuzzleProgressRepositoryTest {
         repository.startSession("p1")
         repository.markHinted("p1")
 
-        val restarted = RoomPuzzleProgressRepository(database.puzzleProgressDao()) { now }
+        val restarted = RoomPuzzleProgressRepository(
+            dao = database.puzzleProgressDao(),
+            clock = { now },
+            timeZone = TimeZone.getTimeZone("UTC"),
+        )
         assertTrue(restarted.session()!!.hinted)
         val outcome = restarted.recordSolve("p1", 800)!!
         assertFalse(outcome.ratingCounted)
@@ -251,6 +264,81 @@ class RoomPuzzleProgressRepositoryTest {
         assertEquals(31, repository.player().ratedAttempts)
         assertEquals(31, repository.player().streak)
         assertEquals(31, repository.player().bestStreak)
+    }
+
+    @Test
+    fun dailyPuzzleDoesNotChangeRatingAndKeepsADailyStreak() = runBlocking {
+        val day = DailyPuzzle.MILLIS_PER_DAY
+        now = 3 * day
+        repository.startSession("d1", PuzzleMode.DAILY)
+        val first = repository.recordSolve("d1", 800, PuzzleMode.DAILY)!!
+        assertFalse(first.ratingCounted)
+        assertEquals(800, first.ratingAfter)
+        assertEquals(PuzzlePlayer(800, 0, 0, 0, dailyStreak = 1, dailyBestStreak = 1, dailyLastDay = 3), repository.player())
+        assertEquals(1, repository.player().dailyStreakOn(3))
+
+        // The same day keeps the streak and the puzzle stays finished.
+        repository.startSession("d1", PuzzleMode.DAILY)
+        assertNull("A finished daily puzzle is not rated again", repository.recordSolve("d1", 800, PuzzleMode.DAILY))
+        assertEquals(1, repository.player().dailyStreak)
+
+        // The next day adds one.
+        now = 4 * day
+        repository.startSession("d2", PuzzleMode.DAILY)
+        repository.recordSolve("d2", 800, PuzzleMode.DAILY)
+        assertEquals(2, repository.player().dailyStreak)
+        assertEquals(2, repository.player().dailyBestStreak)
+        assertEquals(800, repository.player().rating)
+        assertEquals(0, repository.player().ratedAttempts)
+        assertEquals(0, repository.player().streak)
+
+        // A missed day shows 0 and the next solve starts a new streak, keeping the best.
+        now = 6 * day
+        assertEquals(0, repository.player().dailyStreakOn(6))
+        repository.startSession("d3", PuzzleMode.DAILY)
+        repository.recordSolve("d3", 800, PuzzleMode.DAILY)
+        assertEquals(1, repository.player().dailyStreak)
+        assertEquals(2, repository.player().dailyBestStreak)
+        assertEquals(800, repository.player().rating)
+    }
+
+    @Test
+    fun normalThemeAndDailyKeepSeparateUnfinishedAttempts() = runBlocking {
+        repository.startSession("n1", PuzzleMode.NORMAL)
+        repository.recordFail("n1", 800, PuzzleMode.NORMAL)
+        assertEquals(760, repository.player().rating)
+
+        repository.startSession("t1", PuzzleMode.THEME, theme = "fork")
+        repository.markHinted("t1", PuzzleMode.THEME)
+
+        repository.startSession("d1", PuzzleMode.DAILY)
+        repository.recordSolve("d1", 800, PuzzleMode.DAILY)
+        assertEquals("The daily puzzle must not change the rating", 760, repository.player().rating)
+        assertEquals(1, repository.player().ratedAttempts)
+
+        val normal = repository.session(PuzzleMode.NORMAL)!!
+        assertEquals("n1", normal.puzzleId)
+        assertTrue(normal.failed)
+        assertFalse(normal.finished)
+        val theme = repository.session(PuzzleMode.THEME)!!
+        assertEquals("t1", theme.puzzleId)
+        assertEquals("fork", theme.theme)
+        assertTrue(theme.hinted)
+        assertFalse(theme.finished)
+        val daily = repository.session(PuzzleMode.DAILY)!!
+        assertEquals("d1", daily.puzzleId)
+        assertTrue(daily.finished)
+        assertTrue(daily.solved)
+
+        // Solving the resumed normal puzzle is not rated a second time.
+        val retry = repository.recordSolve("n1", 800, PuzzleMode.NORMAL)!!
+        assertFalse(retry.ratingCounted)
+        assertEquals(760, repository.player().rating)
+        assertEquals(1, repository.player().ratedAttempts)
+        // The hinted theme attempt also stays unrated.
+        val themeSolve = repository.recordSolve("t1", 800, PuzzleMode.THEME)!!
+        assertFalse(themeSolve.ratingCounted)
+        assertEquals(760, repository.player().rating)
     }
 
     @Test

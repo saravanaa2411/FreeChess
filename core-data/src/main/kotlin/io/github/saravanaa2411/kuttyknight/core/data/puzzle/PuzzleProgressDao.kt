@@ -19,8 +19,8 @@ interface PuzzleProgressDao {
     @Query("SELECT * FROM puzzle_progress")
     suspend fun allProgress(): List<PuzzleProgressEntity>
 
-    @Query("SELECT * FROM puzzle_session WHERE id = 0")
-    suspend fun session(): PuzzleSessionEntity?
+    @Query("SELECT * FROM puzzle_session WHERE mode = :mode")
+    suspend fun session(mode: String): PuzzleSessionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlayer(player: PuzzlePlayerEntity)

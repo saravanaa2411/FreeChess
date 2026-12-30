@@ -9,6 +9,12 @@ interface PuzzleRepository {
     /** One puzzle by its Lichess id, or null when the id is not in the set. */
     suspend fun puzzle(id: String): Puzzle?
 
+    /**
+     * The puzzle at [index] in the whole set, ordered by rating and then by id, or null
+     * when [index] is outside the set. The daily puzzle selector uses it.
+     */
+    suspend fun puzzleAt(index: Int): Puzzle?
+
     /** Puzzles with a rating in [minRating] to [maxRating], sorted by rating and then by id. */
     suspend fun puzzlesByRating(
         minRating: Int = MIN_RATING,

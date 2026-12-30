@@ -5,20 +5,19 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * The puzzle attempt in progress. One row only, with id 0.
+ * The puzzle attempts in progress, one row per mode: normal, theme and daily.
  *
  * It keeps the rating state across a rotation and an app restart, so a failed puzzle is
- * never rated a second time and a clean puzzle is never rated twice.
+ * never rated a second time, a clean puzzle is never rated twice, and the modes never
+ * overwrite each other's unfinished state.
  */
 @Entity(tableName = "puzzle_session")
 data class PuzzleSessionEntity(
-    @PrimaryKey val id: Int = SINGLETON_ID,
+    @PrimaryKey @ColumnInfo(name = "mode") val mode: String,
     @ColumnInfo(name = "puzzle_id") val puzzleId: String,
+    @ColumnInfo(name = "theme") val theme: String?,
     val failed: Boolean,
     val hinted: Boolean,
     val finished: Boolean,
-) {
-    companion object {
-        const val SINGLETON_ID: Int = 0
-    }
-}
+    @ColumnInfo(name = "solved", defaultValue = "0") val solved: Boolean = false,
+)

@@ -1,7 +1,9 @@
 package io.github.saravanaa2411.kuttyknight.feature.puzzles
 
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.Puzzle
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRating
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardArrow
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardUiState
 
@@ -23,6 +25,19 @@ enum class PuzzleMessage {
     NO_PUZZLE,
 }
 
+/** The mode buttons at the top of the puzzle screen. */
+enum class PuzzleTab {
+    NORMAL,
+    THEMES,
+    DAILY,
+}
+
+/** The screen shows either the puzzle trainer or the theme list. */
+enum class PuzzleSection {
+    TRAINER,
+    THEME_LIST,
+}
+
 /** What the puzzle screen shows. */
 data class PuzzleUiState(
     val loading: Boolean = true,
@@ -31,6 +46,14 @@ data class PuzzleUiState(
     /** The board snapshot: position, highlight of the last move, selection and promotion. */
     val board: BoardUiState? = null,
     val arrows: List<BoardArrow> = emptyList(),
+    /** The mode of the puzzle on the board or being loaded. */
+    val mode: PuzzleMode = PuzzleMode.NORMAL,
+    /** True when the theme list shows instead of the board. */
+    val section: PuzzleSection = PuzzleSection.TRAINER,
+    /** The theme key of theme practice, or null in the other modes. */
+    val selectedTheme: String? = null,
+    /** The theme list with its solved counts. */
+    val themes: List<PuzzleThemeSummary> = emptyList(),
     val rating: Int = PuzzleRating.START_RATING,
     /** The rating change of this attempt, or null when nothing changed it yet. */
     val ratingChange: Int? = null,
@@ -38,6 +61,9 @@ data class PuzzleUiState(
     val ratingCounted: Boolean? = null,
     val streak: Int = 0,
     val bestStreak: Int = 0,
+    /** The daily streak as it shows today: 0 after a missed day. */
+    val dailyStreak: Int = 0,
+    val dailyBestStreak: Int = 0,
     val message: PuzzleMessage = PuzzleMessage.YOUR_MOVE,
     val hintStage: PuzzleHintStage = PuzzleHintStage.NONE,
     val solved: Boolean = false,

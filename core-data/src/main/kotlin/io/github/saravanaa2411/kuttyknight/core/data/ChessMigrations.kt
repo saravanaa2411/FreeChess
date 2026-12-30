@@ -135,6 +135,34 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 8 adds the daily streak to the player and keys the puzzle attempts by mode, so
+     * normal, theme and daily puzzles keep separate unfinished state. An old attempt becomes
+     * the normal mode attempt with its failed and hinted flags. Old ratings, streaks,
+     * games and reviews stay.
+     */
+    val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `puzzle_player` ADD COLUMN `daily_streak` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `puzzle_player` ADD COLUMN `daily_best_streak` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `puzzle_player` ADD COLUMN `daily_last_day` INTEGER")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `puzzle_session_new` (" +
+                    "`mode` TEXT NOT NULL, `puzzle_id` TEXT NOT NULL, `theme` TEXT, " +
+                    "`failed` INTEGER NOT NULL, `hinted` INTEGER NOT NULL, " +
+                    "`finished` INTEGER NOT NULL, `solved` INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY(`mode`))",
+            )
+            db.execSQL(
+                "INSERT INTO `puzzle_session_new` (`mode`, `puzzle_id`, `theme`, `failed`, " +
+                    "`hinted`, `finished`, `solved`) SELECT 'normal', `puzzle_id`, NULL, " +
+                    "`failed`, `hinted`, `finished`, 0 FROM `puzzle_session`",
+            )
+            db.execSQL("DROP TABLE `puzzle_session`")
+            db.execSQL("ALTER TABLE `puzzle_session_new` RENAME TO `puzzle_session`")
+        }
+    }
+
     /** Every migration, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -143,5 +171,6 @@ object ChessMigrations {
         MIGRATION_4_5,
         MIGRATION_5_6,
         MIGRATION_6_7,
+        MIGRATION_7_8,
     )
 }

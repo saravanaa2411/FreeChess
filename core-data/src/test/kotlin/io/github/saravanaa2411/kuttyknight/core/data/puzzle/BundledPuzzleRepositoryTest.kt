@@ -104,6 +104,9 @@ class BundledPuzzleRepositoryTest {
     fun puzzleByIdReturnsTheStoredPuzzleAndNullForUnknownIds() = runBlocking {
         val first = repository.puzzlesByRating(limit = 1).single()
         assertEquals(first, repository.puzzle(first.id))
+        assertEquals(first, repository.puzzleAt(0))
+        assertNull(repository.puzzleAt(repository.count()))
+        assertNull(repository.puzzleAt(-1))
         assertNull(repository.puzzle("not-a-puzzle"))
     }
 

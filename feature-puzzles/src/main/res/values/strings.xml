@@ -4,6 +4,11 @@
     <string name="puzzles_back">Back</string>
     <string name="puzzles_loading">Loading puzzle…</string>
 
+    <!-- Top tabs -->
+    <string name="puzzles_tab_normal">Normal</string>
+    <string name="puzzles_tab_themes">Themes</string>
+    <string name="puzzles_tab_daily">Daily</string>
+
     <!-- Rating and streak -->
     <string name="puzzles_rating_adult">Rating %1$d</string>
     <string name="puzzles_rating_kids">Your rating: %1$d</string>
@@ -16,6 +21,40 @@
     <string name="puzzles_best_streak_adult">Best streak %1$d</string>
     <string name="puzzles_best_streak_kids">Best: %1$d</string>
     <string name="puzzles_stats_description">Rating %1$d. Streak %2$d. Best streak %3$d.</string>
+
+    <!-- Daily puzzle -->
+    <string name="puzzles_daily_title_adult">Daily puzzle</string>
+    <string name="puzzles_daily_title_kids">Puzzle of the day</string>
+    <string name="puzzles_daily_streak_adult">Daily streak %1$d</string>
+    <string name="puzzles_daily_streak_kids">Days in a row: %1$d</string>
+    <string name="puzzles_daily_best_streak_adult">Best daily streak %1$d</string>
+    <string name="puzzles_daily_best_streak_kids">Best days: %1$d</string>
+    <string name="puzzles_daily_stats_description">Daily streak %1$d. Best daily streak %2$d. The daily puzzle does not change your rating.</string>
+
+    <!-- Theme list: plain names, one-line explanations and solved counts -->
+    <string name="themes_solved_adult">Solved: %1$d</string>
+    <string name="themes_solved_kids">You solved %1$d!</string>
+    <string name="themes_name_fork">Fork</string>
+    <string name="themes_name_pin">Pin</string>
+    <string name="themes_name_skewer">Skewer</string>
+    <string name="themes_name_mate_in_1">Mate in 1</string>
+    <string name="themes_name_mate_in_2">Mate in 2</string>
+    <string name="themes_name_back_rank">Back rank</string>
+    <string name="themes_name_endgame">Endgame</string>
+    <string name="themes_explain_fork_adult">A fork attacks two pieces at the same time.</string>
+    <string name="themes_explain_fork_kids">Your piece attacks two pieces at once!</string>
+    <string name="themes_explain_pin_adult">A pinned piece cannot move without exposing a more valuable piece behind it.</string>
+    <string name="themes_explain_pin_kids">This piece cannot move, because a bigger piece hides behind it!</string>
+    <string name="themes_explain_skewer_adult">A valuable piece must move and leaves another piece behind it open to capture.</string>
+    <string name="themes_explain_skewer_kids">The big piece runs away and leaves a friend behind!</string>
+    <string name="themes_explain_mate_in_1_adult">Give checkmate in one move.</string>
+    <string name="themes_explain_mate_in_1_kids">Win the game in one move!</string>
+    <string name="themes_explain_mate_in_2_adult">Give checkmate in two moves, even when the other side defends.</string>
+    <string name="themes_explain_mate_in_2_kids">Win the game in two moves!</string>
+    <string name="themes_explain_back_rank_adult">Checkmate on the back row, where the king is trapped by its own pieces.</string>
+    <string name="themes_explain_back_rank_kids">Trap the king on the back row!</string>
+    <string name="themes_explain_endgame_adult">A position with few pieces, where small plans win.</string>
+    <string name="themes_explain_endgame_kids">Few pieces are left. Find the winning move!</string>
 
     <!-- Board status and messages -->
     <string name="puzzles_your_move_kids">Your turn! Find the best move.</string>
@@ -32,7 +71,6 @@
     <string name="puzzles_failed_adult">Solution shown.</string>
     <string name="puzzles_no_puzzle_kids">There are no puzzles to show right now.</string>
     <string name="puzzles_no_puzzle_adult">No puzzles are available.</string>
-    <string name="puzzles_opponent_reply">Opponent played %1$s</string>
 
     <!-- Buttons -->
     <string name="puzzles_hint_kids">Hint, please</string>

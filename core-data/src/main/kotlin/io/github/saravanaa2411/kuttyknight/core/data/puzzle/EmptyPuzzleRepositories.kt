@@ -7,6 +7,8 @@ object EmptyPuzzleRepository : PuzzleRepository {
 
     override suspend fun puzzle(id: String): Puzzle? = null
 
+    override suspend fun puzzleAt(index: Int): Puzzle? = null
+
     override suspend fun puzzlesByRating(
         minRating: Int,
         maxRating: Int,
@@ -31,20 +33,41 @@ object EmptyPuzzleProgressRepository : PuzzleProgressRepository {
     override suspend fun player(): PuzzlePlayer =
         PuzzlePlayer(PuzzleRating.START_RATING, 0, 0, 0)
 
+    override suspend fun today(): Long = 0L
+
     override suspend fun progress(puzzleId: String): PuzzleProgress? = null
 
     override suspend fun allProgress(): List<PuzzleProgress> = emptyList()
 
-    override suspend fun session(): PuzzleSession? = null
+    override suspend fun session(mode: PuzzleMode): PuzzleSession? = null
 
-    override suspend fun startSession(puzzleId: String): PuzzleSession =
-        PuzzleSession(puzzleId = puzzleId, failed = false, hinted = false, finished = false)
+    override suspend fun startSession(
+        puzzleId: String,
+        mode: PuzzleMode,
+        theme: String?,
+    ): PuzzleSession = PuzzleSession(
+        mode = mode,
+        puzzleId = puzzleId,
+        theme = theme,
+        failed = false,
+        hinted = false,
+        finished = false,
+        solved = false,
+    )
 
-    override suspend fun markHinted(puzzleId: String): PuzzleSession? = null
+    override suspend fun markHinted(puzzleId: String, mode: PuzzleMode): PuzzleSession? = null
 
-    override suspend fun recordFail(puzzleId: String, puzzleRating: Int): PuzzleAttemptOutcome? = null
+    override suspend fun recordFail(
+        puzzleId: String,
+        puzzleRating: Int,
+        mode: PuzzleMode,
+    ): PuzzleAttemptOutcome? = null
 
-    override suspend fun recordSolve(puzzleId: String, puzzleRating: Int): PuzzleAttemptOutcome? = null
+    override suspend fun recordSolve(
+        puzzleId: String,
+        puzzleRating: Int,
+        mode: PuzzleMode,
+    ): PuzzleAttemptOutcome? = null
 
-    override suspend fun finishSession(puzzleId: String) = Unit
+    override suspend fun finishSession(puzzleId: String, mode: PuzzleMode) = Unit
 }

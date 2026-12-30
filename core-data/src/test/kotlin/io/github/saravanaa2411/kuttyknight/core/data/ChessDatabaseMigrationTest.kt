@@ -9,6 +9,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzlePlayer
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
@@ -323,6 +324,116 @@ class ChessDatabaseMigrationTest {
         assertEquals(6, outcome.player.ratedAttempts)
         assertTrue(progress.session()!!.finished)
         database.close()
+    }
+
+    @Test
+    fun version7KeepsPuzzleProgressAndAddsModesAndDailyStreak() = runBlocking {
+        createVersion7Database()
+        val database = openCurrent()
+        val games = RoomGameRepository(database.savedGameDao())
+        val progress: PuzzleProgressRepository = RoomPuzzleProgressRepository(database.puzzleProgressDao())
+
+        val game = games.game(1L)!!
+        assertEquals(1, game.moveCount)
+        assertEquals("nora", game.botId)
+
+        // The old rating, streaks and progress stay; the daily streak starts at 0.
+        val player = progress.player()
+        assertEquals(900, player.rating)
+        assertEquals(5, player.ratedAttempts)
+        assertEquals(2, player.streak)
+        assertEquals(4, player.bestStreak)
+        assertEquals(0, player.dailyStreak)
+        assertEquals(0, player.dailyBestStreak)
+        assertNull(player.dailyLastDay)
+        val old = progress.progress("old")!!
+        assertEquals(2, old.attempts)
+        assertEquals(1, old.solved)
+
+        // The old single attempt becomes the normal mode attempt with its failed flag.
+        val normal = progress.session(PuzzleMode.NORMAL)!!
+        assertEquals("open", normal.puzzleId)
+        assertEquals(true, normal.failed)
+        assertEquals(false, normal.hinted)
+        assertEquals(false, normal.finished)
+        assertNull(progress.session(PuzzleMode.THEME))
+        assertNull(progress.session(PuzzleMode.DAILY))
+
+        // Mode sessions and the daily streak work on the migrated database.
+        progress.startSession("t1", PuzzleMode.THEME, theme = "pin")
+        assertEquals("pin", progress.session(PuzzleMode.THEME)!!.theme)
+        progress.startSession("d1", PuzzleMode.DAILY)
+        val daily = progress.recordSolve("d1", 900, PuzzleMode.DAILY)!!
+        assertEquals(900, daily.ratingAfter)
+        assertEquals(1, progress.player().dailyStreak)
+        assertEquals(900, progress.player().rating)
+        assertEquals(5, progress.player().ratedAttempts)
+        // The failed normal attempt stays and is not rated again.
+        assertEquals(false, progress.recordSolve("open", 900, PuzzleMode.NORMAL)!!.ratingCounted)
+        assertEquals(900, progress.player().rating)
+        database.close()
+    }
+
+    /** Writes a database as version 7 of the app left it: the schema of schema file 7. */
+    private fun createVersion7Database() {
+        val game = GameState.startPosition()
+        game.makeMoveUci("e2e4")
+        val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_games` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pgn` TEXT NOT NULL, " +
+                "`fen` TEXT NOT NULL, `human_color` TEXT, `level` INTEGER, `result` TEXT NOT NULL, " +
+                "`title` TEXT, `bot_id` TEXT, `imported` INTEGER NOT NULL DEFAULT 0)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_reviews` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`game_id`, `speed`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `review_plies` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `ply` INTEGER NOT NULL, `fen` TEXT NOT NULL, " +
+                "`played_move` TEXT NOT NULL, `best_move` TEXT, `score_before` TEXT, " +
+                "`score_after` TEXT, `label` TEXT, PRIMARY KEY(`game_id`, `speed`, `ply`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_player` (`id` INTEGER NOT NULL, " +
+                "`rating` INTEGER NOT NULL, `rated_attempts` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL DEFAULT 0, `best_streak` INTEGER NOT NULL DEFAULT 0, " +
+                "PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_progress` (`puzzle_id` TEXT NOT NULL, " +
+                "`attempts` INTEGER NOT NULL, `solved` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL, `last_attempt_at` INTEGER NOT NULL, PRIMARY KEY(`puzzle_id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_session` (`id` INTEGER NOT NULL, " +
+                "`puzzle_id` TEXT NOT NULL, `failed` INTEGER NOT NULL, `hinted` INTEGER NOT NULL, " +
+                "`finished` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, '2910ee9e0d27921d0660eca283d63ec3')",
+        )
+        db.execSQL(
+            "INSERT INTO saved_games (started_at, updated_at, pgn, fen, human_color, level, result, " +
+                "title, bot_id, imported) VALUES (100, 200, ?, ?, 'white', 5, 'ongoing', NULL, 'nora', 0)",
+            arrayOf(game.toPgn(), game.toFen()),
+        )
+        db.execSQL("INSERT INTO puzzle_player (id, rating, rated_attempts, streak, best_streak) VALUES (0, 900, 5, 2, 4)")
+        db.execSQL(
+            "INSERT INTO puzzle_progress (puzzle_id, attempts, solved, failed, streak, last_attempt_at) " +
+                "VALUES ('old', 2, 1, 1, 0, 500)",
+        )
+        db.execSQL(
+            "INSERT INTO puzzle_session (id, puzzle_id, failed, hinted, finished) " +
+                "VALUES (0, 'open', 1, 0, 0)",
+        )
+        db.version = 7
+        db.close()
     }
 
     /** Writes a database as version 6 of the app left it: the schema of schema file 6. */

@@ -8,7 +8,9 @@ import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.data.ChessDatabase
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.Puzzle
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRepository
+import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTheme
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.TimeZone
 import kotlin.random.Random
 
 /** Puzzle trainer: solve flow, promotion, alternate mate, rating rules and streak. */
@@ -41,10 +44,11 @@ class PuzzleViewModelTest {
         database = Room.inMemoryDatabaseBuilder(context, ChessDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        progress = RoomPuzzleProgressRepository(database.puzzleProgressDao()) {
-            now += 10
-            now
-        }
+        progress = RoomPuzzleProgressRepository(
+            dao = database.puzzleProgressDao(),
+            clock = { now },
+            timeZone = TimeZone.getTimeZone("UTC"),
+        )
     }
 
     @After
@@ -177,23 +181,25 @@ class PuzzleViewModelTest {
     }
 
     @Test
-    fun aMateInANonMatePuzzleIsAWrongMove() {
+    fun aCheckmateSolvesEvenANonMatePuzzle() {
         val vm = viewModel(listOf(matePuzzle(themes = listOf("fork"))))
         vm.awaitPuzzle()
 
+        // The stored line is Qd8#, but Ra8# is also mate. The puzzle is not tagged as a mate.
         vm.tapMove("a1", "a8")
 
-        await("the wrong move is recorded") { vm.uiState.value.failed }
+        await("the checkmate solves the puzzle") { vm.uiState.value.solved }
         val state = vm.uiState.value
-        assertFalse(state.solved)
-        assertEquals(PuzzleMessage.WRONG, state.message)
-        assertEquals(760, state.rating)
-        assertEquals(-40, state.ratingChange)
+        assertFalse(state.failed)
+        assertEquals(PuzzleMessage.SOLVED, state.message)
+        assertEquals(840, state.rating)
+        assertEquals(40, state.ratingChange)
         assertEquals(true, state.ratingCounted)
-        assertEquals(0, state.streak)
-        // The board is back at the start for a retry.
-        assertEquals(Color.WHITE, state.board!!.pieces[Square.of("a1")]?.color)
-        assertEquals(Color.WHITE, state.board!!.pieces[Square.of("d1")]?.color)
+        assertEquals(1, state.streak)
+        runBlocking {
+            assertEquals(1, progress.progress("mate")!!.solved)
+            assertEquals(0, progress.progress("mate")!!.failed)
+        }
         vm.closeAll()
     }
 
@@ -202,8 +208,8 @@ class PuzzleViewModelTest {
         val vm = viewModel(listOf(matePuzzle(themes = listOf("fork"))))
         vm.awaitPuzzle()
 
-        // First wrong move: rated fail at once, even if the player leaves now.
-        vm.tapMove("a1", "a8")
+        // First wrong move (not a checkmate): rated fail at once, even if the player leaves now.
+        vm.tapMove("a1", "a7")
         await("the fail is stored") { vm.uiState.value.failed }
         assertEquals(760, vm.uiState.value.rating)
         runBlocking {
@@ -215,7 +221,7 @@ class PuzzleViewModelTest {
         }
 
         // A second wrong move does not rate again.
-        vm.tapMove("a1", "a8")
+        vm.tapMove("a1", "a7")
         await("the second wrong move is shown") {
             vm.uiState.value.message == PuzzleMessage.WRONG && vm.uiState.value.board?.sideToMove == Color.WHITE
         }
@@ -315,7 +321,7 @@ class PuzzleViewModelTest {
         val puzzles = listOf(matePuzzle(themes = listOf("fork")))
         val first = viewModel(puzzles)
         first.awaitPuzzle()
-        first.tapMove("a1", "a8")
+        first.tapMove("a1", "a7")
         await("the first wrong move is rated") { first.uiState.value.failed }
         assertEquals(760, first.uiState.value.rating)
         first.closeAll()
@@ -329,7 +335,7 @@ class PuzzleViewModelTest {
         assertEquals(760, resumed.rating)
 
         // No rating change for a wrong move or a solve after the restart.
-        second.tapMove("a1", "a8")
+        second.tapMove("a1", "a7")
         await("the wrong move is shown") { second.uiState.value.message == PuzzleMessage.WRONG }
         second.tapMove("d1", "d8")
         await("the retry solve finishes") { second.uiState.value.solved }
@@ -340,6 +346,256 @@ class PuzzleViewModelTest {
             assertEquals(1, progress.player().ratedAttempts)
         }
         second.closeAll()
+    }
+
+    @Test
+    fun themeListShowsAllThemesWithSolvedCountsAndThemePracticeFollowsRatingRules() {
+        val vm = viewModel(listOf(solvePuzzle(), promotionPuzzle()))
+        vm.awaitPuzzle()
+
+        // Open the theme list: all seven plain themes show, none solved yet.
+        vm.onSelectTab(PuzzleTab.THEMES)
+        await("the theme list loads") {
+            val state = vm.uiState.value
+            state.section == PuzzleSection.THEME_LIST && !state.loading
+        }
+        val list = vm.uiState.value.themes
+        assertEquals(PuzzleTheme.entries.toList(), list.map { it.theme })
+        assertTrue(list.all { it.solved == 0 })
+
+        // Theme practice: solve an endgame puzzle, which rates the same as normal.
+        vm.onSelectTheme("endgame")
+        await("the endgame puzzle loads") {
+            val state = vm.uiState.value
+            state.section == PuzzleSection.TRAINER && state.mode == PuzzleMode.THEME &&
+                !state.loading && state.puzzle?.id == "promo"
+        }
+        assertEquals("endgame", vm.uiState.value.selectedTheme)
+        vm.tapMove("a7", "a8")
+        vm.onPromotionChoice(PieceType.QUEEN)
+        await("the theme puzzle is solved") { vm.uiState.value.solved }
+        assertEquals(840, vm.uiState.value.rating)
+        assertEquals(40, vm.uiState.value.ratingChange)
+        assertEquals(true, vm.uiState.value.ratingCounted)
+        assertEquals(1, vm.uiState.value.streak)
+
+        // Back in the theme list, the endgame row shows one solved puzzle.
+        vm.onSelectTab(PuzzleTab.THEMES)
+        await("the theme list reloads") {
+            val state = vm.uiState.value
+            state.section == PuzzleSection.THEME_LIST && !state.loading && state.themes.any { it.solved > 0 }
+        }
+        val counts = vm.uiState.value.themes.associate { it.theme to it.solved }
+        assertEquals(1, counts[PuzzleTheme.ENDGAME])
+        assertEquals(0, counts[PuzzleTheme.FORK])
+        vm.closeAll()
+    }
+
+    @Test
+    fun themePracticeFirstWrongMoveRatesAndTheRetryDoesNot() {
+        val vm = viewModel(listOf(solvePuzzle()))
+        vm.awaitPuzzle()
+
+        vm.onSelectTheme("fork")
+        await("the fork puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.THEME && !state.loading && state.puzzle?.id == "solve"
+        }
+        vm.tapMove("d1", "d2")
+        await("the wrong move is rated") { vm.uiState.value.failed }
+        assertEquals(760, vm.uiState.value.rating)
+        assertEquals(-40, vm.uiState.value.ratingChange)
+        assertEquals(true, vm.uiState.value.ratingCounted)
+
+        vm.tapMove("d1", "d4")
+        await("the opponent replies") { vm.uiState.value.board?.lastMove?.toUci() == "h7h6" }
+        vm.tapMove("d4", "d8")
+        await("the retry solve finishes") { vm.uiState.value.solved }
+        assertEquals(760, vm.uiState.value.rating)
+        assertEquals(false, vm.uiState.value.ratingCounted)
+        runBlocking {
+            assertEquals(760, progress.player().rating)
+            assertEquals(1, progress.player().ratedAttempts)
+        }
+        vm.closeAll()
+    }
+
+    @Test
+    fun dailyPuzzleStaysAllDayChangesNextDayAndBuildsADailyStreak() {
+        val day = 86_400_000L
+        now = 5 * day
+        val vm = viewModel(listOf(solvePuzzle(), promotionPuzzle()))
+        vm.awaitPuzzle()
+
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("the daily puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "solve"
+        }
+        // Same puzzle all day.
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("the daily puzzle reloads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "solve"
+        }
+        // Solve it cleanly: the rating must not change, the daily streak becomes 1.
+        vm.tapMove("d1", "d4")
+        await("the opponent replies") { vm.uiState.value.board?.lastMove?.toUci() == "h7h6" }
+        vm.tapMove("d4", "d8")
+        await("the daily puzzle is solved") { vm.uiState.value.solved }
+        val firstDay = vm.uiState.value
+        assertEquals(800, firstDay.rating)
+        assertEquals(false, firstDay.ratingCounted)
+        assertEquals(1, firstDay.dailyStreak)
+        assertEquals(1, firstDay.dailyBestStreak)
+        assertEquals(0, firstDay.streak)
+        runBlocking {
+            assertEquals(800, progress.player().rating)
+            assertEquals(0, progress.player().ratedAttempts)
+        }
+
+        // Next day: a new puzzle, and solving it adds one to the daily streak.
+        now = 6 * day
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("the next daily puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "promo"
+        }
+        assertEquals("The yesterday streak still shows today", 1, vm.uiState.value.dailyStreak)
+        vm.tapMove("a7", "a8")
+        vm.onPromotionChoice(PieceType.QUEEN)
+        await("the next daily puzzle is solved") { vm.uiState.value.solved }
+        assertEquals(2, vm.uiState.value.dailyStreak)
+        assertEquals(2, vm.uiState.value.dailyBestStreak)
+        assertEquals(800, vm.uiState.value.rating)
+        runBlocking { assertEquals(800, progress.player().rating) }
+        vm.closeAll()
+    }
+
+    @Test
+    fun dailyStreakResetsAfterAMissedDayAndAfterADailyFail() {
+        val day = 86_400_000L
+        now = 5 * day
+        val vm = viewModel(listOf(solvePuzzle(), promotionPuzzle()))
+        vm.awaitPuzzle()
+
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("the daily puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "solve"
+        }
+        vm.tapMove("d1", "d4")
+        await("the opponent replies") { vm.uiState.value.board?.lastMove?.toUci() == "h7h6" }
+        vm.tapMove("d4", "d8")
+        await("the daily puzzle is solved") { vm.uiState.value.solved }
+        assertEquals(1, vm.uiState.value.dailyStreak)
+
+        // Show the solution on a later day after a missed day: no streak, no rating change.
+        now = 8 * day
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("a fresh daily puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "promo"
+        }
+        assertEquals("A missed day shows 0", 0, vm.uiState.value.dailyStreak)
+        vm.onShowSolution()
+        await("the daily solution is shown") { vm.uiState.value.solutionShown }
+        assertEquals(0, vm.uiState.value.dailyStreak)
+        assertEquals(1, vm.uiState.value.dailyBestStreak)
+        assertEquals(800, vm.uiState.value.rating)
+        assertEquals(false, vm.uiState.value.ratingCounted)
+        vm.closeAll()
+    }
+
+    @Test
+    fun switchingModesKeepsEachUnfinishedStateAndNeverRatesTwice() {
+        val day = 86_400_000L
+        now = day
+        val promo = promotionPuzzle().copy(id = "a", themes = listOf("promotion", "endgame"))
+        val solve = solvePuzzle().copy(id = "b")
+        val vm = viewModel(listOf(promo, solve))
+        vm.awaitPuzzle()
+        val normalId = vm.uiState.value.puzzle!!.id
+
+        // Normal: first wrong move records a rated fail at once.
+        if (normalId == "b") vm.tapMove("d1", "d2") else vm.tapMove("e1", "e2")
+        await("the normal fail is stored") { vm.uiState.value.failed }
+        assertEquals(760, vm.uiState.value.rating)
+        runBlocking { assertTrue(progress.session(PuzzleMode.NORMAL)!!.failed) }
+
+        // Daily (day 1 picks "b"): solve cleanly. The normal state stays, rating stays.
+        vm.onSelectTab(PuzzleTab.DAILY)
+        await("the daily puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.DAILY && !state.loading && state.puzzle?.id == "b"
+        }
+        vm.tapMove("d1", "d4")
+        await("the opponent replies") { vm.uiState.value.board?.lastMove?.toUci() == "h7h6" }
+        vm.tapMove("d4", "d8")
+        await("the daily puzzle is solved") { vm.uiState.value.solved }
+        assertEquals(760, vm.uiState.value.rating)
+        assertEquals(1, vm.uiState.value.dailyStreak)
+        runBlocking {
+            assertEquals(760, progress.player().rating)
+            assertEquals(1, progress.player().ratedAttempts)
+            val normal = progress.session(PuzzleMode.NORMAL)!!
+            assertEquals(normalId, normal.puzzleId)
+            assertTrue(normal.failed)
+            assertFalse(normal.finished)
+        }
+
+        // Theme endgame ("a"): a wrong move is rated like normal.
+        vm.onSelectTheme("endgame")
+        await("the endgame puzzle loads") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.THEME && !state.loading && state.puzzle?.id == "a"
+        }
+        vm.tapMove("e1", "e2")
+        await("the theme fail is stored") { vm.uiState.value.failed }
+        // Second rated attempt: 760 against a 800 puzzle gives 725.
+        assertEquals(725, vm.uiState.value.rating)
+        assertEquals(-35, vm.uiState.value.ratingChange)
+
+        // Re-entering the same theme resumes the failed attempt; the retry is unrated.
+        vm.onSelectTab(PuzzleTab.THEMES)
+        await("the theme list loads") {
+            vm.uiState.value.section == PuzzleSection.THEME_LIST && !vm.uiState.value.loading
+        }
+        vm.onSelectTheme("endgame")
+        await("the failed theme puzzle resumes") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.THEME && !state.loading && state.puzzle?.id == "a"
+        }
+        assertTrue("The theme fail must resume", vm.uiState.value.failed)
+        vm.tapMove("a7", "a8")
+        vm.onPromotionChoice(PieceType.QUEEN)
+        await("the theme retry finishes") { vm.uiState.value.solved }
+        assertEquals(725, vm.uiState.value.rating)
+        assertEquals(false, vm.uiState.value.ratingCounted)
+
+        // Back to normal: the failed puzzle resumes and its retry is unrated.
+        vm.onSelectTab(PuzzleTab.NORMAL)
+        await("the normal puzzle resumes") {
+            val state = vm.uiState.value
+            state.mode == PuzzleMode.NORMAL && !state.loading && state.puzzle?.id == normalId
+        }
+        assertTrue("The normal fail must resume", vm.uiState.value.failed)
+        if (normalId == "b") {
+            vm.tapMove("d1", "d4")
+            await("the opponent replies") { vm.uiState.value.board?.lastMove?.toUci() == "h7h6" }
+            vm.tapMove("d4", "d8")
+        } else {
+            vm.tapMove("a7", "a8")
+            vm.onPromotionChoice(PieceType.QUEEN)
+        }
+        await("the normal retry finishes") { vm.uiState.value.solved }
+        assertEquals(725, vm.uiState.value.rating)
+        assertEquals(false, vm.uiState.value.ratingCounted)
+        runBlocking {
+            assertEquals(725, progress.player().rating)
+            assertEquals(2, progress.player().ratedAttempts)
+        }
+        vm.closeAll()
     }
 
     private fun solvePuzzle(): Puzzle = Puzzle(
@@ -382,6 +638,9 @@ class PuzzleViewModelTest {
 
         override suspend fun puzzle(id: String): Puzzle? = puzzles.firstOrNull { it.id == id }
 
+        override suspend fun puzzleAt(index: Int): Puzzle? =
+            puzzles.sortedWith(compareBy({ it.rating }, { it.id })).getOrNull(index)
+
         override suspend fun puzzlesByRating(
             minRating: Int,
             maxRating: Int,
@@ -399,7 +658,11 @@ class PuzzleViewModelTest {
             maxRating: Int,
             limit: Int,
             offset: Int,
-        ): List<Puzzle> = emptyList()
+        ): List<Puzzle> = puzzles
+            .filter { theme in it.themes && it.rating in minRating..maxRating }
+            .sortedWith(compareBy({ it.rating }, { it.id }))
+            .drop(offset)
+            .take(limit)
 
         override suspend fun themeNames(): List<String> = emptyList()
     }
