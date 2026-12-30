@@ -72,6 +72,14 @@ fun AnalysisBoard(
                 .fillMaxWidth()
                 .aspectRatio(1f),
         )
+        val opening = state.opening
+        if (opening != null) {
+            Text(
+                text = stringResource(R.string.review_opening, opening.name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

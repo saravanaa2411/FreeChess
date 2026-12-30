@@ -2,11 +2,15 @@ package io.github.saravanaa2411.kuttyknight.feature.review
 
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
 import io.github.saravanaa2411.kuttyknight.core.chess.GameState
+import io.github.saravanaa2411.kuttyknight.core.chess.MoveResult
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.Opening
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPly
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewScore
 import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisScore
@@ -77,8 +81,23 @@ class ReviewViewModelTest {
         )
     }
 
+    private fun key(vararg ucis: String): String {
+        val state = GameState.startPosition()
+        for (uci in ucis) {
+            assertTrue("Illegal setup move $uci", state.makeMoveUci(uci) is MoveResult.Played)
+        }
+        return state.positionKey()
+    }
+
+    private class FakeOpeningBook(private val entries: Map<String, Opening>) : OpeningBook {
+        override suspend fun lookup(positionKey: String): Opening? = entries[positionKey]
+    }
+
     /** A view model with a fake engine that answers at once. */
-    private class Harness(vararg games: SavedGame) {
+    private class Harness(
+        vararg games: SavedGame,
+        openingBook: OpeningBook = EmptyOpeningBook,
+    ) {
         val fake = FakeEngineProcess()
         private val dispatcher = UnconfinedTestDispatcher()
         private val manager = EngineManager(
@@ -94,6 +113,7 @@ class ReviewViewModelTest {
             reviewRepository = reviewRepository,
             createEngine = { manager },
             dispatcher = dispatcher,
+            openingBook = openingBook,
         )
     }
 
@@ -127,6 +147,70 @@ class ReviewViewModelTest {
         assertFalse(state.busy)
         assertTrue(harness.fake.commands("go").isNotEmpty())
         assertTrue(harness.fake.written.contains("setoption name MultiPV value 3"))
+    }
+
+    @Test
+    fun reviewShowsTheLatestKnownOpeningForStandardAndImportedGamesAndOnJump() {
+        val book = FakeOpeningBook(
+            mapOf(
+                key("e2e4") to Opening("B00", "King's Pawn Opening"),
+                key("e2e4", "e7e5") to Opening("C20", "King's Pawn Game"),
+                key("e2e4", "e7e5", "g1f3", "b8c6", "f1b5") to Opening("C60", "Ruy Lopez"),
+                key(
+                    "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6",
+                ) to Opening("C70", "Ruy Lopez: Morphy Defense"),
+            ),
+        )
+        // An imported game, standard start, with a move after the opening data.
+        val imported = savedGame(4L, "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. h3 *")
+            .copy(imported = true, humanColor = null, level = null)
+        val harness = Harness(imported, openingBook = book)
+        val vm = harness.viewModel
+
+        vm.open(4L)
+        val state = vm.uiState.value
+        assertFalse(state.loading)
+        assertTrue(state.game!!.imported)
+        // h3 leaves theory: the latest known name stays on the final position.
+        assertEquals(7, state.currentIndex)
+        assertEquals("Ruy Lopez: Morphy Defense", state.opening?.name)
+        assertEquals("C70", state.opening?.eco)
+
+        vm.jumpToMove(5)
+        assertEquals("Ruy Lopez", vm.uiState.value.opening?.name)
+        vm.jumpToMove(4)
+        assertEquals("King's Pawn Game", vm.uiState.value.opening?.name)
+        vm.jumpToMove(1)
+        assertEquals("King's Pawn Opening", vm.uiState.value.opening?.name)
+        vm.jumpToMove(0)
+        assertNull("The start position has no opening name", vm.uiState.value.opening)
+    }
+
+    @Test
+    fun reviewOfAGameFromACustomFenHasNoOpeningName() {
+        val book = FakeOpeningBook(
+            mapOf(
+                key("e2e4") to Opening("B00", "King's Pawn Opening"),
+                key("e2e4", "e7e5") to Opening("C20", "King's Pawn Game"),
+                key("e2e4", "e7e5", "g1f3", "b8c6", "f1b5") to Opening("C60", "Ruy Lopez"),
+            ),
+        )
+        val pgn = """
+            [SetUp "1"]
+            [FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+
+            1... e5 2. Nf3 Nc6 3. Bb5 *
+        """.trimIndent() + "\n"
+        val game = savedGame(6L, pgn).copy(imported = true, humanColor = null, level = null)
+        val vm = Harness(game, openingBook = book).viewModel
+
+        vm.open(6L)
+        val state = vm.uiState.value
+        assertFalse(state.loading)
+        assertNotNull(state.game)
+        assertNull("A game from a custom FEN has no opening name", state.opening)
+        vm.jumpToMove(1)
+        assertNull("No earlier position may show a name either", vm.uiState.value.opening)
     }
 
     @Test

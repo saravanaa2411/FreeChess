@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.kuttyknight.feature.review
 
+import io.github.saravanaa2411.kuttyknight.core.data.opening.Opening
 import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisLine
 import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisScore
 import io.github.saravanaa2411.kuttyknight.core.engine.PositionFlag
@@ -14,6 +15,8 @@ data class ReviewUiState(
     val game: ReviewGame? = null,
     /** The board on screen: the game position or the what-if position. */
     val board: BoardUiState? = null,
+    /** The latest known opening name at the shown game position, or null. */
+    val opening: Opening? = null,
     /** The number of game moves played up to the shown game position, 0 to moveCount. */
     val currentIndex: Int = 0,
     /** True while the board shows one what-if move. */

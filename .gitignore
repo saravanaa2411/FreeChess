@@ -31,6 +31,7 @@ tools/sound-previews/
 
 # Raw dataset downloads, not packaged in the app
 lichess_db_puzzle.csv/
+lichess_openings/
 
 # OS files
 .DS_Store

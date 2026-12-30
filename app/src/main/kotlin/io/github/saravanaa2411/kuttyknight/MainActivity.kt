@@ -28,6 +28,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.ChessDatabase
 import io.github.saravanaa2411.kuttyknight.core.data.bot.BotCatalog
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessagesCatalog
+import io.github.saravanaa2411.kuttyknight.core.data.opening.BundledOpeningBook
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.BundledPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.RoomReviewRepository
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
         val reviewRepository = RoomReviewRepository(database.gameReviewDao())
         val puzzleRepository = BundledPuzzleRepository(applicationContext)
         val puzzleProgressRepository = RoomPuzzleProgressRepository(database.puzzleProgressDao())
+        val openingBook = BundledOpeningBook(applicationContext)
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
         val versionName = runCatching {
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
                     newStallMonitor = { AndroidStallMonitor() },
                     puzzleRepository = puzzleRepository,
                     puzzleProgressRepository = puzzleProgressRepository,
+                    openingBook = openingBook,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]

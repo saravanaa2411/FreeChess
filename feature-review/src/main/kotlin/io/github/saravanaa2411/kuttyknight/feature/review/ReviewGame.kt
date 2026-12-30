@@ -23,6 +23,10 @@ data class ReviewGame(
     val index: Int,
     /** True when the game came from PGN import. */
     val imported: Boolean = false,
+    /** The FEN the game started from: the standard start, or a custom FEN. */
+    val startFen: String = GameState.START_FEN,
+    /** The moves of the game in UCI, for the opening lookup by position. */
+    val uciMoves: List<String> = emptyList(),
 ) {
 
     val moveCount: Int get() = moves.size
@@ -47,5 +51,7 @@ internal fun loadReviewGame(game: SavedGame): ReviewGame? {
         moves = sans,
         index = sans.size,
         imported = game.imported,
+        startFen = state.startFen,
+        uciMoves = state.uciHistory,
     )
 }

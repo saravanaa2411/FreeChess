@@ -3,6 +3,7 @@
     <string name="review_title">Game review</string>
     <string name="review_back">Back</string>
     <string name="review_flip">Flip</string>
+    <string name="review_opening">Opening: %1$s</string>
     <string name="review_turn_white">White to move</string>
     <string name="review_turn_black">Black to move</string>
     <string name="review_result_ongoing">In progress</string>

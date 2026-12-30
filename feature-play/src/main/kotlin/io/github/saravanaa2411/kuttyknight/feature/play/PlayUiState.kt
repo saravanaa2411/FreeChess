@@ -5,6 +5,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.DrawReason
 import io.github.saravanaa2411.kuttyknight.core.chess.GameResult
 import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
+import io.github.saravanaa2411.kuttyknight.core.data.opening.Opening
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
 import io.github.saravanaa2411.kuttyknight.core.engine.LevelMapping
@@ -112,6 +113,8 @@ data class PlayUiState(
     val botChatEnabled: Boolean = true,
     /** The saved row id of the current game, or null until it is saved. */
     val savedGameId: Long? = null,
+    /** The latest known opening name of the game, or null when none is known yet. */
+    val opening: Opening? = null,
 ) {
 
     /** True when the first hint step is done and the arrow is next. */

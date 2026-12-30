@@ -17,7 +17,8 @@ class GameState private constructor(private val board: Board) {
     private val sans = mutableListOf<String>()
     private val ucis = mutableListOf<String>()
     private var cachedLegalMoves: List<Move>? = null
-    private val startFen: String = board.fen
+    /** The FEN of the starting position of this game, for example when it came from a custom FEN. */
+    val startFen: String = board.fen
     private var importedHeaders: Map<String, String> = emptyMap()
 
     val sideToMove: Color get() = board.sideToMove.toModel()
@@ -39,6 +40,29 @@ class GameState private constructor(private val board: Board) {
             (ucis.size + if (startSideToMove() == Color.BLACK) 1 else 0) / 2
 
     fun toFen(): String = board.fen
+
+    /**
+     * The position key for opening lookup: piece placement, side to move, castling rights and
+     * the en passant square only when a legal en passant capture is possible. Move numbers and
+     * the half-move clock are left out, so transpositions give the same key.
+     */
+    fun positionKey(): String {
+        val parts = board.fen.split(' ')
+        val placement = parts.getOrElse(0) { "" }
+        val side = parts.getOrElse(1) { "w" }
+        val castling = parts.getOrElse(2) { "-" }.ifEmpty { "-" }
+        val epField = parts.getOrElse(3) { "-" }
+        val enPassant = if (epField != "-" && hasLegalEnPassantCapture(epField)) epField else "-"
+        return "$placement $side $castling $enPassant"
+    }
+
+    /** True when a legal en passant capture to [epSquare] exists in this position. */
+    private fun hasLegalEnPassantCapture(epSquare: String): Boolean {
+        val target = Square.of(epSquare) ?: return false
+        return legalMoves().any { move ->
+            move.to == target && pieceAt(move.from)?.type == PieceType.PAWN
+        }
+    }
 
     fun legalMoves(): List<Move> {
         cachedLegalMoves?.let { return it }

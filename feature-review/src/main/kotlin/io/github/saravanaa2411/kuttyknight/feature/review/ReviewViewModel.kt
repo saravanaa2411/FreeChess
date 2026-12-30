@@ -8,6 +8,10 @@ import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameExport
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.Opening
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningMatcher
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReview
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPly
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
@@ -77,6 +81,8 @@ class ReviewViewModel(
     private val engineMemoryReader: (Long?) -> Long? = { pid -> pid?.let(EngineMemory::residentBytes) },
     /** Keeps the stored result of the one-time calibration search; null in tests (Normal). */
     private val calibration: ReviewCalibrationStore? = null,
+    /** Opening names by position. Empty in tests that do not use openings. */
+    private val openingBook: OpeningBook = EmptyOpeningBook,
 ) {
 
     private val cleanupDispatcher = dispatcher
@@ -109,6 +115,9 @@ class ReviewViewModel(
 
     /** True while the board shows a pasted FEN position instead of a game position. */
     private var pastedFen = false
+
+    /** The latest known opening after every half move; empty for a custom start. */
+    private var openingNames: List<Opening?> = emptyList()
 
     /** The PGN of the whole game for Share PGN and Save PGN. */
     private var exportPgn: String? = null
@@ -195,6 +204,7 @@ class ReviewViewModel(
         pastedFen = false
         exportPgn = null
         whatIfs = emptyList()
+        openingNames = emptyList()
         clearAnalysis()
         clearReview()
         busy = false
@@ -216,6 +226,14 @@ class ReviewViewModel(
                 runCatching { store.readNps() }.getOrNull()
             }
             if (this@ReviewViewModel.gameId != gameId) return@launch
+            // Opening names by position, off the main thread. A custom start has none.
+            val openings = if (loaded.startFen == GameState.START_FEN) {
+                OpeningMatcher.byPly(openingBook, loaded.startFen, loaded.uciMoves).orEmpty()
+            } else {
+                emptyList()
+            }
+            if (this@ReviewViewModel.gameId != gameId) return@launch
+            openingNames = openings
             val board = BoardController(base)
             board.setOrientation(loaded.humanColor ?: Color.WHITE)
             controller = board
@@ -581,6 +599,7 @@ class ReviewViewModel(
         resumeReviewOnForeground = false
         timingTracker = null
         stopStallMonitor()
+        openingNames = emptyList()
         clearAnalysis()
         clearReview()
         busy = false
@@ -907,6 +926,7 @@ class ReviewViewModel(
             failed = failed,
             game = game,
             board = snapshot,
+            opening = if (!pastedFen && !inVariation) openingNames.getOrNull(baseIndex) else null,
             currentIndex = baseIndex,
             inVariation = inVariation,
             pastedFen = pastedFen,

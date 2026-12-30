@@ -14,6 +14,10 @@ import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessages
 import io.github.saravanaa2411.kuttyknight.core.data.messages.ReactionLookup
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.Opening
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningMatcher
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
@@ -92,6 +96,8 @@ class PlayViewModel(
     private val botMessages: BotMessages = BotMessages(0, emptyMap(), emptyMap()),
     /** The random source of the reaction messages, separate from the move choice. */
     private val reactionRandom: Random = Random.Default,
+    /** Opening names by position. Empty in tests that do not use openings. */
+    private val openingBook: OpeningBook = EmptyOpeningBook,
 ) {
 
     private val controller = BoardController()
@@ -179,6 +185,11 @@ class PlayViewModel(
     /** Bumped when a search is cancelled, so a late message of an old game stays away. */
     private var reactionToken = 0
     private var hintRunId = 0
+
+    // The opening name of the current position, looked up off the main thread.
+    private var opening: Opening? = null
+    private var openingJob: Job? = null
+    private var openingToken = 0
 
     /** Guards the writes to [_uiState]; see [refresh]. */
     private val stateLock = Any()
@@ -318,7 +329,9 @@ class PlayViewModel(
         clearBotMessage()
         controller.newGame()
         controller.setOrientation(humanColor)
+        opening = null
         refresh()
+        requestOpening()
         // The start messages belong to a new game only, never to a resume.
         val startMoments = reactionEvents?.newGameEvents().orEmpty()
         emitReactions(startMoments, ply = 0)
@@ -347,8 +360,10 @@ class PlayViewModel(
         reactionCoordinator.reset()
         clearBotMessage()
         controller.newGame()
+        opening = null
         leaving?.let { record -> persistLeaving(record, leavingToken) }
         refresh()
+        requestOpening()
     }
 
     /** Looks for an unfinished game once. The screen shows a resume prompt when there is one. */
@@ -411,7 +426,9 @@ class PlayViewModel(
         reactionEvents = ReactionEvents(humanColor)
         clearBotMessage()
         setSavedId(gameToken, saved.id)
+        opening = null
         refresh()
+        requestOpening()
         startSession()
         autosave()
     }
@@ -557,6 +574,8 @@ class PlayViewModel(
         clearHint()
         startJob?.cancel()
         startJob = null
+        openingJob?.cancel()
+        openingJob = null
         val manager = engine
         engine = null
         engineReady = false
@@ -619,6 +638,7 @@ class PlayViewModel(
         clearBotMessage()
         refresh()
         emitReactions(reactionEvents?.onTakeBack().orEmpty(), ply = controller.game.moveHistory.size)
+        requestOpening()
         autosave()
     }
 
@@ -683,6 +703,7 @@ class PlayViewModel(
         if (played != null) {
             afterMovePlayed(played)
             emitHumanMoveReactions(beforeFen, played)
+            requestOpening()
         }
         if (resigned) return
         // A tap that only selects a piece changes nothing, so there is nothing to save.
@@ -944,6 +965,7 @@ class PlayViewModel(
         val played = controller.takeLastResult() as? MoveResult.Played ?: return
         afterMovePlayed(played)
         emitBotMoveReactions(before, played.move, picked)
+        requestOpening()
         autosave()
     }
 
@@ -1245,6 +1267,7 @@ class PlayViewModel(
         botMessage = botMessage,
         botChatEnabled = botChatEnabled,
         savedGameId = if (gameStarted) savedId(gameToken) else null,
+        opening = opening,
         botDebug = if (debugLog != null) {
             val last = synchronized(stateLock) { botMoveDebug.lastOrNull() }
             if (last == null) {
@@ -1262,6 +1285,29 @@ class PlayViewModel(
             null
         },
     )
+
+    /**
+     * Looks up the latest known opening name off the main thread and keeps it after the game
+     * leaves known theory. An older lookup that finishes late is dropped.
+     */
+    private fun requestOpening() {
+        val token = ++openingToken
+        openingJob?.cancel()
+        if (!gameStarted) {
+            opening = null
+            openingJob = null
+            return
+        }
+        val game = controller.game
+        val startFen = game.startFen
+        val moves = game.uciHistory.toList()
+        openingJob = scope.launch {
+            val found = runCatching { OpeningMatcher.latest(openingBook, startFen, moves) }.getOrNull()
+            if (token != openingToken) return@launch
+            opening = found
+            refresh()
+        }
+    }
 
     // The reaction messages.
 

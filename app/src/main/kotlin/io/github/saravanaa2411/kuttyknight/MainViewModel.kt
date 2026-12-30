@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import io.github.saravanaa2411.kuttyknight.core.data.bot.Bot
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessages
+import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningBook
+import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
@@ -68,6 +70,8 @@ class MainViewModel(
     puzzleRepository: PuzzleRepository = EmptyPuzzleRepository,
     /** Puzzle rating and progress in the main database. */
     puzzleProgressRepository: PuzzleProgressRepository = EmptyPuzzleProgressRepository,
+    /** Opening names by position, shared by Play and Review. Empty in tests. */
+    openingBook: OpeningBook = EmptyOpeningBook,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -95,6 +99,7 @@ class MainViewModel(
         haptics = haptics,
         bots = bots,
         botMessages = botMessages,
+        openingBook = openingBook,
     )
 
     /** The bots loaded from bots.json, also used by the debug engine smoke test. */
@@ -124,6 +129,7 @@ class MainViewModel(
         reportEnvironment = reportEnvironment,
         newStallMonitor = newStallMonitor,
         calibration = reviewCalibration,
+        openingBook = openingBook,
     )
 
     /** The engine of the Engine test screen, or null while that screen is closed. */

@@ -312,6 +312,23 @@ private fun PlayHeader(
             Text(stringResource(R.string.my_games))
         }
     }
+    if (state.gameStarted) {
+        // One line of text always keeps its height, so the board never moves or resizes
+        // when the opening name appears or changes.
+        val openingName = state.opening?.name
+        Text(
+            text = if (openingName != null) {
+                stringResource(R.string.opening_name, openingName)
+            } else {
+                "\u00A0"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

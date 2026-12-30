@@ -22,6 +22,7 @@
     <string name="you_play_black">You play Black</string>
     <string name="level_about_elo">Level %1$d (about %2$d)</string>
     <string name="level_full_strength">Level %1$d (full strength)</string>
+    <string name="opening_name">Opening: %1$s</string>
     <string name="status_white_to_move">White to move</string>
     <string name="status_black_to_move">Black to move</string>
     <string name="status_thinking_kids">The bot is thinking…</string>
