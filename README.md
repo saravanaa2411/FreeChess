@@ -17,8 +17,8 @@ Milestones M1 and M2 are done in code. Milestone M3 (review and analysis) is
 done in code, but it is not marked done yet: the phone timing check (P3.11) is
 still open. Milestone M4 (puzzles and openings) is closed in code for the core
 goals: the puzzle trainer and the opening trainer work offline, and opening
-names show in Play and Review. Two planned M4 parts are not built yet: the
-opening explorer (P4B.4) and puzzles from review mistakes (P4A.6). The app has
+names show in Play and Review. Puzzles from review mistakes (P4A.6) and the
+offline opening explorer (P4B.4) are now built. The app has
 an interactive chessboard. You can play a game against Stockfish at Level 1 to
 20 or against 20 bots, choose your color, undo a move, start a new game or
 resign. The app saves the game and resumes it when you open it again. It has
@@ -294,12 +294,23 @@ Tap **Puzzles** on the home screen.
 - **Hint and solution:** Hint first shows the piece, then the arrow. A hint
   makes the attempt unrated and breaks the solve streak. Show solution ends
   the attempt and shows the moves.
-- **Storage:** rating, streaks and puzzle progress are in the main Room
-  database (schema version 8 at M4A, now version 9). Each mode keeps its own
-  unfinished attempt.
+- **My mistakes:** puzzles made from your own mistakes in reviewed games.
+  The board faces you and shows "You played X here". An accepted move or any
+  checkmate solves. A wrong move gives a gentle message and a retry; Hint and
+  Show solution work as in other puzzles. The rating does not change. A missed
+  puzzle comes back the same day; a solved puzzle comes back after 1, 3, 7 and
+  14 days. The button opens that game's review at that move. The engine check
+  runs in the background with progress and Cancel, one engine at a time, and
+  stops when you leave the screen or the app goes to the background.
+- **Storage:** rating, streaks, puzzle progress and mistake puzzles are in the
+  main Room database (schema version 10). Each mode keeps its own unfinished
+  attempt.
 
-Known limits: the puzzle set is fixed at about 20,000 Lichess puzzles; there
-are no puzzles made from your own review mistakes yet (P4A.6); text is English
+Known limits: the puzzle set is fixed at about 20,000 Lichess puzzles. My
+mistakes use only your own Mistake and Blunder moves from reviewed games you
+played, not imported games, and the same position only once. The engine check
+uses the top 3 lines, depth 16 or 2000 ms, and accepts moves within 5
+win-probability points of the best. Dates use UTC day numbers. Text is English
 only; phone checks are not done yet.
 
 ## Openings and opening trainer
@@ -341,11 +352,20 @@ Tap **Openings** on the home screen for the trainer.
   9, migration `8 -> 9`) and survives rotation and restart. Days use UTC day
   numbers.
 
-Known limits: the opening explorer (P4B.4) is not built; the trainer has only
-the 8 fixed lines and no reset button; the London line leaves the bundled data
-early and keeps its last known name, "Queen's Pawn Game: London System"; all
-text is English only; large text, landscape, Kids/Adult wording and screen
-reader labels are checked in code and resources only, not on a phone yet.
+Tap **Explore openings** on the trainer line list for the offline opening
+explorer. It uses only the bundled `openings.txt` data and no engine. The board
+goes from the start position, and lists the legal moves whose new position is
+in the opening data, with the ECO code and name that move reaches. Tap a move
+to play it; the name above the board and the move path change. **Back one move**
+and **Start again** step back through the shown moves. The board puts White at
+the bottom.
+
+Known limits: the trainer has only the 8 fixed lines and no reset button; the
+London line leaves the bundled data early and keeps its last known name,
+"Queen's Pawn Game: London System"; the explorer shows only moves in the
+bundled data (3,865 positions), has no search box and always puts White at the
+bottom; all text is English only; large text, landscape, Kids/Adult wording and
+screen reader labels are checked in code and resources only, not on a phone yet.
 
 ## Modules
 
@@ -354,21 +374,20 @@ reader labels are checked in code and resources only, not on a phone yet.
 | `app` | Application shell, single activity, screen routing |
 | `core-chess` | Board, moves, FEN/PGN, game result. Pure Kotlin |
 | `core-engine` | Stockfish process, UCI parser, analysis API, bot strength mapping |
-| `core-data` | Room database (version 9: saved games, game reviews, puzzle progress, opening progress), settings, repositories and data files (bots, puzzles, openings, opening trainer lines) |
+| `core-data` | Room database (version 10: saved games, game reviews, puzzle progress, mistake puzzles and progress, opening progress), settings, repositories and data files (bots, puzzles, openings, opening trainer lines) |
 | `ui-theme` | Themes and accessibility |
 | `ui-board` | Shared chessboard UI, move strip and arrow overlay |
 | `feature-play` | Play against a bot, hints, sounds, My games, PGN/FEN import and export, bot picker and reactions |
 | `feature-review` | Analysis board, game review, labels, accuracy, graph, key moments, variations |
-| `feature-puzzles` | Puzzle trainer, rating, theme practice, daily puzzle, hints and solution |
-| `feature-openings` | Opening trainer: Learn with arrows, Practice from memory, spaced repetition |
+| `feature-puzzles` | Puzzle trainer, rating, theme practice, daily puzzle, My mistakes puzzles, hints and solution |
+| `feature-openings` | Opening trainer: Learn with arrows, Practice from memory, spaced repetition; offline opening explorer |
 
 Bots are not a separate module: their data is in `core-data`, their strength
 logic is in `core-engine`, and their UI is in `feature-play`.
 Opening names are shared from `core-data` through `OpeningBook`, so Play,
 Review and the trainer use one lookup.
 Planned modules, one per milestone: `feature-learn` and `feature-commentary`
-(later). The opening explorer (P4B.4) and puzzles from review mistakes (P4A.6)
-are planned for later. See `CHESS_APP_SPEC.md` section 4 for the module plans.
+(later). See `CHESS_APP_SPEC.md` section 4 for the module plans.
 
 ## Before release
 

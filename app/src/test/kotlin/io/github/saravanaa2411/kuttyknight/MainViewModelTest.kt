@@ -199,6 +199,23 @@ class MainViewModelTest {
     }
 
     @Test
+    fun explorerOpensFromOpeningsAndBackReturnsToOpenings() {
+        val harness = Harness()
+        val vm = harness.viewModel
+
+        vm.openOpeningExplorer()
+        assertEquals("The explorer does not open from Home", AppScreen.HOME, vm.screen)
+
+        vm.openOpenings()
+        assertEquals(AppScreen.OPENINGS, vm.screen)
+        vm.openOpeningExplorer()
+        assertEquals(AppScreen.OPENING_EXPLORER, vm.screen)
+        assertTrue(vm.onBack())
+
+        assertEquals(AppScreen.OPENINGS, vm.screen)
+    }
+
+    @Test
     fun backOnThePuzzlesScreenGoesHome() {
         val harness = Harness()
         val vm = harness.viewModel

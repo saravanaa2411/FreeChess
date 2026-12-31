@@ -60,6 +60,7 @@ fun OpeningScreen(
     modifier: Modifier = Modifier,
     mode: AppMode = AppMode.ADULT,
     onBack: () -> Unit = {},
+    onExplore: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val kids = mode == AppMode.KIDS
@@ -93,7 +94,7 @@ fun OpeningScreen(
         }
         ModeTabs(state = state, viewModel = viewModel, kids = kids)
         if (state.active == null) {
-            LineList(state = state, viewModel = viewModel, kids = kids)
+            LineList(state = state, viewModel = viewModel, kids = kids, onExplore = onExplore)
         } else {
             LineArea(state = state, viewModel = viewModel, kids = kids)
         }
@@ -146,7 +147,12 @@ private fun TabButton(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.LineList(state: OpeningUiState, viewModel: OpeningsViewModel, kids: Boolean) {
+private fun ColumnScope.LineList(
+    state: OpeningUiState,
+    viewModel: OpeningsViewModel,
+    kids: Boolean,
+    onExplore: () -> Unit,
+) {
     val dueText = stringResource(
         if (kids) R.string.openings_due_today_kids else R.string.openings_due_today_adult,
         state.dueToday,
@@ -171,6 +177,16 @@ private fun ColumnScope.LineList(state: OpeningUiState, viewModel: OpeningsViewM
             CircularProgressIndicator()
         }
         return
+    }
+    OutlinedButton(
+        onClick = onExplore,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(
+                if (kids) R.string.openings_explorer_open_kids else R.string.openings_explorer_open_adult,
+            ),
+        )
     }
     Column(
         modifier = Modifier

@@ -29,6 +29,7 @@ import io.github.saravanaa2411.kuttyknight.feature.play.GamesViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.Haptics
 import io.github.saravanaa2411.kuttyknight.feature.play.PlayViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SettingsViewModel
+import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningExplorerViewModel
 import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningsViewModel
 import io.github.saravanaa2411.kuttyknight.feature.play.SoundPlayer
 import io.github.saravanaa2411.kuttyknight.feature.puzzles.PuzzleViewModel
@@ -45,7 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The screens of the app. Home is the start screen. */
-enum class AppScreen { HOME, PLAY, PUZZLES, OPENINGS, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
+enum class AppScreen { HOME, PLAY, PUZZLES, OPENINGS, OPENING_EXPLORER, GAMES, ENGINE_TEST, SETTINGS, REVIEW }
 
 /**
  * Holds the screen choice, the game, the saved games and the settings. All of it lives in the
@@ -143,6 +144,9 @@ class MainViewModel(
         progressRepository = openingProgressRepository,
         book = openingBook,
     )
+
+    /** The offline opening explorer screen. It holds no engine. */
+    val openingExplorer: OpeningExplorerViewModel = OpeningExplorerViewModel(book = openingBook)
 
     /** The review and analysis screen of one saved game. */
     val review: ReviewViewModel = ReviewViewModel(
@@ -242,6 +246,12 @@ class MainViewModel(
         screen = AppScreen.OPENINGS
     }
 
+    /** Opens the opening explorer from the opening trainer. Back returns to the trainer. */
+    fun openOpeningExplorer() {
+        if (screen != AppScreen.OPENINGS) return
+        screen = AppScreen.OPENING_EXPLORER
+    }
+
     /**
      * Opens the review screen of the game [gameId]. The play engine stops first, so only
      * the review engine runs while the review screen shows.
@@ -301,6 +311,10 @@ class MainViewModel(
                 closeReview()
                 true
             }
+            AppScreen.OPENING_EXPLORER -> {
+                screen = AppScreen.OPENINGS
+                true
+            }
             AppScreen.SETTINGS -> {
                 closeSettings()
                 true
@@ -344,6 +358,7 @@ class MainViewModel(
         play.close()
         puzzles.closeAll()
         games.close()
+        openingExplorer.closeAll()
         settingsScreen.close()
         review.closeAll()
         soundPlayer.release()

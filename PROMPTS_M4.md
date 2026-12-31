@@ -3,7 +3,7 @@
 Give these to opencode/freebuff **one at a time**, in order. Commit after each one works.
 Start every session with: "Read AGENTS.md and CHESS_APP_SPEC.md first."
 
-P4.1 to P4.6 are done in code. M4 is closed in code for the core goals. See "Known limits of M4" at the end. No phone check is recorded yet.
+P4.1 to P4.9 are done in code. M4 is closed in code. See "Known limits of M4" at the end. No phone check is recorded yet.
 
 ---
 
@@ -33,11 +33,11 @@ Add theme practice, the theme list with solved counts, and the offline date-seed
 ```
 Done: theme list, `DailyPuzzle`, daily streak, migration 7 and 8, `PuzzleSelectionTest`, `RoomPuzzleProgressRepositoryTest`, checkmate fix.
 
-### P4A.6 Puzzles from review mistakes — NOT built
-Planned later. The stored review plies from M3 are ready, but there is no screen or selection for review-mistake puzzles yet.
+### P4A.6 Puzzles from review mistakes — done in code (P4.8)
+Done: My mistakes tab in `feature-puzzles` with a count; board faces the player and shows "You played X here"; an accepted move or any checkmate solves; a wrong move gives a gentle message and retry; hint and show solution; no rating change; missed comes back the same day, solved after 1, 3, 7 and 14 days; Open game review at that move; empty state "Review a game first."; deleting a game deletes its mistake puzzles. The engine check uses the top 3 lines at full strength, depth 16 or 2000 ms, and accepts moves within 5 win-probability points of the best; it skips when all 3 lines qualify, the old move qualifies, or there is only one legal move. It runs in the background with progress and Cancel, one engine at a time, and stops on leaving or background. Room schema version 10 with `MIGRATION_9_10` and a migration test. Files: `core-data/.../mistake/`, `MistakeCheck`, `PuzzleViewModel`, `PuzzleScreen`, `ReviewViewModel.open(gameId, startPly)`, `MainViewModel`; tests `MistakeScheduleTest`, `RoomMistakeRepositoryTest`, `MistakeCheckTest`, `MistakePuzzleViewModelTest`.
 
 ### P4A.7 Tests and phone check — partly done
-Unit tests pass (`./gradlew test`). Phone checks are listed in `CHESS_APP_SPEC.md` and are not run on a phone yet.
+Unit tests pass (703 tests). Phone checks are listed in `CHESS_APP_SPEC.md` and are not run on a phone yet.
 
 ---
 
@@ -55,8 +55,8 @@ Add a new module feature-openings (core-*, ui-board, ui-theme only). No engine. 
 ```
 Done: `feature-openings` (`OpeningScreen`, `OpeningsViewModel`, `OpeningUiState`, strings), `core-data/src/main/assets/opening_lines.tsv` (8 lines: Italian, London, Queen's Gambit, Ruy Lopez, Caro-Kann, French, Sicilian, King's Indian), `OpeningLines`, `OpeningProgress`, `OpeningSchedule`, `RoomOpeningProgressRepository`, Room schema version 9 with `MIGRATION_8_9`, `OpeningLinesTest`, `RoomOpeningProgressRepositoryTest`, `OpeningsViewModelTest` (fake clock, 1-second wrong move, rotation and leaving).
 
-### P4B.4 Opening explorer — NOT built
-Planned later. The bundled `openings.txt` is ready in `core-data`, but there is no explorer screen or ViewModel yet.
+### P4B.4 Opening explorer — done in code (P4.9)
+Done: `OpeningExplorerScreen`, `OpeningExplorerViewModel`, `OpeningExplorerUiState` in `feature-openings`. Uses only the bundled `openings.txt` from `core-data`, no engine and no new data. From the shown position it keeps legal moves whose new position is in the book, sorted by SAN, and shows the reached ECO code and name. Tap a move to play it; Back one move and Start again replay the stored moves. Entry button "Explore openings" on the trainer line list; Back returns to the trainer. Kids and Adult strings, screen reader labels, large text and landscape layout. Tests: `OpeningExplorerViewModelTest`, `MainViewModelTest` navigation check. 709 tests pass.
 
 ### P4B.6 Tests and phone check — partly done
 Unit tests pass. Phone checks are listed in `CHESS_APP_SPEC.md` and are not run on a phone yet.
@@ -71,9 +71,17 @@ Done: opening line fixes (London and French lines, Caro-Kann and Italian sentenc
 
 ---
 
+## P4.8 Puzzles from my mistakes — done in code
+```
+Add a My mistakes tab in Puzzles with a count. Only my moves labelled Mistake or Blunder from reviewed games I played; skip imported games; use the deepest saved review; same position only once. Engine check once per candidate at full strength, top 3 lines (depth 16 or 2000 ms); accept moves within 5 win-probability points of the best; skip when all 3 lines qualify, the old move qualifies, or only one legal move exists. Run in background with progress and Cancel; save the result; one engine at a time; stop on leaving or background. Solving: board faces me, show "You played X here", accepted move or any checkmate solves, gentle retry on a wrong move, hint and show solution, no rating change, missed same day, solved after 1, 3, 7, 14 days, open the game review at that move, empty state "Review a game first.", delete mistake puzzles with the game. Room migration 9 -> 10 with test. Tests with fake engine and clock. Run ./gradlew test and assembleDebug.
+```
+Done: `core-data/.../mistake/` (`MistakePuzzle`, `MistakePuzzleEntity`, `MistakeProgressEntity`, `MistakePuzzleDao`, `MistakeRepository`, `RoomMistakeRepository`), Room schema version 10 with `MIGRATION_9_10`, `MistakeCheck`, `PuzzleViewModel`/`PuzzleUiState`/`PuzzleScreen`, `ReviewViewModel.open(gameId, startPly)`, `MainViewModel` wiring, Kids/Adult strings, tests listed above. 703 tests pass.
+
+---
+
 ## Known limits of M4
-- The opening explorer (P4B.4) is not built.
-- Puzzles from review mistakes (P4A.6) are not built.
+- My mistakes use only your own Mistake and Blunder moves from reviewed games you played, not imported games, and the same position only once. The engine check uses depth 16 or 2000 ms and the top 3 lines; dates use UTC day numbers. The check was tested with a fake engine, not on a phone.
+- The opening explorer shows only moves in the bundled data (3,865 positions), has no search box and always puts White at the bottom. All data text is English only.
 - The opening trainer has 8 fixed lines (6 to 7 moves each), 4 for White and 4 for Black. There is no editor, no extra lines and no reset of progress in the app. Spaced repetition uses UTC day numbers.
 - The London line leaves the bundled dataset after the early moves; it keeps the last known bundled name, "Queen's Pawn Game: London System".
 - A hint, wrong move or known book move outside the line makes the attempt not remembered and due again the same day. A line is learned after the first clean practice; at stage 4 remembered lines stay at 14 days.

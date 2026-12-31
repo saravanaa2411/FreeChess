@@ -79,4 +79,20 @@
     <string name="openings_practice_again_kids">Try again</string>
     <string name="openings_practice_again_adult">Practice again</string>
     <string name="openings_practice_again_description">Start this line again from the first move</string>
+
+    <!-- Opening explorer -->
+    <string name="openings_explorer_open_kids">Look at openings</string>
+    <string name="openings_explorer_open_adult">Explore openings</string>
+    <string name="openings_explorer_title_kids">Explore openings</string>
+    <string name="openings_explorer_title_adult">Opening explorer</string>
+    <string name="openings_explorer_start">Starting position</string>
+    <string name="openings_explorer_loading">Loading openings…</string>
+    <string name="openings_explorer_path_empty">No moves yet. Tap a move to play it.</string>
+    <string name="openings_explorer_back_move_kids">Back one move</string>
+    <string name="openings_explorer_back_move_adult">Back one move</string>
+    <string name="openings_explorer_start_again_kids">Start again</string>
+    <string name="openings_explorer_start_again_adult">Start again</string>
+    <string name="openings_explorer_no_moves_kids">No more opening moves here. Go back and try another move!</string>
+    <string name="openings_explorer_no_moves_adult">No bundled opening moves from this position.</string>
+    <string name="openings_explorer_move_description">Play %1$s, %2$s, %3$s</string>
 </resources>

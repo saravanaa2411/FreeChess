@@ -58,11 +58,6 @@ GPLv3-compatible license.
   Our wrapper plays only moves that are in `Board.legalMoves()` first, so an
   illegal move is rejected before it reaches the library.
 
-## To add later
-
-- Opening explorer (P4B.4, later): use the same bundled `openings.txt` (CC0-1.0); no new dataset is needed.
-- Puzzles from review mistakes (P4A.6, later): no new data; uses stored review plies.
-
 ## License check
 
 Apache-2.0 code can be included in a GPLv3 project. Keep the Apache-2.0 notices

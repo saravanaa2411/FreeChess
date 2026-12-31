@@ -41,6 +41,7 @@ import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineMemory
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineOptions
 import androidx.compose.ui.res.stringResource
+import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningExplorerScreen
 import io.github.saravanaa2411.kuttyknight.feature.openings.OpeningScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.EngineTestScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.GamesScreen
@@ -234,6 +235,16 @@ class MainActivity : ComponentActivity() {
                         }
                         OpeningScreen(
                             viewModel = viewModel.openings,
+                            mode = viewModel.mode ?: AppMode.ADULT,
+                            onBack = { viewModel.onBack() },
+                            onExplore = viewModel::openOpeningExplorer,
+                        )
+                    }
+
+                    AppScreen.OPENING_EXPLORER -> {
+                        BackHandler { viewModel.onBack() }
+                        OpeningExplorerScreen(
+                            viewModel = viewModel.openingExplorer,
                             mode = viewModel.mode ?: AppMode.ADULT,
                             onBack = { viewModel.onBack() },
                         )

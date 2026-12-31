@@ -40,13 +40,13 @@ and style logic is in `core-engine`, and the bot picker and reactions are in
 | `app` | done | App shell, one activity, screen routing, settings wiring |
 | `core-chess` | done | Board state, moves, FEN/PGN, game result. Pure Kotlin, no Android deps |
 | `core-engine` | done | Stockfish process, UCI parser, coroutine API, bot strength mapping. Interface: `suspend fun bestMove(fen, limits)`, `Flow<EngineInfo> analyze(fen, depth)`, `setStrength(...)` |
-| `core-data` | done | Room DB (version 9), settings, repositories, bundled data files (bots, puzzles, openings, opening trainer lines; lessons later) |
+| `core-data` | done | Room DB (version 10), settings, repositories, bundled data files (bots, puzzles, openings, opening trainer lines; lessons later) |
 | `ui-theme` | started | Kids and Classic themes, text size and contrast settings. No chess logic |
 | `ui-board` | done | Shared chess UI: board, tap and drag input, highlights, promotion picker, move strip, arrow overlay. Depends on `core-chess` and `ui-theme` only |
 | `feature-play` | done | Play vs bot, clocks, takebacks, hints, sounds, My games, PGN/FEN import and export, bot picker, bot reactions |
 | `feature-review` | done in code (M3) | Analysis board, game review, labels, accuracy, graph, key moments, variations |
-| `feature-puzzles` | done in code (M4A) | Puzzle trainer, rating, theme filter, hints, streaks, daily puzzle |
-| `feature-openings` | done in code (M4B, trainer only) | Opening trainer with spaced repetition; opening names are shared from `core-data` through `OpeningBook`; the opening explorer (P4B.4) is not built yet |
+| `feature-puzzles` | done in code (M4A) | Puzzle trainer, rating, theme filter, hints, streaks, daily puzzle, My mistakes puzzles |
+| `feature-openings` | done in code (M4B) | Opening trainer with spaced repetition and the offline opening explorer; opening names are shared from `core-data` through `OpeningBook` |
 
 ### Planned modules (one plan per module, same shape: data -> logic -> ViewModel -> screen -> tests -> phone check)
 
@@ -193,8 +193,8 @@ and style logic is in `core-engine`, and the bot picker and reactions are in
 - Planned tasks: P4B.1 choose and trim the opening dataset, add the license note and a data audit test; P4B.2 opening lookup in `core-data` with tests; P4B.3 show the opening name in play and review through the shared helper; P4B.4 explorer screen and ViewModel; P4B.5 trainer with spaced repetition and stored progress; P4B.6 tests and phone check.
 - **Done when:** a user can learn a small repertoire offline and see progress.
 
-#### M4 status (2026-12-30)
-**Status: closed in code for the core goals.** All unit tests pass (687 tests) and the debug and arm64-v8a release APKs build. No phone check is recorded yet. Two planned parts were not built and are known limits: P4A.6 puzzles from review mistakes and P4B.4 opening explorer. The opening names, puzzle trainer and opening trainer are done.
+#### M4 status (2026-12-31)
+**Status: closed in code.** All planned M4 parts are built: P4A.6 puzzles from review mistakes in P4.8 and the opening explorer (P4B.4) in P4.9. All unit tests pass (709 tests) and the debug APK builds. No phone check is recorded yet. The opening names, puzzle trainer, mistake puzzles, opening trainer and opening explorer are done.
 
 | Task | Status | Evidence |
 |---|---|---|
@@ -203,19 +203,22 @@ and style logic is in `core-engine`, and the bot picker and reactions are in
 | P4A.3 Rating, streak and theme logic | done in code | `PuzzleRating`, `PuzzleTrainer`, `PuzzleSelection`; `PuzzleRatingTest`, `PuzzleTrainerTest`, `RoomPuzzleProgressRepositoryTest`; Room migration 6 |
 | P4A.4 Daily puzzle selector | done in code | `DailyPuzzle` (date-seeded, offline); `PuzzleSelectionTest`, `RoomPuzzleProgressRepositoryTest`; Room migration 7 and 8 |
 | P4A.5 Puzzle screen and ViewModel | done in code | `feature-puzzles` `PuzzleScreen`, `PuzzleViewModel`, `PuzzleUiState`: Normal, Themes, Daily, two-step hint, solution, Next, rating, streaks; `PuzzleViewModelTest` |
-| P4A.6 Puzzles from review mistakes | NOT done | Planned; uses stored review plies from M3. Left for later. |
+| P4A.6 Puzzles from review mistakes | done in code | P4.8: My mistakes tab in `feature-puzzles`; `MistakeCheck` (top 3 lines at full strength, depth 16 or 2000 ms, accept within 5 win-probability points); `MistakePuzzle` schedule (1, 3, 7, 14 days, miss same day); `RoomMistakeRepository`; Room schema version 10 with `MIGRATION_9_10`; `MistakeScheduleTest`, `RoomMistakeRepositoryTest`, `MistakeCheckTest`, `MistakePuzzleViewModelTest` |
 | P4A.7 Tests and phone check | partly done | Unit tests pass; phone check not done yet. |
 | P4B.1 Opening data, license and audit | done | Lichess chess-openings commit `468fab651fdf9d85683f1536b60a90c069b45c32` (CC0-1.0, see `THIRD_PARTY.md`); 3,865 positions in `core-data/src/main/assets/openings.txt`; `tools/make-openings.py` |
 | P4B.2 Opening lookup in `core-data` | done in code | `GameState.positionKey()` (board, side, castling, en passant only for a real capture); `BundledOpeningBook`, `OpeningMatcher`; `OpeningBookTest` checks all 3,865 dataset lines replay legally |
 | P4B.3 Opening name in Play and Review | done in code | `PlayViewModel`/`PlayScreen` (fixed one-line band, no board move or resize), `ReviewViewModel`/`AnalysisBoard`, imported standard games show a name, custom FEN shows none; lookup on a background thread; `OpeningNameTest`, `ReviewViewModelTest` |
-| P4B.4 Opening explorer screen | NOT done | Planned; left for later. The bundled data is ready in `core-data`. |
+| P4B.4 Opening explorer screen | done in code | P4.9: `OpeningExplorerScreen`, `OpeningExplorerViewModel`, `OpeningExplorerUiState` in `feature-openings`; board and the known opening moves from the shown position with ECO code and name; tap a move to play it; Back one move and Start again; entry button on the opening trainer line list; `OpeningExplorerViewModelTest`; `MainViewModelTest` checks explorer navigation |
 | P4B.5 Opening trainer and spaced repetition | done in code | `feature-openings` (`OpeningScreen`, `OpeningsViewModel`, `OpeningUiState`); 8 lines in `core-data/src/main/assets/opening_lines.tsv` with original one-sentence notes; Learn mode arrows, Practice mode with app replies and board facing the learner; wrong move shows for 1 second with blocked input then is taken back; known book move outside the line is named; hint counts as not remembered; intervals 1, 3, 7, 14 days, miss due the same day; Room schema version 9 with `opening_progress` and `MIGRATION_8_9`; `OpeningLinesTest`, `RoomOpeningProgressRepositoryTest`, `OpeningsViewModelTest` (fake clock, rotation, leaving) |
 | P4B.6 Tests and phone check | partly done | Unit tests pass, including fake-clock spaced repetition and the 1-second wrong-move takeback; phone check not done yet. |
 | P4.7 Check and close M4 | done in code | Audited strings and semantics on the puzzle and opening screens; fixed unlabeled loading spinners (`openings_loading`, `puzzles_loading`) and added Kids wording for Practice again; no INTERNET permission; APK sizes recorded in README; docs updated. Phone checks are still listed, not run on a phone. |
+| P4.8 My mistakes puzzles | done in code | New My mistakes tab in Puzzles with a count; board faces the player; "You played X here"; an accepted move or any checkmate solves; a wrong move gives a gentle message and retry; hint and show solution; no rating change; Open review at that move; empty state "Review a game first."; deleting a game deletes its mistake puzzles. Check runs in the background with progress and Cancel, one engine at a time, and stops on leaving or background. `ChessDatabaseMigrationTest` checks version 9 data survives. Phone check not done. |
+| P4.9 Opening explorer | done in code | Offline explorer on the bundled `openings.txt` only; lists legal moves whose new position is in the book, sorted by SAN, with the reached ECO code and name; shows the opening of the shown position; Back one move and Start again; White at the bottom; Kids and Adult words and screen reader labels; no engine and no new data. Phone check not done. |
 
 - **Known limits (M4):**
-  - Opening explorer (P4B.4) is not built. There is no screen to browse the 3,865 opening positions yet.
-  - Puzzles from review mistakes (P4A.6) are not built. The puzzle set is fixed at about 20,000 Lichess puzzles.
+  - The opening explorer shows only moves that are in the bundled opening data (3,865 positions) and always puts White at the bottom. It has no search box and no line text, only opening names and ECO codes. All data text is English only.
+  - The puzzle set is fixed at about 20,000 Lichess puzzles.
+  - Mistake puzzles use only your own moves labelled Mistake or Blunder from reviewed games you played (not imported games), from the deepest saved review, and the same position only once. The engine check uses the top 3 lines, depth 16 or 2000 ms, and accepts moves within 5 win-probability points of the best; a position is skipped when all 3 lines qualify, the old move qualifies, or there is only one legal move. Dates for the schedule use UTC day numbers. The check was tested with a fake engine, not on a phone.
   - The opening trainer has 8 fixed lines (6 to 7 moves each), 4 for White and 4 for Black. There is no editor, no extra lines and no reset of progress in the app. Dates for spaced repetition use UTC day numbers.
   - The London line leaves the bundled dataset after the early moves. It keeps the last known bundled name, "Queen's Pawn Game: London System".
   - A hint, a wrong move or a known book move outside the line makes the attempt not remembered and due again the same day. A line is learned after the first clean practice; at stage 4 remembered lines stay at 14 days.
@@ -233,6 +236,12 @@ and style logic is in `core-engine`, and the bot picker and reactions are in
   6. Book move outside the line gets its own message. Hint shows the arrow and the line is not marked learned. A clean completion lowers "Due today"; restart keeps progress.
   7. Kids mode and Adult mode wording, large text, portrait and landscape on both screens.
   8. TalkBack: board squares and arrows, line rows, tabs, due count, messages, loading spinners and buttons.
+  9. My mistakes: open Puzzles and the My mistakes tab. Check the count, the progress bar and Cancel. Leave the screen and send the app to the background during the check; the check must stop.
+  10. My mistakes solve: board faces you and "You played X here" shows. Play the accepted move and a checkmate to solve; play a wrong move to see the gentle message and retry. Check Hint and Show solution.
+  11. Open game review from a mistake puzzle and confirm it opens at that move. Delete a reviewed game and confirm its mistake puzzles are gone. Check the empty state "Review a game first."
+  12. My mistakes: next-day schedule after a solve, missed puzzle returns the same day, Kids and Adult wording, large text, portrait and landscape, TalkBack.
+  13. Opening explorer: open Openings and tap "Explore openings". The board shows the start position. Tap e4, then e5; the opening name and ECO code change and the path shows the moves.
+  14. Opening explorer: Back one move goes back one step, Start again goes to the start. At a dead end the no-moves message shows. Kids and Adult wording, large text, portrait and landscape, TalkBack on moves and opening names.
 
 ### M5 — Adventure map lessons (`feature-learn`)
 - Path-style map with levels, stars, and unlockable rewards.
