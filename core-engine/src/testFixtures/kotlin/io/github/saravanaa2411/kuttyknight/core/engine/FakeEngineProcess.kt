@@ -21,6 +21,10 @@ class FakeEngineProcess : EngineProcess {
     @Volatile
     private var waitingForStop = false
 
+    /** True while a search is waiting for "stop" or [answerNow]. */
+    val isWaitingForAnswer: Boolean
+        get() = waitingForStop
+
     /** When true, "go" is answered only after the manager sends "stop". */
     @Volatile
     var waitForStop: Boolean = false
@@ -84,25 +88,13 @@ class FakeEngineProcess : EngineProcess {
                 staleLinesBeforeReady.forEach { output += it }
                 output += "readyok"
             }
-            line == "stop" -> {
-                if (waitingForStop) {
-                    waitingForStop = false
-                    finishSearch()
-                }
-            }
+            line == "stop" -> handleStop()
 
             line.startsWith("position") -> {
                 lastPosition = line.removePrefix("position").trim().removePrefix("fen").trim()
             }
 
-            line.startsWith("go") -> {
-                searchCount++
-                if (waitForStop || searchCount > searchesBeforeHanging) {
-                    waitingForStop = true
-                } else {
-                    finishSearch()
-                }
-            }
+            line.startsWith("go") -> handleGo()
 
             line == "quit" -> die()
         }
@@ -123,6 +115,33 @@ class FakeEngineProcess : EngineProcess {
         alive = false
         waitingForStop = false
         output.clear()
+    }
+
+    /** Lets a search that waits for "stop" finish now, without a "stop" command. */
+    @Synchronized
+    fun answerNow() {
+        if (waitingForStop) {
+            waitingForStop = false
+            finishSearch()
+        }
+    }
+
+    @Synchronized
+    private fun handleGo() {
+        searchCount++
+        if (waitForStop || searchCount > searchesBeforeHanging) {
+            waitingForStop = true
+        } else {
+            finishSearch()
+        }
+    }
+
+    @Synchronized
+    private fun handleStop() {
+        if (waitingForStop) {
+            waitingForStop = false
+            finishSearch()
+        }
     }
 
     /** Commands that start with [prefix]. */

@@ -85,6 +85,12 @@ class OpeningNameTest {
             viewModel.onDrop(square(from), square(to))
         }
 
+        /** Waits until the bot search is held, so the test can check the opening name first. */
+        fun answerReply() {
+            await("the bot search starts") { fake.isWaitingForAnswer }
+            fake.answerNow()
+        }
+
         fun await(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
             val deadline = System.currentTimeMillis() + timeoutMillis
             while (System.currentTimeMillis() < deadline) {
@@ -101,12 +107,15 @@ class OpeningNameTest {
         h.startEngine()
         h.startGame()
         assertNull("A new game has no opening name yet", h.viewModel.uiState.value.opening)
+        // Hold each bot reply until the test has seen the name after my move.
+        h.fake.waitForStop = true
 
         // 1. e4: the first opening shows at once, before the engine reply.
         h.humanMove("e2", "e4")
         h.await("the first opening shows") {
             h.viewModel.uiState.value.opening?.name == "King's Pawn Opening"
         }
+        h.answerReply()
         h.await("the engine replied e5") {
             val state = h.viewModel.uiState.value
             state.moveHistory.size == 2 && !state.thinking
@@ -118,11 +127,14 @@ class OpeningNameTest {
         // 2. Nf3 Nc6: still the latest known name.
         h.replyWith("b8c6")
         h.humanMove("g1", "f3")
+        h.answerReply()
         h.await("the engine replied Nc6") {
             val state = h.viewModel.uiState.value
             state.moveHistory.size == 4 && !state.thinking
         }
-        assertEquals("King's Pawn Game", h.viewModel.uiState.value.opening?.name)
+        h.await("King's Pawn Game stays after Nf3 Nc6") {
+            h.viewModel.uiState.value.opening?.name == "King's Pawn Game"
+        }
 
         // 3. Bb5: Ruy Lopez, then a6: the deeper Morphy Defense name.
         h.replyWith("a7a6")
@@ -130,6 +142,7 @@ class OpeningNameTest {
         h.await("Ruy Lopez shows") {
             h.viewModel.uiState.value.opening?.name == "Ruy Lopez"
         }
+        h.answerReply()
         h.await("the engine replied a6") {
             val state = h.viewModel.uiState.value
             state.moveHistory.size == 6 && !state.thinking
@@ -141,6 +154,7 @@ class OpeningNameTest {
         // 4. h3 leaves the opening data. The latest known name stays.
         h.replyWith("g8f6")
         h.humanMove("h2", "h3")
+        h.answerReply()
         h.await("the engine replied Nf6") {
             val state = h.viewModel.uiState.value
             state.moveHistory.size == 8 && !state.thinking
