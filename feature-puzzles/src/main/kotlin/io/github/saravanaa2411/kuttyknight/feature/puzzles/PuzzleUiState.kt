@@ -4,6 +4,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.Puzzle
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRating
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.MistakePuzzle
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardArrow
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardUiState
 
@@ -30,12 +31,14 @@ enum class PuzzleTab {
     NORMAL,
     THEMES,
     DAILY,
+    MISTAKES,
 }
 
-/** The screen shows either the puzzle trainer or the theme list. */
+/** The screen shows the puzzle trainer, the theme list or my mistakes. */
 enum class PuzzleSection {
     TRAINER,
     THEME_LIST,
+    MISTAKES,
 }
 
 /** What the puzzle screen shows. */
@@ -70,17 +73,32 @@ data class PuzzleUiState(
     /** True after a wrong move, or when the puzzle was resumed as failed. */
     val failed: Boolean = false,
     val solutionShown: Boolean = false,
+    /** Number of accepted mistake puzzles; shown on the My mistakes tab. */
+    val mistakesCount: Int = 0,
+    /** The mistake puzzle on the board, or null when there is none. */
+    val mistakePuzzle: MistakePuzzle? = null,
+    /** True while unchecked mistake positions are checked with the engine. */
+    val mistakeChecking: Boolean = false,
+    val mistakeDone: Int = 0,
+    val mistakeTotal: Int = 0,
+    /** True when some mistake positions wait for the engine check. */
+    val mistakeHasPending: Boolean = false,
+    /** True when the last engine check stopped with a problem. */
+    val mistakeCheckFailed: Boolean = false,
 ) {
+
+    /** True when a puzzle or a mistake puzzle is on the board. */
+    private val hasPuzzle: Boolean get() = puzzle != null || mistakePuzzle != null
 
     /** True when the attempt is over. The Next button works. */
     val finished: Boolean get() = solved || solutionShown
 
     /** The Hint button works until the arrow is shown or the attempt is over. */
-    val canHint: Boolean get() = puzzle != null && !finished && hintStage != PuzzleHintStage.ARROW
+    val canHint: Boolean get() = hasPuzzle && !finished && hintStage != PuzzleHintStage.ARROW
 
     /** Show solution works until the attempt is over. */
-    val canShowSolution: Boolean get() = puzzle != null && !finished
+    val canShowSolution: Boolean get() = hasPuzzle && !finished
 
     /** Next works after the puzzle is solved or the solution is shown. */
-    val canNext: Boolean get() = puzzle != null && finished
+    val canNext: Boolean get() = hasPuzzle && finished
 }

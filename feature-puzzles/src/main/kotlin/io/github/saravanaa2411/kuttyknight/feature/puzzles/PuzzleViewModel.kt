@@ -19,20 +19,36 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTheme
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleTrainer
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.dailyStreakOn
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.EmptyMistakeRepository
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.MistakePuzzle
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.MistakeRepository
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.MistakeSchedule
+import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisRequest
+import io.github.saravanaa2411.kuttyknight.core.engine.AnalysisUpdate
+import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
+import io.github.saravanaa2411.kuttyknight.core.engine.EngineOptions
+import io.github.saravanaa2411.kuttyknight.core.engine.PositionFlag
+import io.github.saravanaa2411.kuttyknight.core.engine.SearchLimits
 import io.github.saravanaa2411.kuttyknight.ui.board.ArrowStyle
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardArrow
 import io.github.saravanaa2411.kuttyknight.ui.board.BoardUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /**
@@ -54,6 +70,13 @@ class PuzzleViewModel(
     private val progress: PuzzleProgressRepository,
     random: Random = Random.Default,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Mistake puzzles from my reviewed games. Empty in tests that do not use them. */
+    private val mistakes: MistakeRepository = EmptyMistakeRepository,
+    /** Makes the engine for the mistake check; null means no check can run. */
+    private val createEngine: (() -> EngineManager)? = null,
+    private val engineOptions: EngineOptions = EngineOptions(),
+    /** Stops other engines before the mistake check starts, so only one engine runs. */
+    private val stopOtherEngines: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val trainer = PuzzleTrainer(puzzles, progress, random)
@@ -90,6 +113,18 @@ class PuzzleViewModel(
     private var dailyStreak = 0
     private var dailyBestStreak = 0
     private var day = 0L
+    // My mistakes state
+    private var mistakePuzzle: MistakePuzzle? = null
+    private var mistakeGame: GameState? = null
+    private var mistakesCount = 0
+    private var mistakeChecking = false
+    private var mistakeDone = 0
+    private var mistakeTotal = 0
+    private var mistakeHasPending = false
+    private var mistakeCheckFailed = false
+    private var mistakeCheckJob: Job? = null
+    @Volatile
+    private var mistakeEngine: EngineManager? = null
 
     /** Loads the first puzzle once. The screen calls this when it opens. */
     fun start() {
@@ -100,7 +135,37 @@ class PuzzleViewModel(
 
     /** Frees the coroutines when the app goes away for good. */
     fun closeAll() {
+        cancelMistakeCheck(stopEngine = true)
         scope.cancel()
+    }
+
+    /** Stops the mistake check when the screen is left. Pending positions stay for later. */
+    fun stopMistakeCheck() {
+        cancelMistakeCheck(stopEngine = true)
+        if (section == PuzzleSection.MISTAKES) {
+            mistakeChecking = false
+            mistakeCheckFailed = false
+            publish()
+        }
+    }
+
+    /** Stops the mistake check and waits for its engine to end, before another engine starts. */
+    suspend fun stopMistakeCheckAndWait() {
+        val job = mistakeCheckJob
+        cancelMistakeCheck(stopEngine = false)
+        job?.cancel()
+        job?.join()
+        val manager = mistakeEngine
+        mistakeEngine = null
+        if (manager != null) {
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { manager.stop() } }
+        }
+        mistakeChecking = false
+    }
+
+    /** Stops the check when the app goes to the background. */
+    fun onAppBackgrounded() {
+        stopMistakeCheck()
     }
 
     /** Switches the top tab: normal trainer, theme list or daily puzzle. */
@@ -109,20 +174,28 @@ class PuzzleViewModel(
             mutex.withLock {
                 when (tab) {
                     PuzzleTab.NORMAL -> {
+                        leaveMistakes()
                         mode = PuzzleMode.NORMAL
                         selectedTheme = null
                         section = PuzzleSection.TRAINER
                         loadNext()
                     }
                     PuzzleTab.DAILY -> {
+                        leaveMistakes()
                         mode = PuzzleMode.DAILY
                         selectedTheme = null
                         section = PuzzleSection.TRAINER
                         loadNext()
                     }
                     PuzzleTab.THEMES -> {
+                        leaveMistakes()
                         section = PuzzleSection.THEME_LIST
                         loadThemes()
+                    }
+                    PuzzleTab.MISTAKES -> {
+                        selectedTheme = null
+                        section = PuzzleSection.MISTAKES
+                        loadMistakes(autoStart = true)
                     }
                 }
             }
@@ -144,7 +217,7 @@ class PuzzleViewModel(
 
     fun onSquareTap(square: Square) {
         if (loading || solved || solutionShown || pendingPromotion != null) return
-        val current = game ?: return
+        val current = activeGame() ?: return
         val from = selected
         if (from == null) {
             selected = if (current.pieceAt(square)?.color == current.sideToMove) square else null
@@ -174,7 +247,7 @@ class PuzzleViewModel(
 
     fun onDrop(from: Square, to: Square) {
         if (loading || solved || solutionShown || pendingPromotion != null) return
-        val current = game ?: return
+        val current = activeGame() ?: return
         val moving = current.pieceAt(from) ?: return
         if (moving.color != current.sideToMove) return
         if (from == to) {
@@ -217,8 +290,25 @@ class PuzzleViewModel(
     fun onHint() {
         scope.launch {
             mutex.withLock {
-                val current = puzzle ?: return@withLock
                 if (solved || solutionShown) return@withLock
+                if (section == PuzzleSection.MISTAKES) {
+                    val current = mistakePuzzle ?: return@withLock
+                    val expected = parseMove(current.acceptedMoves.firstOrNull() ?: current.bestMove)
+                        ?: return@withLock
+                    if (hintStage == PuzzleHintStage.NONE) {
+                        selected = expected.from
+                        hintStage = PuzzleHintStage.PIECE
+                        message = PuzzleMessage.HINT_PIECE
+                    } else {
+                        selected = expected.from
+                        arrows = listOf(BoardArrow(expected.from, expected.to, ArrowStyle.HINT))
+                        hintStage = PuzzleHintStage.ARROW
+                        message = PuzzleMessage.HINT_ARROW
+                    }
+                    publish()
+                    return@withLock
+                }
+                val current = puzzle ?: return@withLock
                 val expected = parseMove(current.moves.getOrNull(moveIndex)) ?: return@withLock
                 if (hintStage == PuzzleHintStage.NONE) {
                     val session = runCatching { trainer.markHinted(current, mode) }.getOrNull()
@@ -245,8 +335,30 @@ class PuzzleViewModel(
     fun onShowSolution() {
         scope.launch {
             mutex.withLock {
-                val current = puzzle ?: return@withLock
                 if (solved || solutionShown) return@withLock
+                if (section == PuzzleSection.MISTAKES) {
+                    val current = mistakePuzzle ?: return@withLock
+                    val best = parseMove(current.acceptedMoves.firstOrNull() ?: current.bestMove)
+                        ?: return@withLock
+                    val state = GameState.fromFen(current.fen) ?: return@withLock
+                    if (state.makeMove(best) is MoveResult.Played) {
+                        mistakeGame = state
+                        lastMove = best
+                    }
+                    selected = null
+                    pendingPromotion = null
+                    arrows = emptyList()
+                    hintStage = PuzzleHintStage.NONE
+                    failed = true
+                    solutionShown = true
+                    message = PuzzleMessage.SOLUTION_SHOWN
+                    ratingChange = 0
+                    ratingCounted = false
+                    runCatching { mistakes.record(current.id, solved = false) }
+                    publish()
+                    return@withLock
+                }
+                val current = puzzle ?: return@withLock
                 val outcome = runCatching { trainer.showSolution(current, mode) }.getOrNull()
                 applyOutcome(outcome)
                 replaySolution(current)
@@ -268,10 +380,41 @@ class PuzzleViewModel(
     fun onNext() {
         scope.launch {
             mutex.withLock {
-                val current = puzzle ?: return@withLock
                 if (!solved && !solutionShown) return@withLock
+                if (section == PuzzleSection.MISTAKES) {
+                    val current = mistakePuzzle ?: return@withLock
+                    loadNextMistake(excludeId = current.id)
+                    return@withLock
+                }
+                val current = puzzle ?: return@withLock
                 runCatching { trainer.finishPuzzle(current, mode) }
                 loadNext()
+            }
+        }
+    }
+
+    /** Cancels a running mistake check. Pending positions stay stored and are not lost. */
+    fun onCancelMistakeCheck() {
+        scope.launch {
+            mutex.withLock {
+                cancelMistakeCheck(stopEngine = true)
+                mistakeChecking = false
+                mistakeCheckFailed = false
+                refreshMistakesList()
+                if (mistakePuzzle == null) loadNextMistake()
+                publish()
+            }
+        }
+    }
+
+    /** Starts the check again for positions that are still pending. */
+    fun onCheckMistakesAgain() {
+        scope.launch {
+            mutex.withLock {
+                if (mistakeChecking) return@withLock
+                mistakeCheckFailed = false
+                startMistakeCheck()
+                publish()
             }
         }
     }
@@ -283,6 +426,10 @@ class PuzzleViewModel(
     }
 
     private suspend fun applyMove(move: Move) {
+        if (section == PuzzleSection.MISTAKES) {
+            applyMistakeMove(move)
+            return
+        }
         val current = puzzle ?: return
         val state = game ?: return
         if (solved || solutionShown) return
@@ -350,6 +497,244 @@ class PuzzleViewModel(
         selected = null
         pendingPromotion = null
         moveIndex = 0
+    }
+
+    /** One move on a mistake puzzle: an accepted move or any checkmate solves it. */
+    private suspend fun applyMistakeMove(move: Move) {
+        val current = mistakePuzzle ?: return
+        val state = mistakeGame ?: return
+        if (solved || solutionShown) return
+        val uci = move.toUci()
+        val isAccepted = uci in current.acceptedMoves
+        val isCheckmate = !isAccepted && givesCheckmate(state, move)
+        if (!isAccepted && !isCheckmate) {
+            resetMistakeBoard(current)
+            arrows = emptyList()
+            hintStage = PuzzleHintStage.NONE
+            failed = true
+            message = PuzzleMessage.WRONG
+            ratingChange = 0
+            ratingCounted = false
+            runCatching { mistakes.record(current.id, solved = false) }
+            publish()
+            return
+        }
+        val played = state.makeMove(move)
+        if (played !is MoveResult.Played) {
+            resetMistakeBoard(current)
+            message = PuzzleMessage.WRONG
+            publish()
+            return
+        }
+        lastMove = move
+        selected = null
+        pendingPromotion = null
+        arrows = emptyList()
+        hintStage = PuzzleHintStage.NONE
+        solved = true
+        message = PuzzleMessage.SOLVED
+        ratingChange = 0
+        ratingCounted = false
+        runCatching { mistakes.record(current.id, solved = true) }
+        publish()
+    }
+
+    private fun resetMistakeBoard(current: MistakePuzzle) {
+        mistakeGame = GameState.fromFen(current.fen)
+        lastMove = null
+        selected = null
+        pendingPromotion = null
+        moveIndex = 0
+    }
+
+    private fun activeGame(): GameState? =
+        if (section == PuzzleSection.MISTAKES) mistakeGame else game
+
+    private suspend fun loadMistakes(autoStart: Boolean) {
+        loading = true
+        mistakeCheckFailed = false
+        publish()
+        runCatching { mistakes.syncCandidates() }
+        refreshMistakesList()
+        if (mistakeHasPending && autoStart && !mistakeChecking) startMistakeCheck()
+        if (!mistakeChecking) {
+            if (mistakePuzzle == null) loadNextMistake() else publish()
+        }
+        loading = false
+        publish()
+    }
+
+    /** Reads accepted mistakes and pending count, and picks a due mistake if needed. */
+    private suspend fun refreshMistakesList() {
+        val accepted = runCatching { mistakes.accepted() }.getOrDefault(emptyList())
+        val pending = runCatching { mistakes.pending() }.getOrDefault(emptyList())
+        mistakesCount = accepted.size
+        mistakeHasPending = pending.isNotEmpty()
+    }
+
+    private suspend fun loadNextMistake(excludeId: String? = null) {
+        val today = runCatching { mistakes.today() }.getOrDefault(0L)
+        val accepted = runCatching { mistakes.accepted() }.getOrDefault(emptyList())
+        val progress = runCatching { mistakes.allProgress() }.getOrDefault(emptyList())
+            .associateBy { it.mistakeId }
+        mistakesCount = accepted.size
+        val due = accepted.filter { MistakeSchedule.isDue(progress[it.id], today) }
+        val next = due.firstOrNull { it.id != excludeId } ?: due.firstOrNull()
+        if (next == null) {
+            mistakePuzzle = null
+            mistakeGame = null
+            lastMove = null
+            solverColor = Color.WHITE
+            selected = null
+            pendingPromotion = null
+            moveIndex = 0
+            arrows = emptyList()
+            hintStage = PuzzleHintStage.NONE
+            solved = false
+            failed = false
+            solutionShown = false
+            publish()
+            return
+        }
+        mistakePuzzle = next
+        mistakeGame = GameState.fromFen(next.fen)
+        solverColor = mistakeGame?.sideToMove ?: Color.WHITE
+        lastMove = null
+        selected = null
+        pendingPromotion = null
+        moveIndex = 0
+        arrows = emptyList()
+        hintStage = PuzzleHintStage.NONE
+        solved = false
+        failed = false
+        solutionShown = false
+        message = PuzzleMessage.YOUR_MOVE
+        publish()
+    }
+
+    private fun leaveMistakes() {
+        if (section != PuzzleSection.MISTAKES) return
+        cancelMistakeCheck(stopEngine = true)
+        mistakeChecking = false
+        mistakePuzzle = null
+        mistakeGame = null
+    }
+
+    private suspend fun startMistakeCheck() {
+        if (mistakeChecking) return
+        val factory = createEngine
+        if (factory == null) {
+            mistakeCheckFailed = true
+            return
+        }
+        val pending = runCatching { mistakes.pending() }.getOrDefault(emptyList())
+        mistakeHasPending = pending.isNotEmpty()
+        if (pending.isEmpty()) return
+        mistakeChecking = true
+        mistakeDone = 0
+        mistakeTotal = pending.size
+        mistakeCheckFailed = false
+        publish()
+        mistakeCheckJob = scope.launch {
+            var manager: EngineManager? = null
+            var failed = false
+            var cancelled = false
+            try {
+                stopOtherEngines()
+                val created = factory()
+                manager = created
+                mistakeEngine = created
+                created.start()
+                runCatching { created.applyOptions(engineOptions) }
+                for ((index, puzzle) in pending.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    val decision = checkMistake(created, puzzle)
+                    when (decision) {
+                        is MistakeCheck.Accepted ->
+                            runCatching { mistakes.saveAccepted(puzzle.id, decision.moves, decision.bestMove) }
+                        MistakeCheck.Skipped ->
+                            runCatching { mistakes.saveSkipped(puzzle.id) }
+                    }
+                    mutex.withLock {
+                        mistakeDone = index + 1
+                        publish()
+                    }
+                }
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            } catch (e: Exception) {
+                failed = true
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { manager?.stop() }
+                    if (mistakeEngine === manager) mistakeEngine = null
+                }
+                if (!cancelled && !failed) {
+                    runCatching {
+                        mutex.withLock {
+                            if (section == PuzzleSection.MISTAKES) {
+                                mistakeChecking = false
+                                mistakeDone = mistakeTotal
+                                refreshMistakesList()
+                                loadNextMistake()
+                                publish()
+                            }
+                            mistakeCheckJob = null
+                        }
+                    }
+                } else if (!cancelled) {
+                    runCatching {
+                        mutex.withLock {
+                            mistakeChecking = false
+                            mistakeCheckFailed = true
+                            mistakeCheckJob = null
+                            publish()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun checkMistake(engine: EngineManager, puzzle: MistakePuzzle): MistakeCheck {
+        val state = GameState.fromFen(puzzle.fen) ?: return MistakeCheck.Skipped
+        val legal = state.legalMoves().size
+        if (legal <= 1) return MistakeCheck.Skipped
+        val request = AnalysisRequest(
+            fen = puzzle.fen,
+            limits = SearchLimits(depth = CHECK_DEPTH, moveTimeMs = CHECK_MOVE_TIME_MS),
+            lines = 3,
+        )
+        var done: AnalysisUpdate.Done? = null
+        engine.analyzePosition(request).collect { update ->
+            when (update) {
+                is AnalysisUpdate.Progress -> Unit
+                is AnalysisUpdate.Done -> done = update
+                is AnalysisUpdate.Failed -> throw IllegalStateException(update.message)
+            }
+        }
+        val finished = done ?: throw IllegalStateException("The engine sent no result.")
+        if (finished.flag == PositionFlag.FORCED) return MistakeCheck.Skipped
+        return evaluateMistakeCheck(puzzle.fen, puzzle.playedMove, finished.lines, legal)
+    }
+
+    private fun cancelMistakeCheck(stopEngine: Boolean) {
+        val job = mistakeCheckJob
+        if (job != null) {
+            mistakeCheckJob = null
+            job.cancel()
+        }
+        if (stopEngine) {
+            val manager = mistakeEngine
+            mistakeEngine = null
+            if (manager != null) {
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    runCatching { manager.stop() }
+                }
+            }
+        }
+        mistakeChecking = false
     }
 
     private fun replaySolution(current: Puzzle) {
@@ -488,11 +873,18 @@ class PuzzleViewModel(
             solved = solved,
             failed = failed,
             solutionShown = solutionShown,
+            mistakesCount = mistakesCount,
+            mistakePuzzle = mistakePuzzle,
+            mistakeChecking = mistakeChecking,
+            mistakeDone = mistakeDone,
+            mistakeTotal = mistakeTotal,
+            mistakeHasPending = mistakeHasPending,
+            mistakeCheckFailed = mistakeCheckFailed,
         )
     }
 
     private fun snapshot(): BoardUiState? {
-        val current = game ?: return null
+        val current = activeGame() ?: return null
         return BoardUiState.fromGame(
             game = current,
             orientation = solverColor,
@@ -515,6 +907,10 @@ class PuzzleViewModel(
     }
 
     private companion object {
+        /** Mistake check: full strength is set by analyzePosition; these limits are like Deep. */
+        const val CHECK_DEPTH = 16
+        const val CHECK_MOVE_TIME_MS = 2_000L
+
         val PROMOTION_TYPES = listOf(
             PieceType.QUEEN,
             PieceType.ROOK,

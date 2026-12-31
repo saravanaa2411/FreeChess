@@ -8,6 +8,7 @@
     <string name="puzzles_tab_normal">Normal</string>
     <string name="puzzles_tab_themes">Themes</string>
     <string name="puzzles_tab_daily">Daily</string>
+    <string name="puzzles_tab_mistakes">My mistakes (%1$d)</string>
 
     <!-- Rating and streak -->
     <string name="puzzles_rating_adult">Rating %1$d</string>
@@ -82,4 +83,20 @@
     <string name="puzzles_hint_description">Show a hint for this puzzle</string>
     <string name="puzzles_solution_description">Show the solution of this puzzle</string>
     <string name="puzzles_next_description">Go to the next puzzle</string>
+
+    <!-- My mistakes: puzzles from my own reviewed games -->
+    <string name="puzzles_mistake_you_played_adult">You played %1$s here.</string>
+    <string name="puzzles_mistake_you_played_kids">You played %1$s here.</string>
+    <string name="puzzles_mistake_empty_adult">Review a game first.</string>
+    <string name="puzzles_mistake_empty_kids">Review a game first.</string>
+    <string name="puzzles_mistake_checking_adult">Checking your mistakes… %1$d of %2$d</string>
+    <string name="puzzles_mistake_checking_kids">Checking your games… %1$d of %2$d</string>
+    <string name="puzzles_mistake_cancel">Cancel</string>
+    <string name="puzzles_mistake_cancel_description">Stop checking my mistakes</string>
+    <string name="puzzles_mistake_check_again">Check again</string>
+    <string name="puzzles_mistake_check_again_description">Check the waiting mistake positions again</string>
+    <string name="puzzles_mistake_check_failed_adult">The check stopped. Try again.</string>
+    <string name="puzzles_mistake_check_failed_kids">The check stopped. Let us try again.</string>
+    <string name="puzzles_mistake_open_review">Open game review</string>
+    <string name="puzzles_mistake_open_review_description">Open this game review at this move</string>
 </resources>

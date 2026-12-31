@@ -55,6 +55,8 @@ dependencies {
     // api: PuzzleUiState holds core.data puzzle types and core.chess types.
     api(project(":core-data"))
     api(project(":core-chess"))
+    // EngineManager checks my mistake positions. No new dependency; local module only.
+    implementation(project(":core-engine"))
     // api: PuzzleUiState holds a ui.board.BoardUiState.
     api(project(":ui-board"))
     implementation(project(":ui-theme"))
@@ -63,4 +65,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    // The fake engine lives in core-engine test fixtures.
+    testImplementation(testFixtures(project(":core-engine")))
 }

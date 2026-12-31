@@ -179,6 +179,35 @@ object ChessMigrations {
         }
     }
 
+    /**
+     * Version 10 adds mistake puzzles from my own reviewed games and their progress.
+     * Old games, reviews, puzzle progress and opening progress stay as they are.
+     */
+    val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `mistake_puzzles` (" +
+                    "`id` TEXT NOT NULL, `game_id` INTEGER NOT NULL, `ply` INTEGER NOT NULL, " +
+                    "`fen` TEXT NOT NULL, `played_move` TEXT NOT NULL, `played_san` TEXT NOT NULL, " +
+                    "`best_move` TEXT, `accepted_moves` TEXT NOT NULL, `check_state` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`id`), FOREIGN KEY(`game_id`) REFERENCES `saved_games`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_mistake_puzzles_game_id` " +
+                    "ON `mistake_puzzles` (`game_id`)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `mistake_progress` (" +
+                    "`mistake_id` TEXT NOT NULL, `stage` INTEGER NOT NULL, " +
+                    "`due_day` INTEGER NOT NULL, `last_day` INTEGER NOT NULL, " +
+                    "`solved_count` INTEGER NOT NULL, `missed_count` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`mistake_id`), FOREIGN KEY(`mistake_id`) REFERENCES `mistake_puzzles`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+        }
+    }
+
     /** Every migration, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -189,5 +218,6 @@ object ChessMigrations {
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
+        MIGRATION_9_10,
     )
 }

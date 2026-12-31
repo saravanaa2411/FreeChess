@@ -9,6 +9,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.GameState
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.GameRecord
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.RoomMistakeRepository
 import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningSchedule
 import io.github.saravanaa2411.kuttyknight.core.data.opening.RoomOpeningProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleMode
@@ -410,6 +411,127 @@ class ChessDatabaseMigrationTest {
         assertTrue(saved.learned)
         assertEquals(saved, opening.all().single())
         database.close()
+    }
+
+    @Test
+    fun version9KeepsEverythingAndAddsMistakePuzzles() = runBlocking {
+        createVersion9Database()
+        val database = openCurrent()
+        val games = RoomGameRepository(database.savedGameDao())
+        val reviews = RoomReviewRepository(database.gameReviewDao())
+        val puzzleProgress = RoomPuzzleProgressRepository(database.puzzleProgressDao())
+        val opening = RoomOpeningProgressRepository(database.openingProgressDao())
+        val mistakes = RoomMistakeRepository(
+            database.mistakePuzzleDao(),
+            clock = { 100L * RoomMistakeRepository.MILLIS_PER_DAY },
+        )
+
+        // Old games, reviews, puzzle rating and opening progress stay.
+        val game = games.game(1L)!!
+        assertEquals(2, game.moveCount)
+        assertEquals(Color.WHITE, game.humanColor)
+        assertEquals("nora", game.botId)
+        val review = reviews.load(1L, "normal")!!
+        assertTrue(review.completed)
+        assertEquals("blunder", review.plies.single().label)
+        assertEquals("a2a3", review.plies.single().playedMove)
+        assertEquals(900, puzzleProgress.player().rating)
+        assertEquals(101L, opening.all().single().dueDay)
+
+        // New mistake tables start empty, then find the old review's mistake and keep progress.
+        assertTrue(mistakes.all().isEmpty())
+        assertEquals(1, mistakes.syncCandidates())
+        val pending = mistakes.pending().single()
+        assertEquals(1L, pending.gameId)
+        assertEquals("a3", pending.playedSan)
+        mistakes.saveAccepted(pending.id, listOf("d2d4"), "d2d4")
+        assertEquals("d2d4", mistakes.accepted().single().bestMove)
+        val progress = mistakes.record(pending.id, solved = true)
+        assertEquals(101L, progress.dueDay)
+        assertEquals(progress, mistakes.progress(pending.id))
+
+        // Deleting the game deletes its mistake puzzles and their progress.
+        games.delete(1L)
+        assertTrue(mistakes.all().isEmpty())
+        assertTrue(mistakes.allProgress().isEmpty())
+        database.close()
+    }
+
+    /** Writes a database as version 9 of the app left it: the schema of schema file 9. */
+    private fun createVersion9Database() {
+        val game = GameState.startPosition()
+        game.makeMoveUci("a2a3")
+        game.makeMoveUci("e7e5")
+        val db: SQLiteDatabase = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_games` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`started_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pgn` TEXT NOT NULL, " +
+                "`fen` TEXT NOT NULL, `human_color` TEXT, `level` INTEGER, `result` TEXT NOT NULL, " +
+                "`title` TEXT, `bot_id` TEXT, `imported` INTEGER NOT NULL DEFAULT 0)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_reviews` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `move_count` INTEGER NOT NULL, `plies_done` INTEGER NOT NULL, " +
+                "`nodes_per_second` INTEGER, `updated_at` INTEGER NOT NULL, `completed` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`game_id`, `speed`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `review_plies` (`game_id` INTEGER NOT NULL, " +
+                "`speed` TEXT NOT NULL, `ply` INTEGER NOT NULL, `fen` TEXT NOT NULL, " +
+                "`played_move` TEXT NOT NULL, `best_move` TEXT, `score_before` TEXT, " +
+                "`score_after` TEXT, `label` TEXT, PRIMARY KEY(`game_id`, `speed`, `ply`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_player` (`id` INTEGER NOT NULL, " +
+                "`rating` INTEGER NOT NULL, `rated_attempts` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL DEFAULT 0, `best_streak` INTEGER NOT NULL DEFAULT 0, " +
+                "`daily_streak` INTEGER NOT NULL DEFAULT 0, " +
+                "`daily_best_streak` INTEGER NOT NULL DEFAULT 0, `daily_last_day` INTEGER, " +
+                "PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_progress` (`puzzle_id` TEXT NOT NULL, " +
+                "`attempts` INTEGER NOT NULL, `solved` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                "`streak` INTEGER NOT NULL, `last_attempt_at` INTEGER NOT NULL, PRIMARY KEY(`puzzle_id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `puzzle_session` (`mode` TEXT NOT NULL, " +
+                "`puzzle_id` TEXT NOT NULL, `theme` TEXT, `failed` INTEGER NOT NULL, " +
+                "`hinted` INTEGER NOT NULL, `finished` INTEGER NOT NULL, " +
+                "`solved` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`mode`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `opening_progress` (`line_id` TEXT NOT NULL, " +
+                "`stage` INTEGER NOT NULL, `due_day` INTEGER NOT NULL, `last_day` INTEGER NOT NULL, " +
+                "`remembered_count` INTEGER NOT NULL, `missed_count` INTEGER NOT NULL, " +
+                "`learned` INTEGER NOT NULL, PRIMARY KEY(`line_id`))",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL(
+            "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                "VALUES(42, '204fd2e3926f99ae4f3c84a866923851')",
+        )
+        db.execSQL(
+            "INSERT INTO saved_games (started_at, updated_at, pgn, fen, human_color, level, result, " +
+                "title, bot_id, imported) VALUES (100, 200, ?, ?, 'white', 5, 'ongoing', NULL, 'nora', 0)",
+            arrayOf(game.toPgn(), game.toFen()),
+        )
+        db.execSQL(
+            "INSERT INTO game_reviews (game_id, speed, move_count, plies_done, nodes_per_second, " +
+                "updated_at, completed) VALUES (1, 'normal', 2, 2, 50000, 200, 1)",
+        )
+        db.execSQL(
+            "INSERT INTO review_plies (game_id, speed, ply, fen, played_move, best_move, score_before, " +
+                "score_after, label) VALUES (1, 'normal', 1, ?, 'a2a3', 'd2d4', 'cp 0', 'cp -300', 'blunder')",
+            arrayOf(GameState.START_FEN),
+        )
+        db.execSQL("INSERT INTO puzzle_player (id, rating, rated_attempts, streak, best_streak) VALUES (0, 900, 5, 2, 4)")
+        db.execSQL(
+            "INSERT INTO opening_progress (line_id, stage, due_day, last_day, remembered_count, " +
+                "missed_count, learned) VALUES ('italian', 1, 101, 100, 1, 0, 1)",
+        )
+        db.version = 9
+        db.close()
     }
 
     /** Writes a database as version 8 of the app left it: the schema of schema file 8. */

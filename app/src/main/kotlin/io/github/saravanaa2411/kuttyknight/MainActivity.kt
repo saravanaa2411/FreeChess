@@ -28,6 +28,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.ChessDatabase
 import io.github.saravanaa2411.kuttyknight.core.data.bot.BotCatalog
 import io.github.saravanaa2411.kuttyknight.core.data.game.RoomGameRepository
 import io.github.saravanaa2411.kuttyknight.core.data.messages.BotMessagesCatalog
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.RoomMistakeRepository
 import io.github.saravanaa2411.kuttyknight.core.data.opening.BundledOpeningBook
 import io.github.saravanaa2411.kuttyknight.core.data.opening.BundledOpeningLineRepository
 import io.github.saravanaa2411.kuttyknight.core.data.opening.RoomOpeningProgressRepository
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
         val openingBook = BundledOpeningBook(applicationContext)
         val openingLines = BundledOpeningLineRepository(applicationContext)
         val openingProgress = RoomOpeningProgressRepository(database.openingProgressDao())
+        val mistakeRepository = RoomMistakeRepository(database.mistakePuzzleDao())
         val settings = DataStoreSettings.create(applicationContext)
         val engineOptions = engineOptions()
         val versionName = runCatching {
@@ -136,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     openingBook = openingBook,
                     openingLineRepository = openingLines,
                     openingProgressRepository = openingProgress,
+                    mistakeRepository = mistakeRepository,
                 ) as T
         }
         viewModel = ViewModelProvider(this, factory)[MainViewModel::class.java]
@@ -217,6 +220,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel.puzzles,
                             mode = viewModel.mode ?: AppMode.ADULT,
                             onBack = { viewModel.onBack() },
+                            onOpenReview = { gameId, ply -> viewModel.openReview(gameId, ply) },
                         )
                     }
 

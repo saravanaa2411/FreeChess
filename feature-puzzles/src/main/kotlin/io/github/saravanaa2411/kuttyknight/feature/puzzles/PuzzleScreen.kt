@@ -65,6 +65,7 @@ fun PuzzleScreen(
     modifier: Modifier = Modifier,
     mode: AppMode = AppMode.ADULT,
     onBack: () -> Unit = {},
+    onOpenReview: (gameId: Long, ply: Int) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsState()
     val kids = mode == AppMode.KIDS
@@ -91,10 +92,15 @@ fun PuzzleScreen(
             }
         }
         ModeTabs(state = state, viewModel = viewModel)
-        if (state.section == PuzzleSection.THEME_LIST) {
-            ThemeList(state = state, viewModel = viewModel, kids = kids)
-        } else {
-            TrainerArea(state = state, viewModel = viewModel, kids = kids)
+        when (state.section) {
+            PuzzleSection.THEME_LIST -> ThemeList(state = state, viewModel = viewModel, kids = kids)
+            PuzzleSection.MISTAKES -> MistakeArea(
+                state = state,
+                viewModel = viewModel,
+                kids = kids,
+                onOpenReview = onOpenReview,
+            )
+            PuzzleSection.TRAINER -> TrainerArea(state = state, viewModel = viewModel, kids = kids)
         }
     }
 }
@@ -103,6 +109,7 @@ fun PuzzleScreen(
 private fun ModeTabs(state: PuzzleUiState, viewModel: PuzzleViewModel) {
     val activeTab = when {
         state.section == PuzzleSection.THEME_LIST -> PuzzleTab.THEMES
+        state.section == PuzzleSection.MISTAKES -> PuzzleTab.MISTAKES
         state.mode == PuzzleMode.DAILY -> PuzzleTab.DAILY
         state.mode == PuzzleMode.THEME -> PuzzleTab.THEMES
         else -> PuzzleTab.NORMAL
@@ -128,6 +135,11 @@ private fun ModeTabs(state: PuzzleUiState, viewModel: PuzzleViewModel) {
             text = stringResource(R.string.puzzles_tab_daily),
             selected = activeTab == PuzzleTab.DAILY,
             onClick = { viewModel.onSelectTab(PuzzleTab.DAILY) },
+        )
+        TabButton(
+            text = stringResource(R.string.puzzles_tab_mistakes, state.mistakesCount),
+            selected = activeTab == PuzzleTab.MISTAKES,
+            onClick = { viewModel.onSelectTab(PuzzleTab.MISTAKES) },
         )
     }
 }
@@ -214,6 +226,189 @@ private fun ThemeRow(summary: PuzzleThemeSummary, kids: Boolean, onClick: () -> 
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.MistakeArea(
+    state: PuzzleUiState,
+    viewModel: PuzzleViewModel,
+    kids: Boolean,
+    onOpenReview: (gameId: Long, ply: Int) -> Unit,
+) {
+    if (state.mistakeChecking) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(
+                    if (kids) R.string.puzzles_mistake_checking_kids else R.string.puzzles_mistake_checking_adult,
+                    state.mistakeDone,
+                    state.mistakeTotal,
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            val cancelDescription = stringResource(R.string.puzzles_mistake_cancel_description)
+            OutlinedButton(
+                onClick = viewModel::onCancelMistakeCheck,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .semantics { contentDescription = cancelDescription },
+            ) {
+                Text(stringResource(R.string.puzzles_mistake_cancel))
+            }
+        }
+        return
+    }
+    if (state.loading) {
+        val loadingDescription = stringResource(R.string.puzzles_loading)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 240.dp)
+                .clearAndSetSemantics { contentDescription = loadingDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+    val mistake = state.mistakePuzzle
+    if (mistake == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (kids) R.string.puzzles_mistake_empty_kids else R.string.puzzles_mistake_empty_adult,
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (state.mistakeCheckFailed) {
+                Text(
+                    text = stringResource(
+                        if (kids) {
+                            R.string.puzzles_mistake_check_failed_kids
+                        } else {
+                            R.string.puzzles_mistake_check_failed_adult
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            if (state.mistakeHasPending) {
+                val checkAgainDescription = stringResource(R.string.puzzles_mistake_check_again_description)
+                Button(
+                    onClick = viewModel::onCheckMistakesAgain,
+                    modifier = Modifier.semantics { contentDescription = checkAgainDescription },
+                ) {
+                    Text(stringResource(R.string.puzzles_mistake_check_again))
+                }
+            }
+        }
+        return
+    }
+    Text(
+        text = stringResource(
+            if (kids) {
+                R.string.puzzles_mistake_you_played_kids
+            } else {
+                R.string.puzzles_mistake_you_played_adult
+            },
+            mistake.playedSan,
+        ),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+    )
+    if (state.mistakeCheckFailed) {
+        Text(
+            text = stringResource(
+                if (kids) {
+                    R.string.puzzles_mistake_check_failed_kids
+                } else {
+                    R.string.puzzles_mistake_check_failed_adult
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+    ) {
+        if (maxWidth > maxHeight) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BoardArea(state, viewModel, kids, Modifier.fillMaxSize())
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MessageAndControls(
+                        state = state,
+                        viewModel = viewModel,
+                        kids = kids,
+                        onOpenReview = { onOpenReview(mistake.gameId, mistake.ply) },
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.board == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                } else {
+                    BoardArea(
+                        state = state,
+                        viewModel = viewModel,
+                        kids = kids,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                    )
+                }
+                MessageAndControls(
+                    state = state,
+                    viewModel = viewModel,
+                    kids = kids,
+                    onOpenReview = { onOpenReview(mistake.gameId, mistake.ply) },
+                )
+            }
         }
     }
 }
@@ -439,6 +634,7 @@ private fun MessageAndControls(
     state: PuzzleUiState,
     viewModel: PuzzleViewModel,
     kids: Boolean,
+    onOpenReview: (() -> Unit)? = null,
 ) {
     val message = messageText(state, kids)
     Text(
@@ -484,6 +680,24 @@ private fun MessageAndControls(
             modifier = Modifier.semantics { contentDescription = nextDescription },
         ) {
             Text(stringResource(R.string.puzzles_next))
+        }
+        if (state.section == PuzzleSection.MISTAKES && state.mistakeHasPending) {
+            val checkAgainDescription = stringResource(R.string.puzzles_mistake_check_again_description)
+            OutlinedButton(
+                onClick = viewModel::onCheckMistakesAgain,
+                modifier = Modifier.semantics { contentDescription = checkAgainDescription },
+            ) {
+                Text(stringResource(R.string.puzzles_mistake_check_again))
+            }
+        }
+        if (onOpenReview != null) {
+            val reviewDescription = stringResource(R.string.puzzles_mistake_open_review_description)
+            OutlinedButton(
+                onClick = onOpenReview,
+                modifier = Modifier.semantics { contentDescription = reviewDescription },
+            ) {
+                Text(stringResource(R.string.puzzles_mistake_open_review))
+            }
         }
     }
 }

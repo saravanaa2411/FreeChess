@@ -180,8 +180,11 @@ class ReviewViewModel(
     private val _uiState = MutableStateFlow(ReviewUiState())
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
-    /** Loads the game with [gameId]. A game that cannot be read becomes an error, not a crash. */
-    fun open(gameId: Long) {
+    /**
+     * Loads the game with [gameId]. A game that cannot be read becomes an error, not a crash.
+     * When [startPly] is given, the board opens at that half move (for example from My mistakes).
+     */
+    fun open(gameId: Long, startPly: Int? = null) {
         val oldJob = analysisJob
         analysisJob = null
         analysisRunId++
@@ -250,8 +253,12 @@ class ReviewViewModel(
             mainSpeed = mainReviewSpeed(calibrationNps)
             reviewSpeed = pickSpeed()
             applyReview()
-            // A viewed review starts at the first move of the game.
-            if (reviewPlies.isNotEmpty() && loaded.moveCount > 0) restoreGamePosition(1)
+            // A viewed review starts at the first move of the game, or at startPly when asked.
+            if (loaded.moveCount > 0 && (reviewPlies.isNotEmpty() || startPly != null)) {
+                val target = startPly?.coerceIn(0, loaded.moveCount)
+                    ?: 1
+                restoreGamePosition(target)
+            }
             refresh()
             if (calibration != null && storedCalibration == null) runCalibration()
             if (this@ReviewViewModel.gameId != gameId) return@launch

@@ -13,6 +13,8 @@ import io.github.saravanaa2411.kuttyknight.core.data.opening.EmptyOpeningProgres
 import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningBook
 import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningLineRepository
 import io.github.saravanaa2411.kuttyknight.core.data.opening.OpeningProgressRepository
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.EmptyMistakeRepository
+import io.github.saravanaa2411.kuttyknight.core.data.mistake.MistakeRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
@@ -81,6 +83,8 @@ class MainViewModel(
     openingLineRepository: OpeningLineRepository = EmptyOpeningLineRepository,
     /** Opening trainer spaced repetition progress in the main database. */
     openingProgressRepository: OpeningProgressRepository = EmptyOpeningProgressRepository,
+    /** Mistake puzzles from my reviewed games. Empty in tests. */
+    mistakeRepository: MistakeRepository = EmptyMistakeRepository,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,10 +124,17 @@ class MainViewModel(
     /** The Settings screen. */
     val settingsScreen: SettingsViewModel = SettingsViewModel(settings, soundPlayer)
 
-    /** The puzzle trainer screen. It holds no engine. */
+    /**
+     * The puzzle trainer screen. It holds an engine only while My mistakes is checked,
+     * and stops the play engine first so only one engine runs.
+     */
     val puzzles: PuzzleViewModel = PuzzleViewModel(
         puzzles = puzzleRepository,
         progress = puzzleProgressRepository,
+        mistakes = mistakeRepository,
+        createEngine = createEngine,
+        engineOptions = engineOptions,
+        stopOtherEngines = { play.stopSessionAndWait() },
     )
 
     /** The opening trainer screen. It holds no engine. */
@@ -235,13 +246,14 @@ class MainViewModel(
      * Opens the review screen of the game [gameId]. The play engine stops first, so only
      * the review engine runs while the review screen shows.
      */
-    fun openReview(gameId: Long) {
+    fun openReview(gameId: Long, startPly: Int? = null) {
         val from = screen
         if (from == AppScreen.REVIEW) return
         screenBeforeReview = from
         scope.launch {
             play.stopSessionAndWait()
-            review.open(gameId)
+            puzzles.stopMistakeCheckAndWait()
+            review.open(gameId, startPly)
             screen = AppScreen.REVIEW
         }
     }
@@ -264,12 +276,14 @@ class MainViewModel(
         }
     }
 
-    /** Goes back to the home screen. The test engine stops first. */
+    /** Goes back to the home screen. The test engine and the mistake check stop first. */
     fun showHome() {
         if (screen == AppScreen.HOME) return
         val manager = engineTestManager
         engineTestManager = null
+        val leavingPuzzles = screen == AppScreen.PUZZLES
         scope.launch {
+            if (leavingPuzzles) puzzles.stopMistakeCheckAndWait()
             if (manager != null) runCatching { manager.stop() }
             screen = AppScreen.HOME
         }
@@ -311,6 +325,7 @@ class MainViewModel(
     fun onAppBackgrounded() {
         play.onAppBackgrounded()
         review.onAppBackgrounded()
+        puzzles.onAppBackgrounded()
     }
 
     /**
