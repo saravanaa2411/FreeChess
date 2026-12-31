@@ -32,9 +32,10 @@ closing the engine when it exits, the review timing on a phone, and large
 text, landscape, Kids/Adult wording and screen reader labels on the puzzle and
 opening screens must be checked on a phone.
 
-APK sizes at M4.7 (2026-12-30): debug APK 100,248,226 bytes; release APK for
-arm64-v8a only (`app-release-unsigned.apk`, unsigned) 93,371,804 bytes. The
-app has no INTERNET permission.
+APK sizes: debug APK at P4.9 (2026-12-31) 100,300,354 bytes (100,248,226
+bytes at M4.7, 2026-12-30). The release APK for arm64-v8a only
+(`app-release-unsigned.apk`, unsigned) was last built at M4.7: 93,371,804
+bytes; it was not rebuilt after P4.9. The app has no INTERNET permission.
 
 The engine binaries are built from source. To rebuild them, run
 `tools/build-stockfish.sh` with `ANDROID_NDK_HOME` set.

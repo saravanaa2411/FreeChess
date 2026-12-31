@@ -18,6 +18,31 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Robolectric looks for its Android jar in the local Maven folder, and that lookup fails when
+// the home folder has a space in its path. So Gradle hands Robolectric a copy in the build
+// folder, which has no spaces.
+val robolectricJar: Configuration by configurations.creating
+dependencies {
+    robolectricJar("org.robolectric:android-all-instrumented:16-robolectric-13921718-2-i7")
+}
+
+val robolectricDeps by tasks.registering(Copy::class) {
+    from(robolectricJar)
+    into(layout.buildDirectory.dir("robolectric-deps"))
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricDeps)
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath,
+    )
 }
 
 dependencies {
@@ -36,4 +61,6 @@ dependencies {
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
