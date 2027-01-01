@@ -156,6 +156,7 @@ class ReviewViewModel(
     private var reviewPlies: Map<Int, ReviewPly> = emptyMap()
 
     /** True while the app is in the background; work waits until it comes back. */
+    @Volatile
     private var backgrounded = false
 
     /** True when the app went to the background during a review run, so it resumes. */
@@ -740,6 +741,7 @@ class ReviewViewModel(
      */
     private suspend fun runCalibration() {
         val store = calibration ?: return
+        if (backgrounded) return
         val manager = ensureEngine() ?: return
         val result = runCatching {
             reviewSearch(manager, GameState.START_FEN, CALIBRATION_LIMITS, clockNanos)
@@ -777,7 +779,7 @@ class ReviewViewModel(
 
     /** Searches the position on the board with up to three lines. Waits during a review run. */
     private fun startAnalysis() {
-        if (reviewRunning) return
+        if (reviewRunning || backgrounded) return
         val current = controller ?: return
         val fen = current.game.toFen()
         val previousJob = analysisJob
@@ -851,6 +853,8 @@ class ReviewViewModel(
 
     /** Starts the engine once; later analyses reuse it while it runs. */
     private suspend fun ensureEngine(): EngineManager? = engineLock.withLock {
+        // The app is in the background: no engine may start until it comes back.
+        if (backgrounded) return@withLock null
         val existing = engine
         if (existing != null && existing.isRunning) return@withLock existing
         if (existing != null) {
