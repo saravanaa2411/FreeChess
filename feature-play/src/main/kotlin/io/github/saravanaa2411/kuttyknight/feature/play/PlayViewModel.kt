@@ -126,6 +126,7 @@ class PlayViewModel(
     /** The saves that are queued or running, so a test can wait for them. */
     private val saveJobs = mutableListOf<Job>()
     private val saveJobsLock = Any()
+    private var lastSaveJob: Job? = null
 
     /** When the game started, and a token that drops late saves. */
     private var startedAt = 0L
@@ -1203,12 +1204,21 @@ class PlayViewModel(
         }
     }
 
-    /** Starts one save on the save chain and remembers it, so a test can wait for it. */
+    /**
+     * Starts one save on the save chain and remembers it, so a test can wait for it.
+     * Each save waits for the save before it, so an old record never lands after a new one.
+     */
     private fun launchSave(block: suspend () -> Unit) {
-        val job = scope.launch {
-            saveMutex.withLock { block() }
+        val job = synchronized(saveJobsLock) {
+            val previous = lastSaveJob
+            val next = scope.launch {
+                previous?.join()
+                saveMutex.withLock { block() }
+            }
+            lastSaveJob = next
+            saveJobs += next
+            next
         }
-        synchronized(saveJobsLock) { saveJobs += job }
         job.invokeOnCompletion { synchronized(saveJobsLock) { saveJobs.remove(job) } }
     }
 
