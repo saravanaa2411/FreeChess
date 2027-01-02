@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
  * [fontScale] multiplies the font scale of the system, so it adds to the size the user
  * already chose in the phone settings. 1 means "as the system says".
  *
+ * [boardStyle] selects one of the four flat board styles.
+ *
  * [pieceColors] overrides the piece fills and outlines. When it is null, they come from
  * the same palette as the rest of the screen.
  */
@@ -25,6 +27,7 @@ fun KuttyKnightTheme(
     style: ThemeStyle = ThemeStyle.ADULT,
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1f,
+    boardStyle: BoardStyle = BoardStyle.CLASSIC,
     pieceColors: PieceColors? = null,
     content: @Composable () -> Unit,
 ) {
@@ -48,6 +51,7 @@ fun KuttyKnightTheme(
         LocalDensity provides scaled,
         LocalPieceColors provides (pieceColors ?: colors.pieceColors()),
         LocalKuttyColors provides colors,
+        LocalBoardColors provides boardColors(boardStyle),
     ) {
         MaterialTheme(
             colorScheme = colors.toColorScheme(darkTheme),

@@ -1,7 +1,9 @@
 package io.github.saravanaa2411.kuttyknight
 
 import androidx.compose.ui.graphics.Color
-import io.github.saravanaa2411.kuttyknight.ui.theme.ThemeColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.BoardStyle
+import io.github.saravanaa2411.kuttyknight.ui.theme.ClassicBoardColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.allBoardColors
 import io.github.saravanaa2411.kuttyknight.ui.theme.allThemeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,8 +11,8 @@ import org.junit.Test
 import kotlin.math.pow
 
 /**
- * Checks the contrast of the four palettes. Text needs at least 4.5 to 1.
- * Pieces, buttons and the other controls need at least 3 to 1.
+ * Checks the contrast of the four theme palettes and the four board styles.
+ * Text needs at least 4.5 to 1. Pieces, buttons and the other controls need at least 3 to 1.
  */
 class ThemeContrastTest {
 
@@ -63,8 +65,6 @@ class ThemeContrastTest {
                 Triple("bubbleContent", colors.bubbleContent, colors.bubbleBackground),
                 Triple("splashContent", colors.splashContent, colors.splashBackground),
                 Triple("systemBarContent", colors.systemBarContent, colors.systemBarBackground),
-                Triple("boardLabelOnLight", colors.boardLabelOnLight, colors.boardLight),
-                Triple("boardLabelOnDark", colors.boardLabelOnDark, colors.boardDark),
             )
             for ((first, firstColor, secondColor) in pairs) {
                 assertAtLeast(name, contrast(firstColor, secondColor), 4.5, first, firstColor, "background", secondColor)
@@ -73,9 +73,23 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun labelsHaveAtLeastFourPointFiveToOneOnAllFourBoardStyles() {
+        for ((style, board) in allBoardColors()) {
+            val pairs = listOf(
+                Triple("labelOnLight", board.labelOnLight, board.light),
+                Triple("labelOnDark", board.labelOnDark, board.dark),
+            )
+            for ((first, firstColor, secondColor) in pairs) {
+                assertAtLeast("$style board", contrast(firstColor, secondColor), 4.5, first, firstColor, "square", secondColor)
+            }
+        }
+    }
+
+    @Test
     fun piecesAndControlsHaveAtLeastThreeToOneInAllFourThemes() {
+        val board = ClassicBoardColors
         for ((name, colors) in allThemeColors()) {
-            val boardSquares = listOf("boardLight" to colors.boardLight, "boardDark" to colors.boardDark)
+            val boardSquares = listOf("boardLight" to board.light, "boardDark" to board.dark)
             val piecePairs = listOf(
                 "pieceLightFill" to colors.pieceLightFill,
                 "pieceDarkFill" to colors.pieceDarkFill,
@@ -111,18 +125,6 @@ class ThemeContrastTest {
                 Triple("primary", colors.primary, colors.surface),
                 Triple("outline", colors.outline, colors.surface),
                 Triple("outline", colors.outline, colors.background),
-                Triple("selectedSquare", colors.selectedSquare, colors.boardLight),
-                Triple("selectedSquare", colors.selectedSquare, colors.boardDark),
-                Triple("lastMoveSquare", colors.lastMoveSquare, colors.boardLight),
-                Triple("lastMoveSquare", colors.lastMoveSquare, colors.boardDark),
-                Triple("checkSquare", colors.checkSquare, colors.boardLight),
-                Triple("checkSquare", colors.checkSquare, colors.boardDark),
-                Triple("legalMoveDot", colors.legalMoveDot, colors.boardLight),
-                Triple("legalMoveDot", colors.legalMoveDot, colors.boardDark),
-                Triple("arrowHint", colors.arrowHint, colors.boardLight),
-                Triple("arrowHint", colors.arrowHint, colors.boardDark),
-                Triple("arrowAlternative", colors.arrowAlternative, colors.boardLight),
-                Triple("arrowAlternative", colors.arrowAlternative, colors.boardDark),
                 Triple("evalBarFill", colors.evalBarFill, colors.evalBarTrack),
                 Triple("evalGraphLine", colors.evalGraphLine, colors.evalGraphBackground),
                 Triple("evalGraphMid", colors.evalGraphMid, colors.evalGraphBackground),
@@ -137,11 +139,77 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun boardHighlightsAndArrowsHaveAtLeastThreeToOneOnAllFourBoardStyles() {
+        for ((style, board) in allBoardColors()) {
+            val squares = listOf("light" to board.light, "dark" to board.dark)
+            val tokens = listOf(
+                "selected" to board.selected,
+                "lastMove" to board.lastMove,
+                "check" to board.check,
+                "legalMoveDot" to board.legalMoveDot,
+                "legalMoveRing" to board.legalMoveRing,
+                "arrowHint" to board.arrowHint,
+                "arrowAlternative" to board.arrowAlternative,
+            )
+            for ((tokenName, tokenColor) in tokens) {
+                for ((squareName, squareColor) in squares) {
+                    assertAtLeast("$style board", contrast(tokenColor, squareColor), 3.0, tokenName, tokenColor, squareName, squareColor)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun everyPieceIsVisibleOnAllFourBoardStyles() {
+        for ((style, board) in allBoardColors()) {
+            val strict = style != BoardStyle.HIGH_CONTRAST
+            val squares = listOf("light" to board.light, "dark" to board.dark)
+            for ((name, colors) in allThemeColors()) {
+                for ((squareName, squareColor) in squares) {
+                    // White pieces: fill or outline must stand out from the square.
+                    val whiteFill = contrast(colors.pieceLightFill, squareColor)
+                    val whiteOutline = contrast(colors.pieceLightOutline, squareColor)
+                    assertTrue(
+                        "$style board, $name: white piece on $squareName is fill $whiteFill, outline $whiteOutline",
+                        whiteFill >= 3.0 || whiteOutline >= 3.0,
+                    )
+                    val darkFill = contrast(colors.pieceDarkFill, squareColor)
+                    val darkOutline = contrast(colors.pieceDarkOutline, squareColor)
+                    assertTrue(
+                        "$style board, $name: black piece on $squareName is fill $darkFill, outline $darkOutline",
+                        darkFill >= 3.0 || darkOutline >= 3.0,
+                    )
+                    if (strict) {
+                        assertAtLeast("$style board, $name", whiteFill, 3.0, "pieceLightFill", colors.pieceLightFill, squareName, squareColor)
+                        assertAtLeast("$style board, $name", whiteOutline, 3.0, "pieceLightOutline", colors.pieceLightOutline, squareName, squareColor)
+                        assertAtLeast("$style board, $name", darkFill, 3.0, "pieceDarkFill", colors.pieceDarkFill, squareName, squareColor)
+                        assertAtLeast("$style board, $name", darkOutline, 3.0, "pieceDarkOutline", colors.pieceDarkOutline, squareName, squareColor)
+                    }
+                }
+                assertAtLeast("$style board, $name", contrast(colors.pieceLightFill, colors.pieceLightOutline), 3.0, "pieceLightFill", colors.pieceLightFill, "pieceLightOutline", colors.pieceLightOutline)
+                assertAtLeast("$style board, $name", contrast(colors.pieceDarkFill, colors.pieceDarkOutline), 3.0, "pieceDarkFill", colors.pieceDarkFill, "pieceDarkOutline", colors.pieceDarkOutline)
+            }
+        }
+    }
+
+    @Test
+    fun theHighContrastBoardHasHighSquareContrast() {
+        val board = allBoardColors().first { it.first == BoardStyle.HIGH_CONTRAST }.second
+        assertAtLeast("high contrast board", contrast(board.light, board.dark), 7.0, "light", board.light, "dark", board.dark)
+    }
+
+    @Test
     fun theFourThemesAreDifferent() {
         val themes = allThemeColors()
         assertEquals(4, themes.size)
         assertEquals(4, themes.map { it.second.background }.toSet().size)
         assertEquals(4, themes.map { it.second.primary }.toSet().size)
-        assertEquals(4, themes.map { it.second.boardLight to it.second.boardDark }.toSet().size)
+    }
+
+    @Test
+    fun theFourBoardStylesAreDifferent() {
+        val boards = allBoardColors()
+        assertEquals(4, boards.size)
+        assertEquals(4, boards.map { it.second.light to it.second.dark }.toSet().size)
     }
 }

@@ -20,6 +20,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.EmptyPuzzleRepositor
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
@@ -187,6 +188,10 @@ class MainViewModel(
     var theme by mutableStateOf(AppTheme.FOLLOW_PHONE)
         private set
 
+    /** Classic, Warm, Ocean or High contrast for the board. */
+    var boardStyle by mutableStateOf(AppBoardStyle.CLASSIC)
+        private set
+
     /** The screen the review screen came from, so Back returns there. */
     private var screenBeforeReview = AppScreen.PLAY
 
@@ -195,6 +200,9 @@ class MainViewModel(
 
     /** The theme the user chose, until the store sends it back. */
     @Volatile private var pendingTheme: AppTheme? = null
+
+    /** The board style the user chose, until the store sends it back. */
+    @Volatile private var pendingBoardStyle: AppBoardStyle? = null
 
     /** True when the app must ask who is playing. It asks once, and never again. */
     val askForMode: Boolean get() = settingsLoaded && mode == null
@@ -221,6 +229,14 @@ class MainViewModel(
             }
         }
         scope.launch {
+            settings.boardStyle.collect { chosen ->
+                val pending = pendingBoardStyle
+                if (pending != null && pending != chosen) return@collect
+                pendingBoardStyle = null
+                boardStyle = chosen
+            }
+        }
+        scope.launch {
             settings.textSize.collect { textSize = it }
         }
     }
@@ -242,6 +258,12 @@ class MainViewModel(
     fun onThemeChanged(chosen: AppTheme) {
         pendingTheme = chosen
         theme = chosen
+    }
+
+    /** Applies a board style choice from Settings at once, before the store writes it. */
+    fun onBoardStyleChanged(chosen: AppBoardStyle) {
+        pendingBoardStyle = chosen
+        boardStyle = chosen
     }
 
     /** Opens the Settings screen. Back from it goes to Home. */

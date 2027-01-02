@@ -47,6 +47,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.opening.RoomOpeningProgress
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.BundledPuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.RoomReviewRepository
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.DataStoreSettings
@@ -68,6 +69,7 @@ import io.github.saravanaa2411.kuttyknight.feature.review.ReviewBenchmarkPanel
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironment
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.VibratorHaptics
+import io.github.saravanaa2411.kuttyknight.ui.theme.BoardStyle
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
 import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import io.github.saravanaa2411.kuttyknight.ui.theme.ThemeStyle
@@ -169,8 +171,19 @@ class MainActivity : ComponentActivity() {
                 AppTheme.FOLLOW_PHONE -> isSystemInDarkTheme()
             }
             val style = if (viewModel.mode == AppMode.KIDS) ThemeStyle.KIDS else ThemeStyle.ADULT
+            val boardStyle = when (viewModel.boardStyle) {
+                AppBoardStyle.CLASSIC -> BoardStyle.CLASSIC
+                AppBoardStyle.WARM -> BoardStyle.WARM
+                AppBoardStyle.OCEAN -> BoardStyle.OCEAN
+                AppBoardStyle.HIGH_CONTRAST -> BoardStyle.HIGH_CONTRAST
+            }
             // The text size is the size of the phone times the choice in Settings.
-            KuttyKnightTheme(style = style, darkTheme = darkTheme, fontScale = viewModel.textSize.scale) {
+            KuttyKnightTheme(
+                style = style,
+                darkTheme = darkTheme,
+                fontScale = viewModel.textSize.scale,
+                boardStyle = boardStyle,
+            ) {
                 SystemBarsEffect(darkTheme)
                 val colors = LocalKuttyColors.current
                 CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
@@ -288,6 +301,7 @@ class MainActivity : ComponentActivity() {
                             onBack = viewModel::closeSettings,
                             onModeSelected = viewModel::onModeChanged,
                             onThemeSelected = viewModel::onThemeChanged,
+                            onBoardStyleSelected = viewModel::onBoardStyleChanged,
                         )
                     }
 

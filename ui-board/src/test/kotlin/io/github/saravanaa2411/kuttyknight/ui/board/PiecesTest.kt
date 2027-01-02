@@ -1,12 +1,11 @@
 package io.github.saravanaa2411.kuttyknight.ui.board
 
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
-import io.github.saravanaa2411.kuttyknight.core.chess.Piece
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,35 +47,59 @@ class PiecesTest {
     }
 
     @Test
-    fun everyPieceUsesTheSolidGlyphWithTextVariationSelector() {
-        val solid = mapOf(
-            PieceType.KING to '\u265A',
-            PieceType.QUEEN to '\u265B',
-            PieceType.ROOK to '\u265C',
-            PieceType.BISHOP to '\u265D',
-            PieceType.KNIGHT to '\u265E',
-            PieceType.PAWN to '\u265F',
-        )
+    fun everyColorAndTypeHasVectorPaths() {
         for (color in ChessColor.entries) {
             for (type in PieceType.entries) {
-                val glyph = glyphOf(Piece(color, type))
-                assertEquals(
-                    "glyph for $color $type",
-                    "${solid.getValue(type)}\uFE0E",
-                    glyph,
+                val paths = piecePaths(color, type)
+                assertTrue("$color $type has no paths", paths.isNotEmpty())
+                assertTrue(
+                    "$color $type has no filled or stroked part",
+                    paths.any { it.fill != PieceInk.NONE || it.stroke != PieceInk.NONE },
                 )
             }
         }
     }
 
     @Test
-    fun whiteAndBlackUseTheSameSolidGlyphSet() {
+    fun everyVectorPathUsesOnlySvgPathCommands() {
+        val allowed = Regex("^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\\-\\s]+$")
+        for (color in ChessColor.entries) {
+            for (type in PieceType.entries) {
+                for (path in piecePaths(color, type)) {
+                    assertTrue(
+                        "$color $type has a bad path: ${path.data.take(20)}",
+                        allowed.matches(path.data),
+                    )
+                    assertTrue("$color $type has an empty path", path.data.isNotBlank())
+                    assertTrue("$color $type has a bad stroke width", path.strokeWidth > 0f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun whiteAndBlackUseTheSamePieceGeometry() {
         for (type in PieceType.entries) {
+            val white = piecePaths(ChessColor.WHITE, type)
+            val black = piecePaths(ChessColor.BLACK, type)
+            assertEquals("path count for $type", white.size, black.size)
             assertEquals(
-                "glyph for $type",
-                glyphOf(Piece(ChessColor.WHITE, type)),
-                glyphOf(Piece(ChessColor.BLACK, type)),
+                "path data for $type",
+                white.map { it.data },
+                black.map { it.data },
             )
+        }
+    }
+
+    @Test
+    fun theSixPieceTypesHaveDifferentShapes() {
+        val geometries = PieceType.entries.map { type ->
+            piecePaths(ChessColor.WHITE, type).map { it.data }
+        }
+        for (i in geometries.indices) {
+            for (j in i + 1 until geometries.size) {
+                assertNotEquals("piece types $i and $j", geometries[i], geometries[j])
+            }
         }
     }
 
@@ -121,58 +144,5 @@ class PiecesTest {
             val largePx = with(large) { pieceSize(square, mode).dp.toPx() }
             assertEquals("$mode", normalPx, largePx, 0f)
         }
-    }
-
-    @Test
-    fun glyphOffsetCentersTheVisualBounds() {
-        // Fake ink bounds: a glyph with its origin outside the ink box.
-        val bounds = Rect(left = 10f, top = 20f, right = 60f, bottom = 80f)
-        val square = 200f
-        val offset = glyphOffset(bounds, square)
-        assertEquals(65f, offset.x, 0f)
-        assertEquals(50f, offset.y, 0f)
-        // The ink box center lands on the square center both ways.
-        val centerX = offset.x + (bounds.left + bounds.right) / 2f
-        val centerY = offset.y + (bounds.top + bounds.bottom) / 2f
-        assertEquals(square / 2f, centerX, 0f)
-        assertEquals(square / 2f, centerY, 0f)
-    }
-
-    @Test
-    fun glyphOffsetWorksForBoundsAboveTheBaseline() {
-        // A glyph sits above the baseline, so its top is negative.
-        val bounds = Rect(left = -5f, top = -70f, right = 45f, bottom = 0f)
-        val square = 100f
-        val offset = glyphOffset(bounds, square)
-        val centerX = offset.x + (bounds.left + bounds.right) / 2f
-        val centerY = offset.y + (bounds.top + bounds.bottom) / 2f
-        assertEquals(square / 2f, centerX, 0f)
-        assertEquals(square / 2f, centerY, 0f)
-    }
-
-    @Test
-    fun pieceCacheKeyMatchesOnlyTheSamePieceDrawInputs() {
-        val knight = Piece(ChessColor.WHITE, PieceType.KNIGHT)
-        val key = PieceCacheKey(knight, squareSizeDp = 64f, PieceMode.ADULT, density = 2f)
-        // Same inputs hit the cache.
-        assertEquals(key, PieceCacheKey(knight, 64f, PieceMode.ADULT, 2f))
-        // A different piece type or color misses.
-        assertTrue(key != PieceCacheKey(Piece(ChessColor.WHITE, PieceType.PAWN), 64f, PieceMode.ADULT, 2f))
-        assertTrue(key != PieceCacheKey(Piece(ChessColor.BLACK, PieceType.KNIGHT), 64f, PieceMode.ADULT, 2f))
-        // A different square size, mode or density misses.
-        assertTrue(key != PieceCacheKey(knight, 48f, PieceMode.ADULT, 2f))
-        assertTrue(key != PieceCacheKey(knight, 64f, PieceMode.KIDS, 2f))
-        assertTrue(key != PieceCacheKey(knight, 64f, PieceMode.ADULT, 3f))
-    }
-
-    @Test
-    fun glyphFitsInsideTheSquareWithHalfTheOutlineOnEachSide() {
-        // A normal glyph stays at the desired size.
-        assertEquals(50f, fittedGlyphPx(50f, 100f, 0.8f, 1f), 0.001f)
-        // A very tall glyph shrinks so its ink plus the outline fit in 100 px.
-        val fitted = fittedGlyphPx(90f, 100f, 1.2f, 1f)
-        assertTrue("fitted $fitted", fitted < 90f)
-        val outline = PieceOutline.widthDp(fitted)
-        assertTrue("ink ${fitted * 1.2f} + outline $outline", fitted * 1.2f + outline <= 100.01f)
     }
 }

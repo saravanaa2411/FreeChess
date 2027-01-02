@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.kuttyknight.feature.play
 
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
@@ -22,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 data class SettingsUiState(
     val mode: AppMode = AppMode.ADULT,
     val theme: AppTheme = AppTheme.FOLLOW_PHONE,
+    val boardStyle: AppBoardStyle = AppBoardStyle.CLASSIC,
     val soundEnabled: Boolean = true,
     val soundVolume: SoundVolume = SoundVolume.LOW,
     val hapticsEnabled: Boolean = false,
@@ -52,6 +54,7 @@ class SettingsViewModel(
     /** The value the user chose, until the store sends it back. Older values stay ignored. */
     @Volatile private var pendingMode: AppMode? = null
     @Volatile private var pendingTheme: AppTheme? = null
+    @Volatile private var pendingBoardStyle: AppBoardStyle? = null
     @Volatile private var pendingSound: Boolean? = null
     @Volatile private var pendingVolume: SoundVolume? = null
     @Volatile private var pendingHaptics: Boolean? = null
@@ -75,6 +78,14 @@ class SettingsViewModel(
                 if (pending != null && pending != theme) return@collect
                 pendingTheme = null
                 set { copy(theme = theme) }
+            }
+        }
+        scope.launch {
+            settings.boardStyle.collect { style ->
+                val pending = pendingBoardStyle
+                if (pending != null && pending != style) return@collect
+                pendingBoardStyle = null
+                set { copy(boardStyle = style) }
             }
         }
         scope.launch {
@@ -150,6 +161,12 @@ class SettingsViewModel(
         pendingTheme = theme
         set { copy(theme = theme) }
         store { settings.setTheme(theme) }
+    }
+
+    fun onBoardStyleChange(style: AppBoardStyle) {
+        pendingBoardStyle = style
+        set { copy(boardStyle = style) }
+        store { settings.setBoardStyle(style) }
     }
 
     fun onSoundEnabledChange(enabled: Boolean) {

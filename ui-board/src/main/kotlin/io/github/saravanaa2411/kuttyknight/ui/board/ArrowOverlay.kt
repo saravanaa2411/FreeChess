@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
-import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalBoardColors
 import kotlin.math.min
 
 /** The two arrow colors. */
@@ -35,7 +35,7 @@ fun ArrowOverlay(
     colors: ArrowColors? = null,
 ) {
     if (arrows.isEmpty()) return
-    val palette = LocalKuttyColors.current
+    val palette = LocalBoardColors.current
     val resolved = colors ?: ArrowColors(palette.arrowHint, palette.arrowAlternative)
     Canvas(modifier) {
         val cell = min(size.width, size.height) / 8f

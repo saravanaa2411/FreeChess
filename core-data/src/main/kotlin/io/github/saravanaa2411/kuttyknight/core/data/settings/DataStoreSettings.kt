@@ -51,6 +51,13 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         dataStore.edit { it[THEME] = theme.name }
     }
 
+    override val boardStyle: Flow<AppBoardStyle> =
+        preferences.map { it[BOARD_STYLE]?.let(::enumOf) ?: AppBoardStyle.CLASSIC }
+
+    override suspend fun setBoardStyle(style: AppBoardStyle) {
+        dataStore.edit { it[BOARD_STYLE] = style.name }
+    }
+
     override val soundEnabled: Flow<Boolean> =
         preferences.map { it[SOUND_ENABLED] ?: true }
 
@@ -111,6 +118,7 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         private const val FILE_NAME = "settings"
         private val MODE = stringPreferencesKey("mode")
         private val THEME = stringPreferencesKey("theme")
+        private val BOARD_STYLE = stringPreferencesKey("board_style")
         private val HINTS_ENABLED = booleanPreferencesKey("hints_enabled")
         private val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         private val SOUND_VOLUME = stringPreferencesKey("sound_volume")

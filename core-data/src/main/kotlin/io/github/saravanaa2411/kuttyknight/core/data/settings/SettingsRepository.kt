@@ -19,6 +19,11 @@ interface SettingsRepository {
 
     suspend fun setTheme(theme: AppTheme)
 
+    /** Classic, Warm, Ocean or High contrast. Classic is the default. */
+    val boardStyle: Flow<AppBoardStyle>
+
+    suspend fun setBoardStyle(style: AppBoardStyle)
+
     /** True when the game makes sounds. On by default. */
     val soundEnabled: Flow<Boolean>
 

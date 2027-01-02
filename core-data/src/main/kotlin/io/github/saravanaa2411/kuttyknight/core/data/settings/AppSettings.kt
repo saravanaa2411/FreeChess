@@ -13,6 +13,14 @@ enum class AppTheme {
     FOLLOW_PHONE,
 }
 
+/** The board style choice. Classic (the default) is the muted warm board. */
+enum class AppBoardStyle {
+    CLASSIC,
+    WARM,
+    OCEAN,
+    HIGH_CONTRAST,
+}
+
 /** How loud the game sounds are. */
 enum class SoundVolume {
     LOW,

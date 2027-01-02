@@ -31,10 +31,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
+import io.github.saravanaa2411.kuttyknight.ui.theme.BoardStyle
 import io.github.saravanaa2411.kuttyknight.ui.theme.ThemePreview
 import io.github.saravanaa2411.kuttyknight.ui.theme.ThemeStyle
 
@@ -53,6 +55,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     onModeSelected: (AppMode) -> Unit = {},
     onThemeSelected: (AppTheme) -> Unit = {},
+    onBoardStyleSelected: (AppBoardStyle) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val darkPreview = when (state.theme) {
@@ -97,6 +100,17 @@ fun SettingsScreen(
             onSelect = { theme ->
                 viewModel.onThemeChange(theme)
                 onThemeSelected(theme)
+            },
+        )
+
+        SectionTitle(R.string.settings_board)
+        BoardStylePicker(
+            selected = state.boardStyle,
+            style = if (state.mode == AppMode.KIDS) ThemeStyle.KIDS else ThemeStyle.ADULT,
+            darkTheme = darkPreview,
+            onSelect = { style ->
+                viewModel.onBoardStyleChange(style)
+                onBoardStyleSelected(style)
             },
         )
 
@@ -269,6 +283,89 @@ private fun SectionTitle(id: Int) {
     )
 }
 
+/** Four flat board styles in two rows of two cards. Each card shows a small live board. */
+@Composable
+private fun BoardStylePicker(
+    selected: AppBoardStyle,
+    style: ThemeStyle,
+    darkTheme: Boolean,
+    onSelect: (AppBoardStyle) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (row in AppBoardStyle.entries.chunked(2)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                for (option in row) {
+                    BoardStyleCard(
+                        option = option,
+                        selected = option == selected,
+                        style = style,
+                        darkTheme = darkTheme,
+                        onSelect = onSelect,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardStyleCard(
+    option: AppBoardStyle,
+    selected: Boolean,
+    style: ThemeStyle,
+    darkTheme: Boolean,
+    onSelect: (AppBoardStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = MaterialTheme.shapes.medium
+    val background = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val content = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+                shape = shape,
+            )
+            .selectable(selected = selected, role = Role.RadioButton) { onSelect(option) }
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemePreview(
+            style = style,
+            darkTheme = darkTheme,
+            boardStyle = option.boardStyle(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(option.labelRes()),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = content,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 /** One row of choices, for example Low, Medium and High. */
 @Composable
 private fun <T> ChoiceRow(
@@ -331,6 +428,20 @@ private fun SoundVolume.labelRes(): Int = when (this) {
     SoundVolume.LOW -> R.string.volume_low
     SoundVolume.MEDIUM -> R.string.volume_medium
     SoundVolume.HIGH -> R.string.volume_high
+}
+
+private fun AppBoardStyle.boardStyle(): BoardStyle = when (this) {
+    AppBoardStyle.CLASSIC -> BoardStyle.CLASSIC
+    AppBoardStyle.WARM -> BoardStyle.WARM
+    AppBoardStyle.OCEAN -> BoardStyle.OCEAN
+    AppBoardStyle.HIGH_CONTRAST -> BoardStyle.HIGH_CONTRAST
+}
+
+private fun AppBoardStyle.labelRes(): Int = when (this) {
+    AppBoardStyle.CLASSIC -> R.string.board_classic
+    AppBoardStyle.WARM -> R.string.board_warm
+    AppBoardStyle.OCEAN -> R.string.board_ocean
+    AppBoardStyle.HIGH_CONTRAST -> R.string.board_high_contrast
 }
 
 private fun AppTheme.labelRes(): Int = when (this) {

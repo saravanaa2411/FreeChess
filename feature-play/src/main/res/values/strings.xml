@@ -115,6 +115,11 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_follow_phone">Follow phone</string>
+    <string name="settings_board">Board</string>
+    <string name="board_classic">Classic</string>
+    <string name="board_warm">Warm</string>
+    <string name="board_ocean">Ocean</string>
+    <string name="board_high_contrast">High contrast</string>
     <string name="settings_sound">Sound</string>
     <string name="settings_sound_volume">Sound volume</string>
     <string name="volume_low">Low</string>

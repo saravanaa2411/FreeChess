@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.kuttyknight.feature.play
 
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
@@ -90,6 +91,7 @@ class SettingsViewModelTest {
 
         viewModel.onModeChange(AppMode.KIDS)
         viewModel.onThemeChange(AppTheme.DARK)
+        viewModel.onBoardStyleChange(AppBoardStyle.HIGH_CONTRAST)
         viewModel.onTextSizeChange(AppTextSize.EXTRA_LARGE)
         viewModel.onSoundEnabledChange(false)
         viewModel.onShowCoordinatesChange(false)
@@ -99,6 +101,8 @@ class SettingsViewModelTest {
         assertEquals(AppMode.KIDS, settings.storedMode)
         assertEquals(AppTheme.DARK, settings.storedTheme)
         assertEquals(AppTheme.DARK, viewModel.uiState.value.theme)
+        assertEquals(AppBoardStyle.HIGH_CONTRAST, settings.storedBoardStyle)
+        assertEquals(AppBoardStyle.HIGH_CONTRAST, viewModel.uiState.value.boardStyle)
         assertEquals(AppTextSize.EXTRA_LARGE, settings.storedTextSize)
         assertEquals(false, settings.storedSound)
         assertEquals(false, settings.storedCoordinates)

@@ -29,9 +29,11 @@ import androidx.compose.ui.unit.dp
 fun ThemePreview(
     style: ThemeStyle,
     darkTheme: Boolean,
+    boardStyle: BoardStyle = BoardStyle.CLASSIC,
     modifier: Modifier = Modifier,
 ) {
     val colors = themeColors(style, darkTheme)
+    val board = boardColors(boardStyle)
     val corner = if (style == ThemeStyle.KIDS) 14.dp else 6.dp
     val shape = RoundedCornerShape(corner)
     val inner = RoundedCornerShape(if (style == ThemeStyle.KIDS) 8.dp else 3.dp)
@@ -52,13 +54,13 @@ fun ThemePreview(
             Column(Modifier.clip(inner).size(36.dp)) {
                 Row(Modifier.weight(1f)) {
                     PreviewSquare(
-                        background = colors.boardLight,
+                        background = board.light,
                         pieceFill = colors.pieceLightFill,
                         pieceOutline = colors.pieceLightOutline,
                         highlight = null,
                     )
                     PreviewSquare(
-                        background = colors.boardDark,
+                        background = board.dark,
                         pieceFill = null,
                         pieceOutline = null,
                         highlight = null,
@@ -66,16 +68,16 @@ fun ThemePreview(
                 }
                 Row(Modifier.weight(1f)) {
                     PreviewSquare(
-                        background = colors.boardDark,
+                        background = board.dark,
                         pieceFill = null,
                         pieceOutline = null,
                         highlight = null,
                     )
                     PreviewSquare(
-                        background = colors.boardLight,
+                        background = board.light,
                         pieceFill = colors.pieceDarkFill,
                         pieceOutline = colors.pieceDarkOutline,
-                        highlight = colors.selectedSquare,
+                        highlight = board.selected,
                     )
                 }
             }
@@ -128,7 +130,14 @@ private fun androidx.compose.foundation.layout.RowScope.PreviewSquare(
         modifier = Modifier
             .weight(1f)
             .height(18.dp)
-            .background(highlight ?: background),
+            .background(background)
+            .then(
+                if (highlight != null) {
+                    Modifier.border(1.5.dp, highlight)
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (pieceFill != null && pieceOutline != null) {

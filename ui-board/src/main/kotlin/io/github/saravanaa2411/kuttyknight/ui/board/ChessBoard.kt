@@ -44,7 +44,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.Piece
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
-import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalBoardColors
 import kotlin.math.roundToInt
 
 private data class DragState(val from: Square, val position: Offset)
@@ -75,7 +75,7 @@ fun ChessBoard(
     var boardPx by remember { mutableStateOf(0f) }
     val promotion = state.pendingPromotion
     val orientation = state.orientation
-    val colors = LocalKuttyColors.current
+    val colors = LocalBoardColors.current
 
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
@@ -159,7 +159,7 @@ fun ChessBoard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .background(if (square.isLight) colors.boardLight else colors.boardDark)
+                                    .background(if (square.isLight) colors.light else colors.dark)
                                     .semantics {
                                         contentDescription = squareText
                                         selected = isSelected
@@ -170,27 +170,12 @@ fun ChessBoard(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (isLastMove) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(colors.lastMoveSquare),
-                                    )
-                                }
-                                if (isSelected) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(colors.selectedSquare),
-                                    )
-                                }
-                                if (isCheck) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(colors.checkSquare),
-                                    )
-                                }
+                                BoardHighlights(
+                                    isLastMove = isLastMove,
+                                    isSelected = isSelected,
+                                    isCheck = isCheck,
+                                    colors = colors,
+                                )
 
                                 if (piece != null) {
                                     ChessPiece(
@@ -224,7 +209,7 @@ fun ChessBoard(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(2.dp),
-                                        color = if (square.isLight) colors.boardLabelOnLight else colors.boardLabelOnDark,
+                                        color = if (square.isLight) colors.labelOnLight else colors.labelOnDark,
                                         fontSize = labelSize,
                                     )
                                 }
@@ -234,7 +219,7 @@ fun ChessBoard(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
                                             .padding(2.dp),
-                                        color = if (square.isLight) colors.boardLabelOnLight else colors.boardLabelOnDark,
+                                        color = if (square.isLight) colors.labelOnLight else colors.labelOnDark,
                                         fontSize = labelSize,
                                     )
                                 }

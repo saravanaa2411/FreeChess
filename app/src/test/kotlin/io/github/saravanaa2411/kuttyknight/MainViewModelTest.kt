@@ -10,6 +10,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import io.github.saravanaa2411.kuttyknight.core.data.review.GameReview
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPly
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppBoardStyle
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
@@ -78,11 +79,13 @@ class MainViewModelTest {
     private class FakeSettings(initialMode: AppMode?) : SettingsRepository {
         private val modeFlow = MutableStateFlow(initialMode)
         private val themeFlow = MutableStateFlow(AppTheme.FOLLOW_PHONE)
+        private val boardStyleFlow = MutableStateFlow(AppBoardStyle.CLASSIC)
         private val textSizeFlow = MutableStateFlow(AppTextSize.NORMAL)
         private val calibrationFlow = MutableStateFlow<Long?>(null)
 
         var storedMode: AppMode? = null
         var storedTheme: AppTheme? = null
+        var storedBoardStyle: AppBoardStyle? = null
         var storedSound: Boolean? = null
         var storedVolume: SoundVolume? = null
         var storedTextSize: AppTextSize? = null
@@ -94,6 +97,7 @@ class MainViewModelTest {
 
         override val mode: Flow<AppMode?> = modeFlow
         override val theme: Flow<AppTheme> = themeFlow
+        override val boardStyle: Flow<AppBoardStyle> = boardStyleFlow
         override val soundEnabled: Flow<Boolean> = flowOf(true)
         override val soundVolume: Flow<SoundVolume> = flowOf(SoundVolume.LOW)
         override val hapticsEnabled: Flow<Boolean> = flowOf(false)
@@ -111,6 +115,11 @@ class MainViewModelTest {
         override suspend fun setTheme(theme: AppTheme) {
             storedTheme = theme
             themeFlow.value = theme
+        }
+
+        override suspend fun setBoardStyle(style: AppBoardStyle) {
+            storedBoardStyle = style
+            boardStyleFlow.value = style
         }
 
         override suspend fun setSoundEnabled(enabled: Boolean) {

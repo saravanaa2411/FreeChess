@@ -22,6 +22,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
 import io.github.saravanaa2411.kuttyknight.core.chess.Piece
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalBoardColors
 import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /**
@@ -32,7 +33,8 @@ import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 @Composable
 private fun PieceContrastContent(mode: PieceMode) {
     KuttyKnightTheme {
-        val colors = LocalKuttyColors.current
+        val colors = LocalBoardColors.current
+        val theme = LocalKuttyColors.current
         val cell = 52.dp
         val types = listOf(
             PieceType.KING,
@@ -43,10 +45,10 @@ private fun PieceContrastContent(mode: PieceMode) {
             PieceType.PAWN,
         )
         val backgrounds = listOf(
-            Triple("Light square", colors.boardLight, null),
-            Triple("Dark square", colors.boardDark, null),
-            Triple("Highlighted square", colors.boardLight, colors.selectedSquare),
-            Triple("Check square", colors.boardLight, colors.checkSquare),
+            Triple("Light square", colors.light, null),
+            Triple("Dark square", colors.dark, null),
+            Triple("Selected square", colors.light, colors.selected),
+            Triple("Check square", colors.dark, colors.check),
         )
         Column(Modifier.padding(8.dp)) {
             Text(text = "Mode: $mode", fontSize = 12.sp)
@@ -62,7 +64,7 @@ private fun PieceContrastContent(mode: PieceMode) {
                                 cell = cell,
                                 mode = mode,
                                 guide = colors.previewGuide,
-                                border = colors.outline,
+                                border = theme.outline,
                             )
                         }
                     }
