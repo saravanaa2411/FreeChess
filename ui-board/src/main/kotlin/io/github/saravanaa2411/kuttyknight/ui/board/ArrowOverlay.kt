@@ -11,12 +11,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import kotlin.math.min
 
 /** The two arrow colors. */
 data class ArrowColors(
-    val hint: Color = Color(0xCC2E7D32),
-    val alternative: Color = Color(0xCC1E5AA8),
+    val hint: Color,
+    val alternative: Color,
 )
 
 /**
@@ -31,17 +32,19 @@ fun ArrowOverlay(
     arrows: List<BoardArrow>,
     orientation: ChessColor,
     modifier: Modifier = Modifier,
-    colors: ArrowColors = ArrowColors(),
+    colors: ArrowColors? = null,
 ) {
     if (arrows.isEmpty()) return
+    val palette = LocalKuttyColors.current
+    val resolved = colors ?: ArrowColors(palette.arrowHint, palette.arrowAlternative)
     Canvas(modifier) {
         val cell = min(size.width, size.height) / 8f
         for (arrow in arrows) {
             val shape = ArrowGeometry.shape(arrow, orientation)
             if (shape.line.size < 2) continue
             val color = when (arrow.style) {
-                ArrowStyle.HINT -> colors.hint
-                ArrowStyle.ALTERNATIVE -> colors.alternative
+                ArrowStyle.HINT -> resolved.hint
+                ArrowStyle.ALTERNATIVE -> resolved.alternative
             }
             val width = if (arrow.style == ArrowStyle.HINT) cell * 0.14f else cell * 0.08f
 

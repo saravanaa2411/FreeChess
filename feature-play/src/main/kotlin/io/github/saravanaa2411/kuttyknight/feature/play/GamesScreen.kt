@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +54,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.engine.StrengthLabels
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
 import kotlinx.coroutines.Dispatchers
@@ -273,7 +275,15 @@ private fun GamesError.messageRes(): Int = when (this) {
 
 @Composable
 private fun GameRow(game: SavedGame, bot: Bot?, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    val palette = LocalKuttyColors.current
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = palette.card,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -447,7 +457,15 @@ private fun ImportChoiceDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(choices) { index, summary ->
-                    Card(onClick = { onChoose(index) }, modifier = Modifier.fillMaxWidth()) {
+                    val palette = LocalKuttyColors.current
+                    Card(
+                        onClick = { onChoose(index) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = palette.card,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),

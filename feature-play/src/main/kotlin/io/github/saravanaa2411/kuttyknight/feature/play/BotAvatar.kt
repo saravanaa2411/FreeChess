@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.saravanaa2411.kuttyknight.ui.theme.AvatarPalette
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /** The simple vector shape of one bot avatar. All shapes are original and drawn in code. */
 enum class BotAvatarShape {
@@ -41,26 +43,26 @@ data class BotAvatarSpec(val color: Long, val shape: BotAvatarShape)
  */
 object BotAvatarSpecs {
     private val SPECS: Map<String, BotAvatarSpec> = mapOf(
-        "chick" to BotAvatarSpec(0xFFF6C445, BotAvatarShape.BIRD),
-        "bunny" to BotAvatarSpec(0xFFF2D7E0, BotAvatarShape.LONG_EARS),
-        "dog" to BotAvatarSpec(0xFFB07A4F, BotAvatarShape.ROUND_EARS),
-        "fox" to BotAvatarSpec(0xFFE88032, BotAvatarShape.POINTY_EARS),
-        "turtle" to BotAvatarSpec(0xFF6FA85B, BotAvatarShape.SHELL),
-        "owl" to BotAvatarSpec(0xFF8E7AB5, BotAvatarShape.BIRD),
-        "bear" to BotAvatarSpec(0xFF8A5A3B, BotAvatarShape.ROUND_EARS),
-        "frog" to BotAvatarSpec(0xFF78C257, BotAvatarShape.FROG),
-        "panda" to BotAvatarSpec(0xFFECEFF1, BotAvatarShape.ROUND_EARS),
-        "bee" to BotAvatarSpec(0xFFF4C430, BotAvatarShape.BEE),
-        "tiger" to BotAvatarSpec(0xFFF08A24, BotAvatarShape.POINTY_EARS),
-        "butterfly" to BotAvatarSpec(0xFFE07AB5, BotAvatarShape.WINGS),
-        "wolf" to BotAvatarSpec(0xFF9AA5B1, BotAvatarShape.POINTY_EARS),
-        "swan" to BotAvatarSpec(0xFFF5F7FA, BotAvatarShape.BIRD),
-        "dolphin" to BotAvatarSpec(0xFF5BA7D6, BotAvatarShape.FIN),
-        "eagle" to BotAvatarSpec(0xFF7A5A3A, BotAvatarShape.BIRD),
-        "dragon" to BotAvatarSpec(0xFFD9534F, BotAvatarShape.HORN),
-        "unicorn" to BotAvatarSpec(0xFFF3E5F5, BotAvatarShape.HORN),
-        "lion" to BotAvatarSpec(0xFFD99A2B, BotAvatarShape.MANE),
-        "robot" to BotAvatarSpec(0xFF8FB8C9, BotAvatarShape.ROBOT),
+        "chick" to BotAvatarSpec(AvatarPalette.baseColor("chick"), BotAvatarShape.BIRD),
+        "bunny" to BotAvatarSpec(AvatarPalette.baseColor("bunny"), BotAvatarShape.LONG_EARS),
+        "dog" to BotAvatarSpec(AvatarPalette.baseColor("dog"), BotAvatarShape.ROUND_EARS),
+        "fox" to BotAvatarSpec(AvatarPalette.baseColor("fox"), BotAvatarShape.POINTY_EARS),
+        "turtle" to BotAvatarSpec(AvatarPalette.baseColor("turtle"), BotAvatarShape.SHELL),
+        "owl" to BotAvatarSpec(AvatarPalette.baseColor("owl"), BotAvatarShape.BIRD),
+        "bear" to BotAvatarSpec(AvatarPalette.baseColor("bear"), BotAvatarShape.ROUND_EARS),
+        "frog" to BotAvatarSpec(AvatarPalette.baseColor("frog"), BotAvatarShape.FROG),
+        "panda" to BotAvatarSpec(AvatarPalette.baseColor("panda"), BotAvatarShape.ROUND_EARS),
+        "bee" to BotAvatarSpec(AvatarPalette.baseColor("bee"), BotAvatarShape.BEE),
+        "tiger" to BotAvatarSpec(AvatarPalette.baseColor("tiger"), BotAvatarShape.POINTY_EARS),
+        "butterfly" to BotAvatarSpec(AvatarPalette.baseColor("butterfly"), BotAvatarShape.WINGS),
+        "wolf" to BotAvatarSpec(AvatarPalette.baseColor("wolf"), BotAvatarShape.POINTY_EARS),
+        "swan" to BotAvatarSpec(AvatarPalette.baseColor("swan"), BotAvatarShape.BIRD),
+        "dolphin" to BotAvatarSpec(AvatarPalette.baseColor("dolphin"), BotAvatarShape.FIN),
+        "eagle" to BotAvatarSpec(AvatarPalette.baseColor("eagle"), BotAvatarShape.BIRD),
+        "dragon" to BotAvatarSpec(AvatarPalette.baseColor("dragon"), BotAvatarShape.HORN),
+        "unicorn" to BotAvatarSpec(AvatarPalette.baseColor("unicorn"), BotAvatarShape.HORN),
+        "lion" to BotAvatarSpec(AvatarPalette.baseColor("lion"), BotAvatarShape.MANE),
+        "robot" to BotAvatarSpec(AvatarPalette.baseColor("robot"), BotAvatarShape.ROBOT),
     )
 
     fun keys(): Set<String> = SPECS.keys
@@ -75,13 +77,14 @@ fun BotAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
 ) {
-    val spec = BotAvatarSpecs.spec(avatar) ?: BotAvatarSpec(0xFFB0BEC5, BotAvatarShape.ROUND_EARS)
+    val palette = LocalKuttyColors.current
+    val spec = BotAvatarSpecs.spec(avatar) ?: BotAvatarSpec(AvatarPalette.baseColor(avatar), BotAvatarShape.ROUND_EARS)
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         val w = this.size.width
         val h = this.size.height
         val base = Color(spec.color)
-        val ink = Color(0xFF263238)
-        val light = Color.White
+        val ink = palette.avatarInk
+        val light = palette.avatarLight
         val cx = w / 2f
         val cy = h * 0.54f
 
@@ -98,7 +101,7 @@ fun BotAvatar(
                     lineTo(cx + w * 0.22f, cy + h * 0.10f)
                     close()
                 }
-                drawPath(beak, Color(0xFFEF8A2B))
+                drawPath(beak, palette.avatarBeak)
                 // Wing.
                 drawOval(
                     color = base.darken(),
@@ -111,8 +114,8 @@ fun BotAvatar(
                 drawOval(base, Offset(cx - w * 0.15f, cy - h * 0.44f), Size(w * 0.11f, h * 0.34f))
                 drawOval(base, Offset(cx + w * 0.04f, cy - h * 0.44f), Size(w * 0.11f, h * 0.34f))
                 drawCircle(base, w * 0.25f, Offset(cx, cy))
-                drawOval(Color(0xFFF4A6B8), Offset(cx - w * 0.12f, cy - h * 0.40f), Size(w * 0.05f, h * 0.24f))
-                drawOval(Color(0xFFF4A6B8), Offset(cx + w * 0.07f, cy - h * 0.40f), Size(w * 0.05f, h * 0.24f))
+                drawOval(palette.avatarInnerEar, Offset(cx - w * 0.12f, cy - h * 0.40f), Size(w * 0.05f, h * 0.24f))
+                drawOval(palette.avatarInnerEar, Offset(cx + w * 0.07f, cy - h * 0.40f), Size(w * 0.05f, h * 0.24f))
             }
 
             BotAvatarShape.ROUND_EARS -> {
@@ -120,7 +123,7 @@ fun BotAvatar(
                 drawCircle(base.darken(), w * 0.11f, Offset(cx + w * 0.18f, cy - h * 0.20f))
                 drawCircle(base, w * 0.26f, Offset(cx, cy))
                 // Panda eye patches.
-                if (spec.color == 0xFFECEFF1L) {
+                if (avatar == "panda") {
                     drawCircle(ink, w * 0.075f, Offset(cx - w * 0.10f, cy - h * 0.02f))
                     drawCircle(ink, w * 0.075f, Offset(cx + w * 0.10f, cy - h * 0.02f))
                 }
@@ -170,8 +173,8 @@ fun BotAvatar(
             }
 
             BotAvatarShape.WINGS -> {
-                drawOval(Color(0xFFF6A8D0), Offset(cx - w * 0.36f, cy - h * 0.18f), Size(w * 0.32f, h * 0.38f))
-                drawOval(Color(0xFFF6A8D0), Offset(cx + w * 0.04f, cy - h * 0.18f), Size(w * 0.32f, h * 0.38f))
+                drawOval(palette.avatarWing, Offset(cx - w * 0.36f, cy - h * 0.18f), Size(w * 0.32f, h * 0.38f))
+                drawOval(palette.avatarWing, Offset(cx + w * 0.04f, cy - h * 0.18f), Size(w * 0.32f, h * 0.38f))
                 drawLine(ink, Offset(cx, cy - h * 0.18f), Offset(cx, cy + h * 0.18f), w * 0.035f)
             }
 
@@ -195,7 +198,7 @@ fun BotAvatar(
                     lineTo(cx + w * 0.07f, cy - h * 0.20f)
                     close()
                 }
-                drawPath(horn, Color(0xFFFFE082))
+                drawPath(horn, palette.avatarHorn)
             }
 
             BotAvatarShape.MANE -> {
@@ -211,7 +214,7 @@ fun BotAvatar(
                     cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
                 )
                 drawLine(ink, Offset(cx, cy - h * 0.22f), Offset(cx, cy - h * 0.38f), w * 0.035f)
-                drawCircle(Color(0xFFE57373), w * 0.055f, Offset(cx, cy - h * 0.40f))
+                drawCircle(palette.avatarLamp, w * 0.055f, Offset(cx, cy - h * 0.40f))
                 drawCircle(light, w * 0.055f, Offset(cx - w * 0.11f, cy))
                 drawCircle(light, w * 0.055f, Offset(cx + w * 0.11f, cy))
             }

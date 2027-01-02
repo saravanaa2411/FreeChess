@@ -22,6 +22,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineOptions
@@ -182,11 +183,18 @@ class MainViewModel(
     var textSize by mutableStateOf(AppTextSize.NORMAL)
         private set
 
+    /** Light, Dark or Follow phone for the whole app. */
+    var theme by mutableStateOf(AppTheme.FOLLOW_PHONE)
+        private set
+
     /** The screen the review screen came from, so Back returns there. */
     private var screenBeforeReview = AppScreen.PLAY
 
     /** The mode the user chose, until the store sends it back. Older values stay ignored. */
     @Volatile private var pendingMode: AppMode? = null
+
+    /** The theme the user chose, until the store sends it back. */
+    @Volatile private var pendingTheme: AppTheme? = null
 
     /** True when the app must ask who is playing. It asks once, and never again. */
     val askForMode: Boolean get() = settingsLoaded && mode == null
@@ -205,6 +213,14 @@ class MainViewModel(
             }
         }
         scope.launch {
+            settings.theme.collect { chosen ->
+                val pending = pendingTheme
+                if (pending != null && pending != chosen) return@collect
+                pendingTheme = null
+                theme = chosen
+            }
+        }
+        scope.launch {
             settings.textSize.collect { textSize = it }
         }
     }
@@ -214,6 +230,18 @@ class MainViewModel(
         pendingMode = chosen
         mode = chosen
         settingsScreen.onModeChange(chosen)
+    }
+
+    /** Applies a mode choice from Settings at once, before the store writes it. */
+    fun onModeChanged(chosen: AppMode) {
+        pendingMode = chosen
+        mode = chosen
+    }
+
+    /** Applies a theme choice from Settings at once, before the store writes it. */
+    fun onThemeChanged(chosen: AppTheme) {
+        pendingTheme = chosen
+        theme = chosen
     }
 
     /** Opens the Settings screen. Back from it goes to Home. */

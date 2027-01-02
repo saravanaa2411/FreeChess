@@ -52,6 +52,7 @@ class DataStoreSettingsTest {
         runBlocking {
             assertTrue(settings.soundEnabled.first())
             assertFalse(settings.hapticsEnabled.first())
+            assertEquals(AppTheme.FOLLOW_PHONE, settings.theme.first())
 
             settings.setSoundEnabled(false)
             settings.setHapticsEnabled(true)
@@ -120,6 +121,7 @@ class DataStoreSettingsTest {
         withSettings { settings ->
             runBlocking {
                 settings.setMode(AppMode.KIDS)
+                settings.setTheme(AppTheme.DARK)
                 settings.setSoundEnabled(false)
                 settings.setSoundVolume(SoundVolume.MEDIUM)
                 settings.setTextSize(AppTextSize.LARGE)
@@ -129,6 +131,7 @@ class DataStoreSettingsTest {
         withSettings { settings ->
             runBlocking {
                 assertEquals(AppMode.KIDS, settings.mode.first())
+                assertEquals(AppTheme.DARK, settings.theme.first())
                 assertFalse(settings.soundEnabled.first())
                 assertEquals(SoundVolume.MEDIUM, settings.soundVolume.first())
                 assertEquals(AppTextSize.LARGE, settings.textSize.first())

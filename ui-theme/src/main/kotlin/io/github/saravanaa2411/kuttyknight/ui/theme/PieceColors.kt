@@ -17,13 +17,8 @@ data class PieceColors(
     val darkOutline: Color,
 )
 
-/** White fill with a black outline; near-black fill with a light outline. */
-val DefaultPieceColors = PieceColors(
-    lightFill = Color(0xFFFBF7EF),
-    lightOutline = Color(0xFF1D1B18),
-    darkFill = Color(0xFF1D1B18),
-    darkOutline = Color(0xFFF5EFE2),
-)
+/** The piece colors of Adult Light. Kept for previews and older callers. */
+val DefaultPieceColors = AdultLightColors.pieceColors()
 
 /** The piece colors of the current theme. */
 val LocalPieceColors = staticCompositionLocalOf { DefaultPieceColors }

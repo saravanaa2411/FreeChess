@@ -2,6 +2,7 @@ package io.github.saravanaa2411.kuttyknight.feature.play
 
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 /** What the Settings screen shows. */
 data class SettingsUiState(
     val mode: AppMode = AppMode.ADULT,
+    val theme: AppTheme = AppTheme.FOLLOW_PHONE,
     val soundEnabled: Boolean = true,
     val soundVolume: SoundVolume = SoundVolume.LOW,
     val hapticsEnabled: Boolean = false,
@@ -49,6 +51,7 @@ class SettingsViewModel(
 
     /** The value the user chose, until the store sends it back. Older values stay ignored. */
     @Volatile private var pendingMode: AppMode? = null
+    @Volatile private var pendingTheme: AppTheme? = null
     @Volatile private var pendingSound: Boolean? = null
     @Volatile private var pendingVolume: SoundVolume? = null
     @Volatile private var pendingHaptics: Boolean? = null
@@ -64,6 +67,14 @@ class SettingsViewModel(
                 if (pending != null && pending != mode) return@collect
                 pendingMode = null
                 set { copy(mode = mode ?: AppMode.ADULT) }
+            }
+        }
+        scope.launch {
+            settings.theme.collect { theme ->
+                val pending = pendingTheme
+                if (pending != null && pending != theme) return@collect
+                pendingTheme = null
+                set { copy(theme = theme) }
             }
         }
         scope.launch {
@@ -133,6 +144,12 @@ class SettingsViewModel(
         pendingMode = mode
         set { copy(mode = mode) }
         store { settings.setMode(mode) }
+    }
+
+    fun onThemeChange(theme: AppTheme) {
+        pendingTheme = theme
+        set { copy(theme = theme) }
+        store { settings.setTheme(theme) }
     }
 
     fun onSoundEnabledChange(enabled: Boolean) {

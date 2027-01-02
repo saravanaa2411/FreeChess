@@ -1,5 +1,8 @@
 package io.github.saravanaa2411.kuttyknight.feature.play
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
@@ -21,11 +25,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
+import io.github.saravanaa2411.kuttyknight.ui.theme.ThemePreview
+import io.github.saravanaa2411.kuttyknight.ui.theme.ThemeStyle
 
 /**
  * The Settings screen. Every row is written from the [SettingsUiState], so the screen itself
@@ -40,8 +51,15 @@ fun SettingsScreen(
     version: String,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onModeSelected: (AppMode) -> Unit = {},
+    onThemeSelected: (AppTheme) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    val darkPreview = when (state.theme) {
+        AppTheme.LIGHT -> false
+        AppTheme.DARK -> true
+        AppTheme.FOLLOW_PHONE -> isSystemInDarkTheme()
+    }
 
     Column(
         modifier = modifier
@@ -62,15 +80,24 @@ fun SettingsScreen(
         }
 
         SectionTitle(R.string.settings_mode)
-        ChoiceRow(
-            options = AppMode.entries,
+        ModeChoiceRow(
             selected = state.mode,
-            label = { mode ->
-                stringResource(
-                    if (mode == AppMode.KIDS) R.string.settings_mode_kids else R.string.settings_mode_adult,
-                )
+            darkTheme = darkPreview,
+            onSelect = { mode ->
+                viewModel.onModeChange(mode)
+                onModeSelected(mode)
             },
-            onSelect = viewModel::onModeChange,
+        )
+
+        SectionTitle(R.string.settings_theme)
+        ChoiceRow(
+            options = AppTheme.entries,
+            selected = state.theme,
+            label = { theme -> stringResource(theme.labelRes()) },
+            onSelect = { theme ->
+                viewModel.onThemeChange(theme)
+                onThemeSelected(theme)
+            },
         )
 
         SwitchRow(
@@ -153,6 +180,87 @@ fun SettingsScreen(
     }
 }
 
+/** Two clear mode cards with a small live preview. A tap applies the mode at once. */
+@Composable
+private fun ModeChoiceRow(
+    selected: AppMode,
+    darkTheme: Boolean,
+    onSelect: (AppMode) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (mode in AppMode.entries) {
+            val isSelected = mode == selected
+            val shape = MaterialTheme.shapes.medium
+            val style = if (mode == AppMode.KIDS) ThemeStyle.KIDS else ThemeStyle.ADULT
+            val background = if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+            val content = if (isSelected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(background)
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                        shape = shape,
+                    )
+                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(mode) }
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ThemePreview(
+                    style = style,
+                    darkTheme = darkTheme,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(
+                        if (mode == AppMode.KIDS) {
+                            R.string.settings_mode_kids
+                        } else {
+                            R.string.settings_mode_adult
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = content,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(
+                        if (mode == AppMode.KIDS) {
+                            R.string.mode_kids_card_body
+                        } else {
+                            R.string.mode_adult_card_body
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionTitle(id: Int) {
     Text(
@@ -223,6 +331,12 @@ private fun SoundVolume.labelRes(): Int = when (this) {
     SoundVolume.LOW -> R.string.volume_low
     SoundVolume.MEDIUM -> R.string.volume_medium
     SoundVolume.HIGH -> R.string.volume_high
+}
+
+private fun AppTheme.labelRes(): Int = when (this) {
+    AppTheme.LIGHT -> R.string.settings_theme_light
+    AppTheme.DARK -> R.string.settings_theme_dark
+    AppTheme.FOLLOW_PHONE -> R.string.settings_theme_follow_phone
 }
 
 private fun AppTextSize.labelRes(): Int = when (this) {

@@ -22,6 +22,7 @@ import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
 import io.github.saravanaa2411.kuttyknight.core.chess.Piece
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /**
  * Shows all 12 pieces on the four square states that must keep them readable, in one
@@ -31,6 +32,7 @@ import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
 @Composable
 private fun PieceContrastContent(mode: PieceMode) {
     KuttyKnightTheme {
+        val colors = LocalKuttyColors.current
         val cell = 52.dp
         val types = listOf(
             PieceType.KING,
@@ -41,10 +43,10 @@ private fun PieceContrastContent(mode: PieceMode) {
             PieceType.PAWN,
         )
         val backgrounds = listOf(
-            Triple("Light square", LightSquare, null),
-            Triple("Dark square", DarkSquare, null),
-            Triple("Highlighted square", LightSquare, SelectedTint),
-            Triple("Check square", LightSquare, CheckTint),
+            Triple("Light square", colors.boardLight, null),
+            Triple("Dark square", colors.boardDark, null),
+            Triple("Highlighted square", colors.boardLight, colors.selectedSquare),
+            Triple("Check square", colors.boardLight, colors.checkSquare),
         )
         Column(Modifier.padding(8.dp)) {
             Text(text = "Mode: $mode", fontSize = 12.sp)
@@ -59,6 +61,8 @@ private fun PieceContrastContent(mode: PieceMode) {
                                 piece = Piece(color, type),
                                 cell = cell,
                                 mode = mode,
+                                guide = colors.previewGuide,
+                                border = colors.outline,
                             )
                         }
                     }
@@ -81,7 +85,15 @@ private fun PieceContrastKidsPreview() {
 }
 
 @Composable
-private fun PreviewSquare(square: Color, tint: Color?, piece: Piece, cell: Dp, mode: PieceMode) {
+private fun PreviewSquare(
+    square: Color,
+    tint: Color?,
+    piece: Piece,
+    cell: Dp,
+    mode: PieceMode,
+    guide: Color,
+    border: Color,
+) {
     Box(
         modifier = Modifier
             .size(cell)
@@ -102,15 +114,14 @@ private fun PreviewSquare(square: Color, tint: Color?, piece: Piece, cell: Dp, m
         )
         // Square border and center cross, drawn over the piece so overflow is visible.
         Canvas(Modifier.fillMaxSize()) {
-            val crossColor = Color(0xAA000000)
             drawLine(
-                color = crossColor,
+                color = guide,
                 start = Offset(size.width / 2f, 0f),
                 end = Offset(size.width / 2f, size.height),
                 strokeWidth = 1.dp.toPx(),
             )
             drawLine(
-                color = crossColor,
+                color = guide,
                 start = Offset(0f, size.height / 2f),
                 end = Offset(size.width, size.height / 2f),
                 strokeWidth = 1.dp.toPx(),
@@ -119,7 +130,7 @@ private fun PreviewSquare(square: Color, tint: Color?, piece: Piece, cell: Dp, m
         Box(
             Modifier
                 .fillMaxSize()
-                .border(1.dp, Color(0xCC000000)),
+                .border(1.dp, border),
         )
     }
 }

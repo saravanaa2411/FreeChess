@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +66,7 @@ import io.github.saravanaa2411.kuttyknight.core.engine.StrengthLabels
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
 import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /**
  * The human plays against Stockfish.
@@ -216,21 +218,13 @@ private fun BotBubble(state: PlayUiState, viewModel: PlayViewModel, modifier: Mo
             exit = fadeOut(tween(BUBBLE_FADE_MS)),
         ) {
             displayed?.let { shown ->
-                val kids = state.mode == AppMode.KIDS
+                val palette = LocalKuttyColors.current
                 val says = stringResource(R.string.bot_says, shown.botName, shown.text)
                 Surface(
                     onClick = { viewModel.dismissBotMessage(shown.id) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (kids) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    contentColor = if (kids) {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    shape = MaterialTheme.shapes.medium,
+                    color = palette.bubbleBackground,
+                    contentColor = palette.bubbleContent,
                     modifier = Modifier.clearAndSetSemantics {
                         contentDescription = says
                         liveRegion = LiveRegionMode.Polite
@@ -643,12 +637,15 @@ private fun StartGameDialog(state: PlayUiState, viewModel: PlayViewModel) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             val maxDialogHeight = maxHeight
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.large,
+                color = LocalKuttyColors.current.card,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -775,7 +772,7 @@ private fun BotTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.medium
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier

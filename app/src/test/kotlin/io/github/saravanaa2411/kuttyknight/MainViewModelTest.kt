@@ -12,6 +12,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewPly
 import io.github.saravanaa2411.kuttyknight.core.data.review.ReviewRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
@@ -76,10 +77,12 @@ class MainViewModelTest {
     /** The settings in memory. [initialMode] null means the first launch. */
     private class FakeSettings(initialMode: AppMode?) : SettingsRepository {
         private val modeFlow = MutableStateFlow(initialMode)
+        private val themeFlow = MutableStateFlow(AppTheme.FOLLOW_PHONE)
         private val textSizeFlow = MutableStateFlow(AppTextSize.NORMAL)
         private val calibrationFlow = MutableStateFlow<Long?>(null)
 
         var storedMode: AppMode? = null
+        var storedTheme: AppTheme? = null
         var storedSound: Boolean? = null
         var storedVolume: SoundVolume? = null
         var storedTextSize: AppTextSize? = null
@@ -90,6 +93,7 @@ class MainViewModelTest {
         var storedReviewCalibrationNps: Long? = null
 
         override val mode: Flow<AppMode?> = modeFlow
+        override val theme: Flow<AppTheme> = themeFlow
         override val soundEnabled: Flow<Boolean> = flowOf(true)
         override val soundVolume: Flow<SoundVolume> = flowOf(SoundVolume.LOW)
         override val hapticsEnabled: Flow<Boolean> = flowOf(false)
@@ -102,6 +106,11 @@ class MainViewModelTest {
         override suspend fun setMode(mode: AppMode) {
             storedMode = mode
             modeFlow.value = mode
+        }
+
+        override suspend fun setTheme(theme: AppTheme) {
+            storedTheme = theme
+            themeFlow.value = theme
         }
 
         override suspend fun setSoundEnabled(enabled: Boolean) {

@@ -1,5 +1,6 @@
 package io.github.saravanaa2411.kuttyknight
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.pm.ApplicationInfo
@@ -9,16 +10,27 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -36,6 +48,7 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.BundledPuzzleReposit
 import io.github.saravanaa2411.kuttyknight.core.data.puzzle.RoomPuzzleProgressRepository
 import io.github.saravanaa2411.kuttyknight.core.data.review.RoomReviewRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.DataStoreSettings
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineManager
 import io.github.saravanaa2411.kuttyknight.core.engine.EngineMemory
@@ -56,6 +69,8 @@ import io.github.saravanaa2411.kuttyknight.feature.review.ReviewReportEnvironmen
 import io.github.saravanaa2411.kuttyknight.feature.review.ReviewScreen
 import io.github.saravanaa2411.kuttyknight.feature.play.VibratorHaptics
 import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyKnightTheme
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.ThemeStyle
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -78,6 +93,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Draw behind the system bars, then keep the content inside the safe area.
+        enableEdgeToEdge()
         // The engine binary is packaged as libstockfish.so and run from nativeLibraryDir.
         val enginePath = applicationInfo.nativeLibraryDir + "/libstockfish.so"
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -146,24 +163,37 @@ class MainActivity : ComponentActivity() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycle)
 
         setContent {
+            val darkTheme = when (viewModel.theme) {
+                AppTheme.LIGHT -> false
+                AppTheme.DARK -> true
+                AppTheme.FOLLOW_PHONE -> isSystemInDarkTheme()
+            }
+            val style = if (viewModel.mode == AppMode.KIDS) ThemeStyle.KIDS else ThemeStyle.ADULT
             // The text size is the size of the phone times the choice in Settings.
-            KuttyKnightTheme(fontScale = viewModel.textSize.scale) {
-                // The loading screen shows once at the start, not again on a rotation.
-                var showSplash by rememberSaveable { mutableStateOf(true) }
-                if (showSplash) {
-                    LaunchedEffect(Unit) {
-                        delay(SPLASH_MILLIS)
-                        showSplash = false
-                    }
-                    SplashScreen()
-                    return@KuttyKnightTheme
-                }
-                if (viewModel.askForMode) {
-                    // The first launch: the app cannot go on without this choice.
-                    ModeChoiceScreen(onChoose = viewModel::chooseMode)
-                    return@KuttyKnightTheme
-                }
-                when (viewModel.screen) {
+            KuttyKnightTheme(style = style, darkTheme = darkTheme, fontScale = viewModel.textSize.scale) {
+                SystemBarsEffect(darkTheme)
+                val colors = LocalKuttyColors.current
+                CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.systemBarBackground),
+                ) {
+                    // The loading screen shows once at the start, not again on a rotation.
+                    var showSplash by rememberSaveable { mutableStateOf(true) }
+                    if (showSplash) {
+                        LaunchedEffect(Unit) {
+                            delay(SPLASH_MILLIS)
+                            showSplash = false
+                        }
+                        SplashScreen()
+                    } else {
+                        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            if (viewModel.askForMode) {
+                                // The first launch: the app cannot go on without this choice.
+                                ModeChoiceScreen(onChoose = viewModel::chooseMode)
+                            } else {
+                                when (viewModel.screen) {
                     AppScreen.HOME -> HomeScreen(
                         mode = viewModel.mode ?: AppMode.ADULT,
                         showEngineTest = debuggable,
@@ -256,6 +286,8 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel.settingsScreen,
                             version = versionName,
                             onBack = viewModel::closeSettings,
+                            onModeSelected = viewModel::onModeChanged,
+                            onThemeSelected = viewModel::onThemeChanged,
                         )
                     }
 
@@ -277,8 +309,26 @@ class MainActivity : ComponentActivity() {
                             onOpenReview = viewModel::openReview,
                         )
                     }
+                                }
+                            }
+                        }
+                    }
+                }
                 }
             }
+        }
+    }
+
+    /** Sets the status and navigation bar icons to match the Light or Dark theme. */
+    @Composable
+    private fun SystemBarsEffect(darkTheme: Boolean) {
+        val view = LocalView.current
+        SideEffect {
+            if (view.isInEditMode) return@SideEffect
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 

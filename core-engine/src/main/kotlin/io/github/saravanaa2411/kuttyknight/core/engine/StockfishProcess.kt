@@ -30,8 +30,17 @@ class StockfishProcess(
     override val isAlive: Boolean
         get() = process?.isAlive == true && !readerDone
 
+    // Process.pid() needs Android 16 (API 37.2). Read the hidden field on older phones.
     override val pid: Long?
-        get() = process?.pid()
+        get() = process?.let { running ->
+            runCatching { running.pid() }.getOrElse {
+                runCatching {
+                    val field = running.javaClass.getDeclaredField("pid")
+                    field.isAccessible = true
+                    field.getInt(running).toLong()
+                }.getOrNull()
+            }
+        }
 
     override fun start() {
         if (process != null) return

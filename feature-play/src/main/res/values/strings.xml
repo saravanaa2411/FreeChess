@@ -111,6 +111,10 @@
     <string name="settings_mode">Who is playing</string>
     <string name="settings_mode_kids">Kid</string>
     <string name="settings_mode_adult">Adult</string>
+    <string name="settings_theme">App colors</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_follow_phone">Follow phone</string>
     <string name="settings_sound">Sound</string>
     <string name="settings_sound_volume">Sound volume</string>
     <string name="volume_low">Low</string>

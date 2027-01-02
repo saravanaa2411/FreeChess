@@ -2,6 +2,7 @@ package io.github.saravanaa2411.kuttyknight.feature.play
 
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +89,7 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(settings, dispatcher = dispatcher)
 
         viewModel.onModeChange(AppMode.KIDS)
+        viewModel.onThemeChange(AppTheme.DARK)
         viewModel.onTextSizeChange(AppTextSize.EXTRA_LARGE)
         viewModel.onSoundEnabledChange(false)
         viewModel.onShowCoordinatesChange(false)
@@ -95,6 +97,8 @@ class SettingsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(AppMode.KIDS, settings.storedMode)
+        assertEquals(AppTheme.DARK, settings.storedTheme)
+        assertEquals(AppTheme.DARK, viewModel.uiState.value.theme)
         assertEquals(AppTextSize.EXTRA_LARGE, settings.storedTextSize)
         assertEquals(false, settings.storedSound)
         assertEquals(false, settings.storedCoordinates)

@@ -2,6 +2,7 @@ package io.github.saravanaa2411.kuttyknight.feature.play
 
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTextSize
+import io.github.saravanaa2411.kuttyknight.core.data.settings.AppTheme
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SettingsRepository
 import io.github.saravanaa2411.kuttyknight.core.data.settings.SoundVolume
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,7 @@ class FakeSettings(
     initialSound: Boolean = true,
     initialHaptics: Boolean = false,
     initialMode: AppMode? = AppMode.ADULT,
+    initialTheme: AppTheme = AppTheme.FOLLOW_PHONE,
     initialVolume: SoundVolume = SoundVolume.LOW,
     initialTextSize: AppTextSize = AppTextSize.NORMAL,
     initialCoordinates: Boolean = true,
@@ -23,6 +25,7 @@ class FakeSettings(
     private val sound = MutableStateFlow(initialSound)
     private val haptics = MutableStateFlow(initialHaptics)
     private val modeFlow = MutableStateFlow(initialMode)
+    private val themeFlow = MutableStateFlow(initialTheme)
     private val volume = MutableStateFlow(initialVolume)
     private val text = MutableStateFlow(initialTextSize)
     private val coordinates = MutableStateFlow(initialCoordinates)
@@ -43,6 +46,10 @@ class FakeSettings(
 
     /** The last mode the app stored, or null when it stored nothing. */
     var storedMode: AppMode? = null
+        private set
+
+    /** The last color theme the app stored, or null when it stored nothing. */
+    var storedTheme: AppTheme? = null
         private set
 
     /** The last volume the app stored, or null when it stored nothing. */
@@ -91,6 +98,13 @@ class FakeSettings(
     override suspend fun setMode(mode: AppMode) {
         storedMode = mode
         modeFlow.value = mode
+    }
+
+    override val theme: Flow<AppTheme> = themeFlow
+
+    override suspend fun setTheme(theme: AppTheme) {
+        storedTheme = theme
+        themeFlow.value = theme
     }
 
     override val soundVolume: Flow<SoundVolume> = volume

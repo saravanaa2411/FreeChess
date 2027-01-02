@@ -14,6 +14,11 @@ interface SettingsRepository {
 
     suspend fun setMode(mode: AppMode)
 
+    /** Light, Dark or Follow phone. Follow phone is the default. */
+    val theme: Flow<AppTheme>
+
+    suspend fun setTheme(theme: AppTheme)
+
     /** True when the game makes sounds. On by default. */
     val soundEnabled: Flow<Boolean>
 

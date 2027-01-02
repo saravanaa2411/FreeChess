@@ -44,6 +44,13 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
         }
     }
 
+    override val theme: Flow<AppTheme> =
+        preferences.map { it[THEME]?.let(::enumOf) ?: AppTheme.FOLLOW_PHONE }
+
+    override suspend fun setTheme(theme: AppTheme) {
+        dataStore.edit { it[THEME] = theme.name }
+    }
+
     override val soundEnabled: Flow<Boolean> =
         preferences.map { it[SOUND_ENABLED] ?: true }
 
@@ -103,6 +110,7 @@ class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Setting
     companion object {
         private const val FILE_NAME = "settings"
         private val MODE = stringPreferencesKey("mode")
+        private val THEME = stringPreferencesKey("theme")
         private val HINTS_ENABLED = booleanPreferencesKey("hints_enabled")
         private val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         private val SOUND_VOLUME = stringPreferencesKey("sound_volume")

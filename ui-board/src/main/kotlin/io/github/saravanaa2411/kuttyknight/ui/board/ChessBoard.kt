@@ -44,13 +44,8 @@ import io.github.saravanaa2411.kuttyknight.core.chess.Piece
 import io.github.saravanaa2411.kuttyknight.core.chess.PieceType
 import io.github.saravanaa2411.kuttyknight.core.chess.Square
 import io.github.saravanaa2411.kuttyknight.core.chess.Color as ChessColor
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import kotlin.math.roundToInt
-
-internal val LightSquare = Color(0xFFEDE0C8)
-internal val DarkSquare = Color(0xFFB58863)
-internal val SelectedTint = Color(0x99F5C542)
-internal val LastMoveTint = Color(0x66F5C542)
-internal val CheckTint = Color(0x99D64545)
 
 private data class DragState(val from: Square, val position: Offset)
 
@@ -80,6 +75,7 @@ fun ChessBoard(
     var boardPx by remember { mutableStateOf(0f) }
     val promotion = state.pendingPromotion
     val orientation = state.orientation
+    val colors = LocalKuttyColors.current
 
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
@@ -163,7 +159,7 @@ fun ChessBoard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .background(if (square.isLight) LightSquare else DarkSquare)
+                                    .background(if (square.isLight) colors.boardLight else colors.boardDark)
                                     .semantics {
                                         contentDescription = squareText
                                         selected = isSelected
@@ -178,21 +174,21 @@ fun ChessBoard(
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .background(LastMoveTint),
+                                            .background(colors.lastMoveSquare),
                                     )
                                 }
                                 if (isSelected) {
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .background(SelectedTint),
+                                            .background(colors.selectedSquare),
                                     )
                                 }
                                 if (isCheck) {
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .background(CheckTint),
+                                            .background(colors.checkSquare),
                                     )
                                 }
 
@@ -211,13 +207,13 @@ fun ChessBoard(
                                             Modifier
                                                 .fillMaxSize()
                                                 .padding(cell * 0.06f)
-                                                .border(3.dp, Color(0xAA1D1B18), CircleShape),
+                                                .border(3.dp, colors.legalMoveRing, CircleShape),
                                         )
                                     } else {
                                         Box(
                                             Modifier
                                                 .size(cell * 0.30f)
-                                                .background(Color(0x881D1B18), CircleShape),
+                                                .background(colors.legalMoveDot, CircleShape),
                                         )
                                     }
                                 }
@@ -228,7 +224,7 @@ fun ChessBoard(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(2.dp),
-                                        color = if (square.isLight) DarkSquare else LightSquare,
+                                        color = if (square.isLight) colors.boardLabelOnLight else colors.boardLabelOnDark,
                                         fontSize = labelSize,
                                     )
                                 }
@@ -238,7 +234,7 @@ fun ChessBoard(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
                                             .padding(2.dp),
-                                        color = if (square.isLight) DarkSquare else LightSquare,
+                                        color = if (square.isLight) colors.boardLabelOnLight else colors.boardLabelOnDark,
                                         fontSize = labelSize,
                                     )
                                 }

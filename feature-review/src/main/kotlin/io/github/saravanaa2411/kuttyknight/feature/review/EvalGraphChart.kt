@@ -22,10 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-
-/** White move dot: light fill with a dark outline. Black move dot: dark fill with a light outline. */
-private val LightDot = Color(0xFFFFFFFF)
-private val DarkDot = Color(0xFF1B1B1B)
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /**
  * The eval graph: White's win chance over the game, from 0 to 100%, with a line at 50%.
@@ -45,10 +42,13 @@ internal fun EvalGraphChart(
     onSelectMove: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    val midColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-    val ringColor = MaterialTheme.colorScheme.primary
-    val background = MaterialTheme.colorScheme.surfaceVariant
+    val colors = LocalKuttyColors.current
+    val lineColor = colors.evalGraphLine
+    val midColor = colors.evalGraphMid
+    val ringColor = colors.evalGraphRing
+    val background = colors.evalGraphBackground
+    val lightDot = colors.evalLightDot
+    val darkDot = colors.evalDarkDot
     val lastPly = graph.points.lastOrNull()?.ply?.coerceAtLeast(1) ?: 1
     val layout = evalGraphLayout(graph, verdicts, currentIndex)
     Canvas(
@@ -107,12 +107,12 @@ internal fun EvalGraphChart(
         val selectedRadius = radius * 1.9f
         // Dots first, then the selected dot on top so its ring is never covered.
         for (dot in layout.dots.filterNot { it.selected }) {
-            drawMoveDot(dot, radius, outlineWidth, width, padY, plotHeight)
+            drawMoveDot(dot, radius, outlineWidth, width, padY, plotHeight, lightDot, darkDot)
         }
         val selected = layout.dots.firstOrNull { it.selected }
         if (selected != null) {
             val center = Offset(selected.xFraction * width, padY + selected.yFraction * plotHeight)
-            drawMoveShape(selected, center, selectedRadius, outlineWidth)
+            drawMoveShape(selected, center, selectedRadius, outlineWidth, lightDot, darkDot)
             drawCircle(ringColor, selectedRadius + ringWidth, center, style = Stroke(ringWidth))
         }
     }
@@ -126,14 +126,23 @@ private fun DrawScope.drawMoveDot(
     width: Float,
     padY: Float,
     plotHeight: Float,
+    lightDot: Color,
+    darkDot: Color,
 ) {
     val center = Offset(dot.xFraction * width, padY + dot.yFraction * plotHeight)
-    drawMoveShape(dot, center, radius, outlineWidth)
+    drawMoveShape(dot, center, radius, outlineWidth, lightDot, darkDot)
 }
 
-private fun DrawScope.drawMoveShape(dot: EvalDot, center: Offset, radius: Float, outlineWidth: Float) {
-    val fill = if (dot.white) LightDot else DarkDot
-    val outline = if (dot.white) DarkDot else LightDot
+private fun DrawScope.drawMoveShape(
+    dot: EvalDot,
+    center: Offset,
+    radius: Float,
+    outlineWidth: Float,
+    lightDot: Color,
+    darkDot: Color,
+) {
+    val fill = if (dot.white) lightDot else darkDot
+    val outline = if (dot.white) darkDot else lightDot
     when (dot.shape) {
         EvalDotShape.CIRCLE -> {
             drawCircle(fill, radius, center)

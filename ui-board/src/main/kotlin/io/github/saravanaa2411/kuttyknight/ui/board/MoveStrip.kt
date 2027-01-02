@@ -106,7 +106,7 @@ fun MoveStrip(
                                 } else {
                                     MaterialTheme.colorScheme.surface.copy(alpha = 0f)
                                 },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = MaterialTheme.shapes.small,
                             )
                             .then(
                                 if (onMoveClick != null) {

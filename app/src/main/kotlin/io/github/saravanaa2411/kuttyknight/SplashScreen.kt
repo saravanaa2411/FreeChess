@@ -13,7 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 const val SPLASH_MILLIS = 3000L
 
 /** The navy behind the logo on the loading screen, the same as the logo edge. */
-private val SplashBackground = Color(0xFF00103E)
+
 
 /** Loading screen: the app icon in the centre and the app name below it. */
 @Composable
@@ -34,7 +34,7 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SplashBackground),
+            .background(LocalKuttyColors.current.splashBackground),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -50,7 +50,7 @@ fun SplashScreen() {
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = LocalKuttyColors.current.splashContent,
                 modifier = Modifier.semantics { heading() },
             )
         }

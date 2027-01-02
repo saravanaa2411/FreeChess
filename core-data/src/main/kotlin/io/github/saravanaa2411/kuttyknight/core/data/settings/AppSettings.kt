@@ -6,6 +6,13 @@ enum class AppMode {
     ADULT,
 }
 
+/** The color theme choice. Follow phone (the default) uses the phone's dark mode. */
+enum class AppTheme {
+    LIGHT,
+    DARK,
+    FOLLOW_PHONE,
+}
+
 /** How loud the game sounds are. */
 enum class SoundVolume {
     LOW,

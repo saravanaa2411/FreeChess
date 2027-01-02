@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.chess.Color
+import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 
 /**
  * The eval bar: a bar filled for the side at the bottom of the board, and the score as text.
@@ -33,6 +34,7 @@ fun EvalBar(
     modifier: Modifier = Modifier,
     description: String = display.text,
 ) {
+    val colors = LocalKuttyColors.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -45,7 +47,7 @@ fun EvalBar(
                 .weight(1f)
                 .height(10.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(colors.evalBarTrack),
         ) {
             Box(
                 modifier = Modifier
@@ -54,7 +56,7 @@ fun EvalBar(
                     .align(
                         if (orientation == Color.WHITE) Alignment.CenterStart else Alignment.CenterEnd,
                     )
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(colors.evalBarFill),
             )
         }
         Text(
