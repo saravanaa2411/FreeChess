@@ -308,63 +308,67 @@ class PlayViewModel(
 
     /** Starts the game with the color and level of the dialog. The engine moves first when needed. */
     fun startGame() {
-        // A search of the old game must never land in the new one.
-        cancelSearch()
-        hintJob?.cancel()
-        hintJob = null
-        humanColor = setup.colorChoice.resolve(random)
-        level = setup.bot?.level ?: setup.level
-        gameStarted = true
-        resigned = false
-        engineError = null
-        saveError = null
-        clearHint()
-        hintsUsed = 0
-        startedAt = clock()
-        resumeGame = null
-        mercyTracker.reset()
-        synchronized(stateLock) { botMoveDebug.clear() }
-        gameToken++
-        reactionCoordinator.reset()
-        reactionEvents = ReactionEvents(humanColor)
-        clearBotMessage()
-        controller.newGame()
-        controller.setOrientation(humanColor)
-        opening = null
-        refresh()
-        requestOpening()
-        // The start messages belong to a new game only, never to a resume.
-        val startMoments = reactionEvents?.newGameEvents().orEmpty()
-        emitReactions(startMoments, ply = 0)
-        maybeEngineTurn()
+        synchronized(stateLock) {
+            // A search of the old game must never land in the new one.
+            cancelSearch()
+            hintJob?.cancel()
+            hintJob = null
+            humanColor = setup.colorChoice.resolve(random)
+            level = setup.bot?.level ?: setup.level
+            gameStarted = true
+            resigned = false
+            engineError = null
+            saveError = null
+            clearHint()
+            hintsUsed = 0
+            startedAt = clock()
+            resumeGame = null
+            mercyTracker.reset()
+            botMoveDebug.clear()
+            gameToken++
+            reactionCoordinator.reset()
+            reactionEvents = ReactionEvents(humanColor)
+            clearBotMessage()
+            controller.newGame()
+            controller.setOrientation(humanColor)
+            opening = null
+            refresh()
+            requestOpening()
+            // The start messages belong to a new game only, never to a resume.
+            val startMoments = reactionEvents?.newGameEvents().orEmpty()
+            emitReactions(startMoments, ply = 0)
+            maybeEngineTurn()
+        }
     }
 
     /** Asks for the color and the level again. The engine keeps running. */
     fun newGame() {
-        cancelSearch()
-        clearHint()
-        hintsUsed = 0
-        val leavingToken = gameToken
-        val leaving = if (gameStarted && (savedId(leavingToken) != null || controller.game.moveHistory.isNotEmpty())) {
-            currentRecord(abandonedOutcome())
-        } else {
-            null
+        synchronized(stateLock) {
+            cancelSearch()
+            clearHint()
+            hintsUsed = 0
+            val leavingToken = gameToken
+            val leaving = if (gameStarted && (savedId(leavingToken) != null || controller.game.moveHistory.isNotEmpty())) {
+                currentRecord(abandonedOutcome())
+            } else {
+                null
+            }
+            gameToken++
+            gameStarted = false
+            resigned = false
+            startedAt = 0L
+            resumeGame = null
+            mercyTracker.reset()
+            botMoveDebug.clear()
+            reactionEvents = null
+            reactionCoordinator.reset()
+            clearBotMessage()
+            controller.newGame()
+            opening = null
+            leaving?.let { record -> persistLeaving(record, leavingToken) }
+            refresh()
+            requestOpening()
         }
-        gameToken++
-        gameStarted = false
-        resigned = false
-        startedAt = 0L
-        resumeGame = null
-        mercyTracker.reset()
-        synchronized(stateLock) { botMoveDebug.clear() }
-        reactionEvents = null
-        reactionCoordinator.reset()
-        clearBotMessage()
-        controller.newGame()
-        opening = null
-        leaving?.let { record -> persistLeaving(record, leavingToken) }
-        refresh()
-        requestOpening()
     }
 
     /** Looks for an unfinished game once. The screen shows a resume prompt when there is one. */
@@ -386,52 +390,54 @@ class PlayViewModel(
 
     /** Resumes the saved game: position, moves, color and level. The engine starts again. */
     fun resumeSavedGame() {
-        val saved = resumeGame ?: return
-        resumeGame = null
-        // A search of the show position must not land in the resumed game.
-        cancelSearch()
-        val game = GameState.fromPgn(saved.pgn)
-        if (game == null) {
+        synchronized(stateLock) {
+            val saved = resumeGame ?: return
+            resumeGame = null
+            // A search of the show position must not land in the resumed game.
+            cancelSearch()
+            val game = GameState.fromPgn(saved.pgn)
+            if (game == null) {
+                refresh()
+                deleteLater(saved.id)
+                return
+            }
+            // Only a game played against the bot is ever unfinished, so it has a human color.
+            val savedHuman = saved.humanColor ?: run {
+                refresh()
+                deleteLater(saved.id)
+                return
+            }
+            controller.restore(game)
+            controller.setOrientation(savedHuman)
+            humanColor = savedHuman
+            val bot = botFor(saved)
+            level = bot?.level ?: saved.level ?: LevelMapping.DEFAULT_LEVEL
+            setup = GameSetup(
+                colorChoice = if (savedHuman == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
+                level = level,
+                bot = bot,
+            )
+            startedAt = saved.startedAt
+            gameStarted = true
+            resigned = false
+            engineError = null
+            saveError = null
+            clearHint()
+            hintsUsed = 0
+            mercyTracker.reset()
+            botMoveDebug.clear()
+            gameToken++
+            // A resumed game shows no message until a new event happens.
+            reactionCoordinator.reset()
+            reactionEvents = ReactionEvents(humanColor)
+            clearBotMessage()
+            setSavedId(gameToken, saved.id)
+            opening = null
             refresh()
-            deleteLater(saved.id)
-            return
+            requestOpening()
+            startSession()
+            autosave()
         }
-        // Only a game played against the bot is ever unfinished, so it has a human color.
-        val savedHuman = saved.humanColor ?: run {
-            refresh()
-            deleteLater(saved.id)
-            return
-        }
-        controller.restore(game)
-        controller.setOrientation(savedHuman)
-        humanColor = savedHuman
-        val bot = botFor(saved)
-        level = bot?.level ?: saved.level ?: LevelMapping.DEFAULT_LEVEL
-        setup = GameSetup(
-            colorChoice = if (savedHuman == Color.WHITE) ColorChoice.WHITE else ColorChoice.BLACK,
-            level = level,
-            bot = bot,
-        )
-        startedAt = saved.startedAt
-        gameStarted = true
-        resigned = false
-        engineError = null
-        saveError = null
-        clearHint()
-        hintsUsed = 0
-        mercyTracker.reset()
-        synchronized(stateLock) { botMoveDebug.clear() }
-        gameToken++
-        // A resumed game shows no message until a new event happens.
-        reactionCoordinator.reset()
-        reactionEvents = ReactionEvents(humanColor)
-        clearBotMessage()
-        setSavedId(gameToken, saved.id)
-        opening = null
-        refresh()
-        requestOpening()
-        startSession()
-        autosave()
     }
 
     /** Answers the resume prompt with "New game". The old game is kept and marked abandoned. */
@@ -590,30 +596,38 @@ class PlayViewModel(
     // Board input. These are ignored while the engine thinks or when it is not the human's turn.
 
     fun onSquareTap(square: Square) {
-        if (!canHumanMove()) return
-        val beforeFen = controller.game.toFen()
-        controller.tap(square)
-        afterHumanAction(beforeFen)
+        synchronized(stateLock) {
+            if (!canHumanMove()) return
+            val beforeFen = controller.game.toFen()
+            controller.tap(square)
+            afterHumanAction(beforeFen)
+        }
     }
 
     fun onDrop(from: Square, to: Square) {
-        if (!canHumanMove()) return
-        val beforeFen = controller.game.toFen()
-        controller.drop(from, to)
-        afterHumanAction(beforeFen)
+        synchronized(stateLock) {
+            if (!canHumanMove()) return
+            val beforeFen = controller.game.toFen()
+            controller.drop(from, to)
+            afterHumanAction(beforeFen)
+        }
     }
 
     fun onPromotionChoice(type: PieceType) {
-        if (!canHumanMove()) return
-        val beforeFen = controller.game.toFen()
-        controller.choosePromotion(type)
-        afterHumanAction(beforeFen)
+        synchronized(stateLock) {
+            if (!canHumanMove()) return
+            val beforeFen = controller.game.toFen()
+            controller.choosePromotion(type)
+            afterHumanAction(beforeFen)
+        }
     }
 
     fun onPromotionCancel() {
-        if (resigned) return
-        controller.cancelPromotion()
-        refresh()
+        synchronized(stateLock) {
+            if (resigned) return
+            controller.cancelPromotion()
+            refresh()
+        }
     }
 
     // Game commands.
@@ -623,35 +637,39 @@ class PlayViewModel(
      * has not answered yet, it takes back only the human's move.
      */
     fun undo() {
-        if (!gameStarted || resigned) return
-        cancelSearch()
-        clearHint()
-        if (!humanHasMoved()) {
+        synchronized(stateLock) {
+            if (!gameStarted || resigned) return
+            cancelSearch()
+            clearHint()
+            if (!humanHasMoved()) {
+                refresh()
+                return
+            }
+            val botMoveUndone = controller.game.sideToMove == humanColor
+            if (botMoveUndone) controller.undo()
+            controller.undo()
+            if (botMoveUndone) botMoveDebug.removeLastOrNull()
+            // The old score history and the old message do not fit the earlier position.
+            reactionEvents?.reset()
+            clearBotMessage()
             refresh()
-            return
+            emitReactions(reactionEvents?.onTakeBack().orEmpty(), ply = controller.game.moveHistory.size)
+            requestOpening()
+            autosave()
         }
-        val botMoveUndone = controller.game.sideToMove == humanColor
-        if (botMoveUndone) controller.undo()
-        controller.undo()
-        if (botMoveUndone) synchronized(stateLock) { botMoveDebug.removeLastOrNull() }
-        // The old score history and the old message do not fit the earlier position.
-        reactionEvents?.reset()
-        clearBotMessage()
-        refresh()
-        emitReactions(reactionEvents?.onTakeBack().orEmpty(), ply = controller.game.moveHistory.size)
-        requestOpening()
-        autosave()
     }
 
     fun resign() {
-        if (!gameStarted || resigned || controller.game.result.isOver) return
-        cancelSearch()
-        clearHint()
-        resigned = true
-        if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER, playVolume())
-        refresh()
-        emitReactions(reactionEvents?.onResign().orEmpty(), ply = controller.game.moveHistory.size)
-        autosave()
+        synchronized(stateLock) {
+            if (!gameStarted || resigned || controller.game.result.isOver) return
+            cancelSearch()
+            clearHint()
+            resigned = true
+            if (soundEnabled) soundPlayer.play(SoundEvent.GAME_OVER, playVolume())
+            refresh()
+            emitReactions(reactionEvents?.onResign().orEmpty(), ply = controller.game.moveHistory.size)
+            autosave()
+        }
     }
 
     /** Turns the sound on or off, and stores it. */
@@ -685,17 +703,20 @@ class PlayViewModel(
     }
 
     fun flip() {
-        controller.flip()
-        refresh()
+        synchronized(stateLock) {
+            controller.flip()
+            refresh()
+        }
     }
 
-    private fun canHumanMove(): Boolean =
+    private fun canHumanMove(): Boolean = synchronized(stateLock) {
         gameStarted &&
             !thinking &&
             !resigned &&
             engineError == null &&
             !controller.game.result.isOver &&
             controller.game.sideToMove == humanColor
+    }
 
     private fun afterHumanAction(beforeFen: String) {
         clearHint()
@@ -713,24 +734,30 @@ class PlayViewModel(
         maybeEngineTurn()
     }
 
-    private fun humanHasMoved(): Boolean {
+    private fun humanHasMoved(): Boolean = synchronized(stateLock) {
         val moves = controller.game.moveHistory.size
-        return if (humanColor == Color.WHITE) moves > 0 else moves >= 2
+        if (humanColor == Color.WHITE) moves > 0 else moves >= 2
     }
 
     // The engine turn.
 
     /** Starts the engine move when it is the engine's turn and the engine is ready. */
     private fun maybeEngineTurn() {
-        if (appInBackground) return
-        if (!gameStarted || resigned || thinking || engineError != null) return
-        if (!engineReady || engine == null) return
-        if (controller.game.result.isOver) return
-        if (controller.game.sideToMove == humanColor) return
-        engineTurn()
+        synchronized(stateLock) {
+            if (appInBackground) return
+            if (!gameStarted || resigned || thinking || engineError != null) return
+            if (!engineReady || engine == null) return
+            if (controller.game.result.isOver) return
+            if (controller.game.sideToMove == humanColor) return
+            engineTurn()
+        }
     }
 
     private fun engineTurn() {
+        synchronized(stateLock) { engineTurnLocked() }
+    }
+
+    private fun engineTurnLocked() {
         val manager = engine ?: return
         val settings = LevelMapping.settingsFor(level)
         val bot = setup.bot
@@ -785,7 +812,7 @@ class PlayViewModel(
                                     logBotMove(chosenBot, picked)
                                     synchronized(stateLock) { botMoveDebug += picked }
                                 }
-                                playEngineMove(result.move, botPick?.second)
+                                playEngineMove(result.move, botPick?.second, token)
                             }
                             break
                         }
@@ -809,13 +836,15 @@ class PlayViewModel(
             } catch (e: Exception) {
                 failure = e.message ?: "The engine failed."
             } finally {
-                if (token == searchToken) {
-                    thinking = false
-                    if (failure != null) {
-                        engineReady = false
-                        engineError = failure
+                synchronized(stateLock) {
+                    if (token == searchToken) {
+                        thinking = false
+                        if (failure != null) {
+                            engineReady = false
+                            engineError = failure
+                        }
+                        refresh()
                     }
-                    refresh()
                 }
             }
         }
@@ -949,25 +978,28 @@ class PlayViewModel(
         return byIndex.values.toList()
     }
 
-    private fun playEngineMove(uci: String, picked: PickedMove? = null) {
-        val move = parseUci(uci)
-        if (move == null) {
-            engineError = "The engine sent a move we cannot read: $uci"
-            return
+    private fun playEngineMove(uci: String, picked: PickedMove? = null, token: Int? = null) {
+        synchronized(stateLock) {
+            if (token != null && token != searchToken) return
+            val move = parseUci(uci)
+            if (move == null) {
+                engineError = "The engine sent a move we cannot read: $uci"
+                return
+            }
+            val before = GameState.fromFen(controller.game.toFen())
+            val result = controller.playMove(move)
+            if (result is MoveResult.Illegal) {
+                controller.takeLastResult()
+                engineError = "The engine sent a move that is not legal: $uci"
+                return
+            }
+            clearHint()
+            val played = controller.takeLastResult() as? MoveResult.Played ?: return
+            afterMovePlayed(played)
+            emitBotMoveReactions(before, played.move, picked)
+            requestOpening()
+            autosave()
         }
-        val before = GameState.fromFen(controller.game.toFen())
-        val result = controller.playMove(move)
-        if (result is MoveResult.Illegal) {
-            controller.takeLastResult()
-            engineError = "The engine sent a move that is not legal: $uci"
-            return
-        }
-        clearHint()
-        val played = controller.takeLastResult() as? MoveResult.Played ?: return
-        afterMovePlayed(played)
-        emitBotMoveReactions(before, played.move, picked)
-        requestOpening()
-        autosave()
     }
 
     /**
@@ -998,12 +1030,14 @@ class PlayViewModel(
     }
 
     private fun cancelSearch() {
-        searchToken++
-        reactionToken++
-        searchJob?.cancel()
-        searchJob = null
-        thinking = false
-        clearBotMessage()
+        synchronized(stateLock) {
+            searchToken++
+            reactionToken++
+            searchJob?.cancel()
+            searchJob = null
+            thinking = false
+            clearBotMessage()
+        }
     }
 
     /** Stops the engine on a scope of its own, so a closing view model still frees the process. */
@@ -1038,7 +1072,7 @@ class PlayViewModel(
     }
 
     /** The Hint button works only on the human's turn, when the engine is idle. */
-    private fun canShowHint(): Boolean =
+    private fun canShowHint(): Boolean = synchronized(stateLock) {
         hintsEnabled &&
             gameStarted &&
             !thinking &&
@@ -1047,6 +1081,7 @@ class PlayViewModel(
             engineError == null &&
             !controller.game.result.isOver &&
             controller.game.sideToMove == humanColor
+    }
 
     /** The arrows to draw now: the hint arrow after the second tap. */
     private fun hintArrows(): List<BoardArrow> {
@@ -1062,7 +1097,7 @@ class PlayViewModel(
     private fun startHintSearch() {
         val manager = engine ?: return
         val botSettings = LevelMapping.settingsFor(level)
-        val fen = controller.game.toFen()
+        val fen = synchronized(stateLock) { controller.game.toFen() }
         val runId = ++hintRunId
         val token = reactionToken
         hintBusy = true
@@ -1090,14 +1125,17 @@ class PlayViewModel(
                 if (failure != null) hintError = failure
                 val move = answer?.let(::parseUci)
                 if (move != null) {
-                    hintMove = move
-                    hintStage = HintStage.PIECE
-                    controller.select(move.from)
+                    synchronized(stateLock) {
+                        hintMove = move
+                        hintStage = HintStage.PIECE
+                        controller.select(move.from)
+                    }
                 }
                 refresh()
                 // A hint of an old game or a cancelled hint search shows no message.
                 if (move != null && runId == hintRunId && token == reactionToken) {
-                    emitReactions(reactionEvents?.onHint().orEmpty(), ply = controller.game.moveHistory.size)
+                    val ply = synchronized(stateLock) { controller.game.moveHistory.size }
+                    emitReactions(reactionEvents?.onHint().orEmpty(), ply = ply)
                 }
             }
         }
@@ -1124,27 +1162,31 @@ class PlayViewModel(
     // Saving.
 
     /** The game as it is now, with [outcome] as its result. */
-    private fun currentRecord(outcome: GameOutcome): GameRecord = GameRecord(
-        startedAt = startedAt,
-        pgn = controller.game.toPgn(mapOf("Result" to outcome.pgnToken)),
-        fen = controller.game.toFen(),
-        humanColor = humanColor,
-        level = level,
-        outcome = outcome,
-        botId = setup.bot?.id,
-    )
+    private fun currentRecord(outcome: GameOutcome): GameRecord = synchronized(stateLock) {
+        GameRecord(
+            startedAt = startedAt,
+            pgn = controller.game.toPgn(mapOf("Result" to outcome.pgnToken)),
+            fen = controller.game.toFen(),
+            humanColor = humanColor,
+            level = level,
+            outcome = outcome,
+            botId = setup.bot?.id,
+        )
+    }
 
     /** The result of the game now: a finish, or "abandoned" for a game that is left. */
     private fun abandonedOutcome(): GameOutcome =
         if (resigned || controller.game.result.isOver) outcomeOf() else GameOutcome.ABANDONED
 
-    private fun outcomeOf(): GameOutcome = when {
-        resigned -> GameOutcome.ONGOING.afterResign(humanColor)
-        else -> when (val result = controller.game.result) {
-            GameResult.WhiteWins -> GameOutcome.WHITE_WINS
-            GameResult.BlackWins -> GameOutcome.BLACK_WINS
-            is GameResult.Draw -> GameOutcome.DRAW
-            GameResult.Ongoing -> GameOutcome.ONGOING
+    private fun outcomeOf(): GameOutcome = synchronized(stateLock) {
+        when {
+            resigned -> GameOutcome.ONGOING.afterResign(humanColor)
+            else -> when (val result = controller.game.result) {
+                GameResult.WhiteWins -> GameOutcome.WHITE_WINS
+                GameResult.BlackWins -> GameOutcome.BLACK_WINS
+                is GameResult.Draw -> GameOutcome.DRAW
+                GameResult.Ongoing -> GameOutcome.ONGOING
+            }
         }
     }
 
@@ -1301,21 +1343,25 @@ class PlayViewModel(
      * leaves known theory. An older lookup that finishes late is dropped.
      */
     private fun requestOpening() {
-        val token = ++openingToken
-        openingJob?.cancel()
-        if (!gameStarted) {
-            opening = null
-            openingJob = null
-            return
-        }
-        val game = controller.game
-        val startFen = game.startFen
-        val moves = game.uciHistory.toList()
-        openingJob = scope.launch {
-            val found = runCatching { OpeningMatcher.latest(openingBook, startFen, moves) }.getOrNull()
-            if (token != openingToken) return@launch
-            opening = found
-            refresh()
+        synchronized(stateLock) {
+            val token = ++openingToken
+            openingJob?.cancel()
+            if (!gameStarted) {
+                opening = null
+                openingJob = null
+                return
+            }
+            val game = controller.game
+            val startFen = game.startFen
+            val moves = game.uciHistory.toList()
+            openingJob = scope.launch {
+                val found = runCatching { OpeningMatcher.latest(openingBook, startFen, moves) }.getOrNull()
+                synchronized(stateLock) {
+                    if (token != openingToken) return@launch
+                    opening = found
+                }
+                refresh()
+            }
         }
     }
 
@@ -1386,9 +1432,9 @@ class PlayViewModel(
     }
 
     /** The rules result, or the loss of a human who resigned. */
-    private fun gameResult(): GameResult {
-        if (!resigned) return controller.game.result
-        return if (humanColor == Color.WHITE) GameResult.BlackWins else GameResult.WhiteWins
+    private fun gameResult(): GameResult = synchronized(stateLock) {
+        if (!resigned) controller.game.result
+        else if (humanColor == Color.WHITE) GameResult.BlackWins else GameResult.WhiteWins
     }
 
     private companion object {
