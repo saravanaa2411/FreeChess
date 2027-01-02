@@ -42,6 +42,8 @@ import io.github.saravanaa2411.kuttyknight.core.data.puzzle.PuzzleThemeSummary
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
+import io.github.saravanaa2411.kuttyknight.ui.theme.EmptyState
+import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyIcon
 
 /**
  * The puzzle screen: normal trainer, theme list with solved counts, theme practice and the
@@ -291,11 +293,12 @@ private fun ColumnScope.MistakeArea(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(
+            EmptyState(
+                icon = KuttyIcon.PUZZLES,
+                title = stringResource(
                     if (kids) R.string.puzzles_mistake_empty_kids else R.string.puzzles_mistake_empty_adult,
                 ),
-                style = MaterialTheme.typography.bodyLarge,
+                body = stringResource(R.string.puzzles_mistake_empty_body),
             )
             if (state.mistakeCheckFailed) {
                 Text(

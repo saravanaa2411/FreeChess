@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -66,7 +68,10 @@ import io.github.saravanaa2411.kuttyknight.core.engine.StrengthLabels
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
 import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
+import io.github.saravanaa2411.kuttyknight.ui.theme.ActionButton
 import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
+import io.github.saravanaa2411.kuttyknight.ui.theme.MenuEntry
+import io.github.saravanaa2411.kuttyknight.ui.theme.OverflowMenu
 
 /**
  * The human plays against Stockfish.
@@ -111,7 +116,6 @@ fun PlayScreen(
                         .weight(1f)
                         .fillMaxHeight(),
                 ) {
-                    BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -120,6 +124,7 @@ fun PlayScreen(
                     ) {
                         BoardArea(state, viewModel, Modifier.fillMaxSize())
                     }
+                    BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 }
 
                 Column(
@@ -147,8 +152,8 @@ fun PlayScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PlayHeader(state, viewModel, onOpenGames, onOpenSettings)
-                BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 BoardArea(state, viewModel)
+                BotChatArea(state, viewModel, Modifier.fillMaxWidth())
                 StatusAndControls(state, viewModel, onOpenReview)
                 MoveStrip(
                     moves = state.moveHistory,
@@ -278,14 +283,32 @@ private fun PlayHeader(
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = viewModel::onSoundToggle) {
-            Text(
-                stringResource(if (state.soundEnabled) R.string.sound_on else R.string.sound_off),
-            )
-        }
-        TextButton(onClick = onOpenSettings) {
-            Text(stringResource(R.string.settings))
-        }
+        OverflowMenu(
+            entries = listOf(
+                MenuEntry(
+                    label = stringResource(if (state.soundEnabled) R.string.sound_on else R.string.sound_off),
+                    onClick = viewModel::onSoundToggle,
+                ),
+                MenuEntry(
+                    label = stringResource(R.string.flip),
+                    onClick = viewModel::flip,
+                ),
+                MenuEntry(
+                    label = stringResource(R.string.resign),
+                    enabled = state.canResign,
+                    onClick = viewModel::resign,
+                ),
+                MenuEntry(
+                    label = stringResource(R.string.my_games),
+                    onClick = onOpenGames,
+                ),
+                MenuEntry(
+                    label = stringResource(R.string.settings),
+                    onClick = onOpenSettings,
+                ),
+            ),
+            contentDescription = stringResource(R.string.more_actions),
+        )
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -302,9 +325,6 @@ private fun PlayHeader(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onOpenGames) {
-            Text(stringResource(R.string.my_games))
-        }
     }
     if (state.gameStarted) {
         // One line of text always keeps its height, so the board never moves or resizes
@@ -351,6 +371,7 @@ internal fun botEloLabel(bot: Bot): String {
     return if (elo != null) eloLabel(elo) else stringResource(R.string.elo_unknown)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusAndControls(
     state: PlayUiState,
@@ -433,29 +454,31 @@ private fun StatusAndControls(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = viewModel::newGame) {
-                Text(stringResource(R.string.new_game))
-            }
-            OutlinedButton(
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ActionButton(
+                text = stringResource(R.string.new_game),
+                onClick = viewModel::newGame,
+            )
+            ActionButton(
+                text = stringResource(R.string.undo),
                 onClick = viewModel::undo,
                 enabled = state.canUndo,
-            ) {
-                Text(stringResource(R.string.undo))
+                outlined = true,
+            )
+            val hintText = if (state.showArrowNext) {
+                stringResource(R.string.show_arrow)
+            } else {
+                modeString(state.mode, R.string.hint_kids, R.string.hint_adult)
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HintButton(state, viewModel)
-            OutlinedButton(onClick = viewModel::flip) {
-                Text(stringResource(R.string.flip))
-            }
-            OutlinedButton(
-                onClick = viewModel::resign,
-                enabled = state.canResign,
-            ) {
-                Text(stringResource(R.string.resign))
-            }
+            ActionButton(
+                text = hintText,
+                onClick = viewModel::onHint,
+                enabled = state.canHint,
+                outlined = true,
+            )
         }
 
         Row(
@@ -470,21 +493,6 @@ private fun StatusAndControls(
                 )
             }
         }
-    }
-}
-
-/** A filled button in Kids mode, a plain one for adults. Both open the same hint. */
-@Composable
-private fun HintButton(state: PlayUiState, viewModel: PlayViewModel) {
-    val text = if (state.showArrowNext) {
-        stringResource(R.string.show_arrow)
-    } else {
-        modeString(state.mode, R.string.hint_kids, R.string.hint_adult)
-    }
-    if (state.mode == AppMode.KIDS) {
-        Button(onClick = viewModel::onHint, enabled = state.canHint) { Text(text) }
-    } else {
-        OutlinedButton(onClick = viewModel::onHint, enabled = state.canHint) { Text(text) }
     }
 }
 

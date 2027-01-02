@@ -54,6 +54,8 @@ import io.github.saravanaa2411.kuttyknight.core.data.game.GameOutcome
 import io.github.saravanaa2411.kuttyknight.core.data.game.SavedGame
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.core.engine.StrengthLabels
+import io.github.saravanaa2411.kuttyknight.ui.theme.EmptyState
+import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyIcon
 import io.github.saravanaa2411.kuttyknight.ui.theme.LocalKuttyColors
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.MoveStrip
@@ -214,9 +216,10 @@ private fun GamesList(
 
         when {
             state.loading -> CircularProgressIndicator()
-            state.isEmpty -> Text(
-                text = stringResource(R.string.no_saved_games),
-                style = MaterialTheme.typography.bodyMedium,
+            state.isEmpty -> EmptyState(
+                icon = KuttyIcon.GAMES,
+                title = stringResource(R.string.no_saved_games),
+                body = stringResource(R.string.no_saved_games_body),
             )
 
             else -> LazyColumn(

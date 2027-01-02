@@ -34,6 +34,7 @@ fun KuttyKnightTheme(
     val density = LocalDensity.current
     val scaled = Density(density = density.density, fontScale = density.fontScale * fontScale)
     val colors = themeColors(style, darkTheme)
+    val typography = appTypography(style)
     val shapes = if (style == ThemeStyle.KIDS) {
         Shapes(
             small = RoundedCornerShape(10.dp),
@@ -55,6 +56,7 @@ fun KuttyKnightTheme(
     ) {
         MaterialTheme(
             colorScheme = colors.toColorScheme(darkTheme),
+            typography = typography,
             shapes = shapes,
             content = content,
         )

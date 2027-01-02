@@ -49,6 +49,7 @@
     <string name="bot_smoke_hint">Plays 6 bot moves from the start position against the real Stockfish. Debug builds only.</string>
     <string name="sound_on">Sound on</string>
     <string name="sound_off">Sound off</string>
+    <string name="more_actions">More actions</string>
     <string name="result_white_wins">White wins</string>
     <string name="result_black_wins">Black wins</string>
     <string name="result_draw_stalemate">Draw: stalemate</string>
@@ -147,6 +148,7 @@
     <string name="back_to_play">Back to play</string>
     <string name="back_to_list">Back to list</string>
     <string name="no_saved_games">No saved games yet.</string>
+    <string name="no_saved_games_body">Start a game or import a PGN file and it will show here.</string>
     <string name="game_level_and_moves">Level %1$d · %2$s</string>
     <string name="bot_label">%1$s %2$s</string>
     <string name="bot_detail">%1$s · %2$s</string>

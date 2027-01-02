@@ -89,6 +89,7 @@
     <string name="puzzles_mistake_you_played_kids">You played %1$s here.</string>
     <string name="puzzles_mistake_empty_adult">Review a game first.</string>
     <string name="puzzles_mistake_empty_kids">Review a game first.</string>
+    <string name="puzzles_mistake_empty_body">Play a game and review it. Your mistakes will show here.</string>
     <string name="puzzles_mistake_checking_adult">Checking your mistakes… %1$d of %2$d</string>
     <string name="puzzles_mistake_checking_kids">Checking your games… %1$d of %2$d</string>
     <string name="puzzles_mistake_cancel">Cancel</string>

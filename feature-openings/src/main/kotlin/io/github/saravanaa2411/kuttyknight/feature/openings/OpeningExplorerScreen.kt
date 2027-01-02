@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import io.github.saravanaa2411.kuttyknight.core.data.settings.AppMode
 import io.github.saravanaa2411.kuttyknight.ui.board.ChessBoard
 import io.github.saravanaa2411.kuttyknight.ui.board.PieceMode
+import io.github.saravanaa2411.kuttyknight.ui.theme.EmptyState
+import io.github.saravanaa2411.kuttyknight.ui.theme.KuttyIcon
 
 /**
  * The offline opening explorer: the board, the opening name of the shown position and the
@@ -215,16 +217,15 @@ private fun ExplorerControls(
         )
     }
     if (state.moves.isEmpty()) {
-        Text(
-            text = stringResource(
+        EmptyState(
+            icon = KuttyIcon.OPENINGS,
+            title = stringResource(
                 if (kids) {
                     R.string.openings_explorer_no_moves_kids
                 } else {
                     R.string.openings_explorer_no_moves_adult
                 },
             ),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxWidth(),
         )
         return
     }
